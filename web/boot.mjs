@@ -222,7 +222,7 @@ export async function load(read,assets,options={}){
         }
         const [dll,s]=imports.get(r[8])??[]
         if(!s)throw Error('unbound import '+hex(r[8]))
-        const sp=r[4],ret=get(sp),arg=i=>get(sp+4*(i+1))
+        const sp=r[4],ret=get(sp)
         const a=get(sp+4),b=get(sp+8),c=get(sp+12),d=get(sp+16)
         if(s==="Direct3DCreate9"&&options.save)saveRoot()
         let key=keys.get(r[8])
@@ -232,6 +232,50 @@ export async function load(read,assets,options={}){
         entry[0]=w.last();entry[1]=ret;entry[2]=key
         trace.push(entry)
         calls[key]=(calls[key]||0)+1
+        // Keep common CRT/kernel calls in a small optimizable function.
+        // Preserve the same trace, counters and scheduler boundary.
+        let value=0,n=0
+        switch(s){
+        case 'tolower':value=a>=65&&a<=90?a+32:a;break
+        case 'toupper':value=a>=97&&a<=122?a-32:a;break
+        case 'strlen':value=guest.indexOf(0,a)-a;break
+        case 'memcpy':case 'memmove':guest.copyWithin(a,b,b+c);value=a;break
+        case 'memset':guest.fill(b,a,a+c);value=a;break
+        case 'memcmp':for(let i=0;i<c&&!value;i++)value=guest[a+i]-guest[b+i];break
+        case 'strcmp':case '_strcmpi':case '_stricmp':case 'strncmp':case '_strnicmp':{
+            value=compareBytes(guest,a,b,s.includes('n')?c:Infinity,s.startsWith('_'))
+            break
+        }
+        case 'EnterCriticalSection':case 'TryEnterCriticalSection':
+            n=1
+            if(get(a+8)&&get(a+12)!==threads.id){
+                if(s==='EnterCriticalSection'){
+                    threads.block(id=>{
+                        if(get(a+8))return
+                        put(a+4,0);put(a+8,1);put(a+12,id)
+                        return 1
+                    })
+                }
+                break
+            }
+            put(a+4,get(a+4)+1);put(a+8,get(a+8)+1);put(a+12,threads.id);value=1;break
+        case 'LeaveCriticalSection':
+            if(!get(a+8)||get(a+12)!==threads.id)throw Error('unbalanced critical section')
+            put(a+4,get(a+4)-1);put(a+8,get(a+8)-1);if(!get(a+8))put(a+12,0)
+            n=1;break
+        case 'QueryPerformanceCounter':case 'QueryPerformanceFrequency':
+            view.setBigUint64(a,BigInt(s.endsWith('Frequency')?1000000:Math.floor(performance.now()*1000)),true)
+            n=1;value=1;break
+        case 'malloc':case '??2@YAPAXI@Z':value=alloc(a);break
+        case 'free':case '??3@YAXPAX@Z':release(a);break
+        case 'GetCurrentThreadId':value=threads.id;break
+        case 'floor':w.push_float(Math.floor(view.getFloat64(sp+4,true)));break
+        default:return hostSlow(dll,s,key,sp,ret,a,b,c,d)
+        }
+        r[0]=value;r[4]+=4+4*n;r[8]=ret
+    }
+    function hostSlow(dll,s,key,sp,ret,a,b,c,d){
+        const arg=i=>get(sp+4*(i+1))
         let value=0,n=0
         if(dll==='bf2openal.dll'){
             r[0]=sound.invoke(s,arg);r[4]=sp+4;r[8]=ret
@@ -900,7 +944,7 @@ export async function load(read,assets,options={}){
             w.push_float(s==='fmod'?x%y:Math[s](x,y));break
         }
         case 'acos':case 'asin':case 'atan':case 'cos':case 'sin':case 'tan':
-        case 'exp':case 'log':case 'sqrt':case 'floor':case 'ceil':case 'fabs':
+        case 'exp':case 'log':case 'sqrt':case 'ceil':case 'fabs':
             w.push_float(Math[s==='fabs'?'abs':s](view.getFloat64(sp+4,true)));break
         case 'atof':w.push_float(parseFloat(str(a))||0);break
         // The local single-player server constructs two 32-byte voice
@@ -1223,8 +1267,6 @@ export async function load(read,assets,options={}){
             break
         }
         case '__iob_func':value=data._iob;break
-        case 'tolower':value=a>=65&&a<=90?a+32:a;break
-        case 'toupper':value=a>=97&&a<=122?a-32:a;break
         case 'isdigit':value=+(a>=48&&a<=57);break
         case 'isspace':value=+(a===32||a>=9&&a<=13);break
         case 'atoi':case 'atol':value=parseInt(str(a),10)||0;break
@@ -1240,20 +1282,12 @@ export async function load(read,assets,options={}){
         case 'InterlockedIncrement':case 'InterlockedDecrement':
             value=get(a)+(s.endsWith('Increment')?1:-1);put(a,value);n=1;break
         case 'InterlockedExchange':value=get(a);put(a,b);n=2;break
-        case 'strlen':value=guest.indexOf(0,a)-a;break
-        case 'memcpy':case 'memmove':guest.copyWithin(a,b,b+c);value=a;break
-        case 'memset':guest.fill(b,a,a+c);value=a;break
-        case 'memcmp':for(let i=0;i<c&&!value;i++)value=guest[a+i]-guest[b+i];break
         case 'strcpy':case 'strncpy':{
             const end=guest.indexOf(0,b)
             const len=s==='strncpy'?c:end-b+1
             guest.copyWithin(a,b,Math.min(end+1,b+len))
             if(len>end-b+1)guest.fill(0,a+end-b+1,a+len)
             value=a;break
-        }
-        case 'strcmp':case '_strcmpi':case '_stricmp':case 'strncmp':case '_strnicmp':{
-            value=compareBytes(guest,a,b,s.includes('n')?c:Infinity,s.startsWith('_'))
-            break
         }
         case '??_U@YAPAXI@Z':value=alloc(a);break
         case '??_V@YAXPAX@Z':release(a);break
@@ -1262,23 +1296,6 @@ export async function load(read,assets,options={}){
             view.setBigUint64(a,(BigInt(Date.now())+11644473600000n)*10000n,true);n=1;break
         case 'InitializeCriticalSection':
             guest.fill(0,a,a+24);put(a+4,-1);n=1;break
-        case 'EnterCriticalSection':case 'TryEnterCriticalSection':
-            n=1
-            if(get(a+8)&&get(a+12)!==threads.id){
-                if(s==='EnterCriticalSection'){
-                    threads.block(id=>{
-                        if(get(a+8))return
-                        put(a+4,0);put(a+8,1);put(a+12,id)
-                        return 1
-                    })
-                }
-                break
-            }
-            put(a+4,get(a+4)+1);put(a+8,get(a+8)+1);put(a+12,threads.id);value=1;break
-        case 'LeaveCriticalSection':
-            if(!get(a+8)||get(a+12)!==threads.id)throw Error('unbalanced critical section')
-            put(a+4,get(a+4)-1);put(a+8,get(a+8)-1);if(!get(a+8))put(a+12,0)
-            n=1;break
         case 'DeleteCriticalSection':n=1;break
         case 'GetVersion':value=0x0a280105;break
         case 'GetVersionExA':put(a+4,5);put(a+8,1);put(a+12,2600);put(a+16,2);value=1;n=1;break
@@ -1318,7 +1335,6 @@ export async function load(read,assets,options={}){
             n=1;break
         }
         case 'GetCommandLineA':value=cmd;break
-        case 'GetCurrentThreadId':value=threads.id;break
         case 'GetCurrentProcessId':value=1;break
         case 'GetProcessHeap':value=0x100;break
         case 'DisableThreadLibraryCalls':value=1;n=1;break
@@ -1326,17 +1342,12 @@ export async function load(read,assets,options={}){
         case 'SetLastError':put(teb+52,a);n=1;break
         case 'GetTickCount':value=performance.now()-start;break
         case 'GetStartupInfoA':guest.fill(0,a,a+68);put(a,68);n=1;break
-        case 'QueryPerformanceCounter':case 'QueryPerformanceFrequency':
-            view.setBigUint64(a,BigInt(s.endsWith('Frequency')?1000000:Math.floor(performance.now()*1000)),true)
-            n=1;value=1;break
         case '__p__fmode':value=fmode;break
         case '__p__commode':value=commode;break
         case '__getmainargs':put(a,args.length);put(b,argv);put(c,envp);break
         case '__set_app_type':case '__setusermatherr':case '_ismbblead':break
         case '_onexit':callbacks.push(a);value=a;break
-        case 'malloc':case '??2@YAPAXI@Z':value=alloc(a);break
         case 'calloc':value=alloc(a*b);guest.fill(0,value,value+a*b);break
-        case 'free':case '??3@YAXPAX@Z':release(a);break
         case '_initterm':
             if(b<a||b-a>0x100000||(b-a)%4)throw Error('invalid init array')
             // Build a chain of real guest RET addresses for the void initializers.
