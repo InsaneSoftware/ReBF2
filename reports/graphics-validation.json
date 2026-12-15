@@ -1,0 +1,425 @@
+{
+  "v86": "b16a7398783f2b922a9720c494e6bea20cd03833",
+  "site": "2adb66c5574d99cff4a5db551f4e40b4a9730572",
+  "sha256": {
+    "windowsxp_multidisk_C_4G.img": "5f53f492626e0ae104f0cf01dbf94174fa6dca21360baa830f84017ee894b4c5",
+    "base.img": "66793012594b3728595a4d2caca1920057665158e429380a043940b9ba4641b5",
+    "oman.img": "ae8a8db142b0410be521f2d308da2976ac449961828c07565185cb9bcf913234",
+    "d3d9.dll": "a1729e927cc64699501c571083434aee4734ea25134055219a187b973e4e2392",
+    "v86gl.sys": "d241f9517f4811933b89b361a5e0329cc2e80226b474c6d55e9ab9140b8ee7b9",
+    "fullscreen-oman.img": "5acaf69a4cd8e7e4f7deea1e4ba068b1e204c2ab4c50d56dd49cd1d11e042368",
+    "fxWorker264.wasm": "cea1f11403faa9d8cab12516d8f27ffa64489bb28b09a2ed6c46a5bed00e53a2",
+    "scene-oman.img": "f0d572fc3da1ed281363a2fd9368f587b10e053d622118e1be2c37f0b954321b",
+    "cached.wasm": "cdae18611a78c5a798601fa5bc32f0d39ac171bdf02447f32fcc32d0943a9289"
+  },
+  "controlExit": [
+    "caps 0 ",
+    "triangle 0 ",
+    "shader 0 "
+  ],
+  "controls": {
+    "batches": 8,
+    "commands": 1344,
+    "presents": 2,
+    "drawCalls": 1,
+    "indexedDrawCalls": 1
+  },
+  "validation": [
+    "  translated: 161/161",
+    "  naga-validated: 161/161",
+    "RUN d3d9_shader_corpus_browser_test.html",
+    "{\"status\":\"PASS\",\"details\":\"PASS Chrome Tint private corpus: 161 shaders, zero rejections\"}"
+  ],
+  "effect": {
+    "compilerLog": [
+      "source 16815 macros 133 flags 256",
+      "include mods/xpack/shaders/datatypes.fx S0009.FX",
+      "include mods/xpack/Shaders/commonVertexLight.fx S0008.FX",
+      "create 00000000",
+      "compile 00000000",
+      "wrote 29388"
+    ],
+    "compilerSHA256": "4c54df27ce84d21b2924e64ff79b13e7876ce85d8e0c9c1d0abd8da73888187a",
+    "effectSHA256": "477a0c50872019ec2a0d7d47d3c496f406eb2138e20378861a235093dbbf2414",
+    "flags": 256,
+    "inputSHA256": "1f9e356f0611227e9c8f345734d0d66b89c8144e09cd980c541eec4f81b4099a",
+    "macroCount": 133,
+    "matches": [
+      {
+        "length": 300,
+        "offset": 22556,
+        "sha256": "2e709da240d3836fada84cee65c79937a0f2e758ca803f2852fcc89a86948711",
+        "stage": "ps"
+      },
+      {
+        "length": 156,
+        "offset": 22864,
+        "sha256": "3a1b5f32591b6bce53b2d79582c25771010ed37fe5d7152ce6fa6ee37266dde6",
+        "stage": "ps"
+      },
+      {
+        "length": 620,
+        "offset": 23192,
+        "sha256": "66c4b8ae5abe18b5c8c50e9325d255d08c75da9319454a134c6baae210391547",
+        "stage": "vs"
+      },
+      {
+        "length": 700,
+        "offset": 23888,
+        "sha256": "b054e40d3339038b4292b9a4324306c660e78347dac3e5a04e6c2131b527c4be",
+        "stage": "vs"
+      },
+      {
+        "length": 56,
+        "offset": 27464,
+        "sha256": "f0f8e9ae3bd31c27866e371e5aab21e547c42a48f164357c85ac13b5e88844a0",
+        "stage": "ps"
+      },
+      {
+        "length": 364,
+        "offset": 27584,
+        "sha256": "0a9d505adf921f70f4b6a749d586e1fb08f092b2c042e483cd55d160fdfde10d",
+        "stage": "vs"
+      }
+    ],
+    "source": "StaticMesh.fx",
+    "sourceSHA256": "ba905f3b19bf9a24f2d16e069bab0d755ec2cc883a31996d930fd2fc2ce3efa0",
+    "traceSHA256": "1e40d0d603047cab5d2c79e1c45150a810c80a9c5e3debb61669475b09f97604"
+  },
+  "accountMenu": {
+    "base": {
+      "differingPixels": 0,
+      "dimensions": [
+        [
+          800,
+          585
+        ]
+      ],
+      "frameStreamSHA256": "15047d0dcb560c5304ba0050f65d2784a3342dbe750825c6e78933cfa89642cd",
+      "frames": 239,
+      "replay": {
+        "batches": 241,
+        "draws": 5977,
+        "indexed": 0,
+        "shaders": 300
+      },
+      "stats": {
+        "drawCalls": 5977,
+        "indexedDrawCalls": 0,
+        "presents": 239,
+        "shaderTranslationFailures": 0,
+        "shadersTranslated": 300
+      },
+      "trace": {
+        "instances": 300,
+        "packets": 241,
+        "presents": 239,
+        "traceSha256": "dd93df8bb9007cb99db41b7c69811b1f2c7ba62ea372267468e105c1c2f7c293",
+        "unique": 161,
+        "variants": {
+          "ps11": 34,
+          "ps13": 3,
+          "ps14": 22,
+          "ps20": 34,
+          "ps21": 2,
+          "vs11": 66
+        }
+      },
+      "unique": 104
+    },
+    "loadLevel": {
+      "differingPixels": 0,
+      "dimensions": [
+        [
+          800,
+          585
+        ]
+      ],
+      "frameStreamSHA256": "657ae41a7a6baff9e60f62ba29801ef5364db3e6f8bb5da166b194df392924b6",
+      "frames": 221,
+      "replay": {
+        "batches": 223,
+        "draws": 5527,
+        "indexed": 0,
+        "shaders": 300
+      },
+      "stats": {
+        "drawCalls": 5527,
+        "indexedDrawCalls": 0,
+        "presents": 221,
+        "shaderTranslationFailures": 0,
+        "shadersTranslated": 300
+      },
+      "trace": {
+        "instances": 300,
+        "packets": 223,
+        "presents": 221,
+        "traceSha256": "3ee2f3f3bebadd7df68d06e2baed0080a9a471eb7de0e4cb67fe8b90238310a8",
+        "unique": 161,
+        "variants": {
+          "ps11": 34,
+          "ps13": 3,
+          "ps14": 22,
+          "ps20": 34,
+          "ps21": 2,
+          "vs11": 66
+        }
+      },
+      "unique": 101
+    },
+    "loadLevelWithLocalPlayer": {
+      "differingPixels": 0,
+      "dimensions": [
+        [
+          800,
+          585
+        ]
+      ],
+      "frameStreamSHA256": "0a5c7e85e96cfed11221cb7e684ef02a32b5db490badfec6c11aec0e41de5033",
+      "frames": 277,
+      "replay": {
+        "batches": 279,
+        "draws": 6927,
+        "indexed": 0,
+        "shaders": 300
+      },
+      "stats": {
+        "drawCalls": 6927,
+        "indexedDrawCalls": 0,
+        "presents": 277,
+        "shaderTranslationFailures": 0,
+        "shadersTranslated": 300
+      },
+      "trace": {
+        "instances": 300,
+        "packets": 279,
+        "presents": 277,
+        "traceSha256": "8b6a198d24e62929dd24611ed987cc7369d36485cb999b246fa63585cc5ff010",
+        "unique": 161,
+        "variants": {
+          "ps11": 34,
+          "ps13": 3,
+          "ps14": 22,
+          "ps20": 34,
+          "ps21": 2,
+          "vs11": 66
+        }
+      },
+      "unique": 119
+    },
+    "fullscreen": {
+      "differingPixels": 0,
+      "dimensions": [
+        [
+          800,
+          600
+        ]
+      ],
+      "drawsCompared": {
+        "90": 25
+      },
+      "frameStreamSHA256": "9deb79c8ba864553b20c911a3d303935fe2adb131d10d96d54bff47474a44709",
+      "frames": 360,
+      "replay": {
+        "batches": 364,
+        "draws": 9002,
+        "indexed": 0,
+        "shaders": 300
+      },
+      "stats": {
+        "drawCalls": 9002,
+        "indexedDrawCalls": 0,
+        "presents": 360,
+        "shaderTranslationFailures": 0,
+        "shadersTranslated": 300
+      },
+      "trace": {
+        "instances": 300,
+        "packets": 364,
+        "presents": 360,
+        "traceSha256": "40e4973b11d02322cd924bdc1b744f56eae0699c8128e5cd7f683f4e9c4fa408",
+        "unique": 161,
+        "variants": {
+          "ps11": 34,
+          "ps13": 3,
+          "ps14": 22,
+          "ps20": 34,
+          "ps21": 2,
+          "vs11": 66
+        }
+      },
+      "unique": 147
+    },
+    "firstClick": {
+      "differingPixels": 0,
+      "dimensions": [
+        [
+          800,
+          600
+        ]
+      ],
+      "drawsCompared": {
+        "90": 25
+      },
+      "frameStreamSHA256": "6dae177dadc7dd20a63d29366e5e916ef036fe1d63680714052acff56a9081b9",
+      "frames": 161,
+      "replay": {
+        "batches": 168,
+        "draws": 4026,
+        "indexed": 0,
+        "shaders": 892
+      },
+      "stats": {
+        "drawCalls": 4026,
+        "indexedDrawCalls": 0,
+        "presents": 161,
+        "shaderTranslationFailures": 0,
+        "shadersTranslated": 892
+      },
+      "trace": {
+        "dumpMatches": 161,
+        "instances": 892,
+        "packets": 168,
+        "presents": 161,
+        "traceSha256": "b5d4f39c8328826bd70137f68869ae092f64d28dad35629fd0c48fd7f529f64f",
+        "unique": 161,
+        "variants": {
+          "ps11": 34,
+          "ps13": 3,
+          "ps14": 22,
+          "ps20": 34,
+          "ps21": 2,
+          "vs11": 66
+        }
+      },
+      "unique": 73
+    }
+  },
+  "fullscreenGeometry": {
+    "frame": 90,
+    "draws": [
+      {
+        "draw": 8,
+        "triangles": 236,
+        "zeroArea": 230,
+        "bounds": [
+          1.0000019073486328,
+          -327.7729187011719,
+          1.0000052452087402,
+          -327.7726745605469
+        ]
+      },
+      {
+        "draw": 13,
+        "triangles": 32,
+        "zeroArea": 6,
+        "bounds": [
+          77.38627624511719,
+          -77.3816146850586,
+          77.38642120361328,
+          -77.38159942626953
+        ]
+      },
+      {
+        "draw": 18,
+        "triangles": 68,
+        "zeroArea": 16,
+        "bounds": [
+          77.38606262207031,
+          -77.38141632080078,
+          77.38643646240234,
+          -77.38128662109375
+        ]
+      },
+      {
+        "draw": 22,
+        "triangles": 8,
+        "zeroArea": 2,
+        "bounds": [
+          77.38688659667969,
+          -77.38109588623047,
+          77.38692474365234,
+          -77.38107299804688
+        ]
+      },
+      {
+        "draw": 23,
+        "triangles": 28,
+        "zeroArea": 6,
+        "bounds": [
+          0.9999991655349731,
+          -77.01619720458984,
+          1.0000020265579224,
+          -77.01618194580078
+        ]
+      }
+    ]
+  },
+  "workerSmoke": {
+    "surfaces": [
+      {
+        "id": 1,
+        "width": 800,
+        "height": 600,
+        "color": "bgra8unorm",
+        "depth": "depth24plus-stencil8"
+      }
+    ],
+    "errors": [],
+    "features": {
+      "bc": true,
+      "float32Filterable": true,
+      "float32Blendable": true,
+      "timestampQuery": true,
+      "depthClipControl": true,
+      "clipDistances": true,
+      "depth32Stencil8": true,
+      "dualSourceBlending": true,
+      "bgra8unormStorage": true
+    },
+    "stats": {
+      "shadersTranslated": 0,
+      "shaderTranslationFailures": 0,
+      "drawCalls": 0,
+      "indexedDrawCalls": 0,
+      "presents": 1
+    }
+  },
+  "firstClick": {
+    "modules": "profile existed 0\r\nprofile created\r\n884 00400000 D:\\BF2.exe\r\n884 6CE10000 C:\\WINDOWS\\system32\\DINPUT8.dll\r\n884 04040000 D:\\RendDX9.dll\r\n884 04330000 D:\\d3dx9_25.dll\r\n884 67800000 D:\\d3d9.dll\r\n884 0BD60000 D:\\SwiffPlayer.dll",
+    "input": {
+      "frame": 127,
+      "start": [
+        400,
+        300
+      ],
+      "button": "left",
+      "moves": [
+        [
+          0,
+          16
+        ],
+        [
+          0,
+          16
+        ],
+        [
+          0,
+          16
+        ],
+        [
+          0,
+          16
+        ]
+      ],
+      "end": [
+        400,
+        218
+      ]
+    },
+    "reads": [
+      "mods/bf2/Settings/ServerSettings.con",
+      "mods/bf2/Levels/Gulf_of_Oman/Info/Gulf_of_Oman.desc"
+    ]
+  }
+}

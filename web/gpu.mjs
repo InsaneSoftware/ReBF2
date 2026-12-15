@@ -14,11 +14,41 @@ export async function initialize(canvas){
     device.lost.then(info=>errors.push('device lost '+info.message))
     device.pushErrorScope('validation')
     const surfaces=[]
+    let pending
+    function command(name,fields,metadata){
+        const shader=name==='CreateVertexShader'||name==='CreatePixelShader'
+        if(shader){
+            const {low,high}=globalThis.D3D9ShaderPipeline.hashTokens(new Uint32Array(metadata.blob.buffer))
+            fields={...fields,bytecode_hash_low:low,bytecode_hash_high:high,code_offset:24}
+        }
+        let schema=name
+        if(name==='BeginScene'||name==='EndScene')schema='DeviceOnly'
+        if(name==='Reset')schema='ResetDevice'
+        if(shader)schema='CreateVertexShader'
+        if(name==='BeginQuery'||name==='EndQuery')schema='QueryIssue'
+        if(name==='SetPixelShader'||name==='SetVertexShader')schema='SetShader'
+        if(name.includes('ShaderConstant'))schema='SetShaderConstantF'
+        let data=globalThis.D9WGProtocol.encode(schema,fields)
+        if(metadata?.blob){
+            const payload=data,blob=metadata.blob
+            data=new Uint8Array(payload.length+blob.length)
+            data.set(payload);data.set(blob,payload.length)
+            const keys=globalThis.D9WGProtocol.F[schema]
+            const offset=keys.data_offset??keys.code_offset??keys.vertex_data_offset
+            if(offset!==undefined)new DataView(data.buffer).setUint32(offset,payload.length,true)
+        }
+        const handler=executor['on'+name]
+        if(!handler)throw Error('no D9WG handler '+name)
+        const result=handler.call(executor,data,new DataView(data.buffer,data.byteOffset,data.length),0,data.length,metadata)
+        if(name==='Present'){
+            executor.finishFrame(true)
+            pending=executor.checkpointIdle()
+        }else if(result?.then)pending=result
+    }
     function create(fields){
         const {width,height,device_handle:id}=fields
         canvas.width=width;canvas.height=height
-        const data=globalThis.D9WGProtocol.encode('CreateDevice',fields)
-        executor.onCreateDevice(data,new DataView(data.buffer,data.byteOffset,data.length),0,data.length)
+        command('CreateDevice',fields)
         const state=executor.devices.get(id)
         const color=executor.ensureBackBufferTexture(width,height,state)
         if(!color||fields.enable_auto_depth_stencil&&!state.depthTexture)throw Error('missing render target')
@@ -28,7 +58,11 @@ export async function initialize(canvas){
         await device.queue.onSubmittedWorkDone()
         const error=await device.popErrorScope()
         if(error)errors.push(error.message)
-        return {surfaces,errors,features:executor.deviceFeatures}
+        const {shadersTranslated,shaderTranslationFailures,drawCalls,indexedDrawCalls,presents}=executor.stats
+        if(shaderTranslationFailures||executor.hostErrors.length||executor.gpuErrors.errors.length)
+            errors.push('D9WG errors '+JSON.stringify({shaderTranslationFailures,host:executor.hostErrors,gpu:executor.gpuErrors.errors}))
+        return {surfaces,errors,features:executor.deviceFeatures,
+            stats:{shadersTranslated,shaderTranslationFailures,drawCalls,indexedDrawCalls,presents}}
     }
-    return {create,verify,executor}
+    return {create,command,verify,executor,takePending(){const p=pending;pending=null;return p}}
 }

@@ -12,18 +12,19 @@ export async function load(read,assets,options={}){
     const fs=mount(assets)
     const start=performance.now()
     const env=Object.assign(Object.create(Math),{ticks:()=>performance.now()*2000000,nextafterf,ldexp:(x,n)=>x*2**n})
-    const {instance}=await WebAssembly.instantiate(await read('bf2.wasm'),{env})
+    const {instance}=await WebAssembly.instantiate(await read(options.d3dx?'bf2fx.wasm':'bf2.wasm'),{env})
     const w=instance.exports
     const dec=new TextDecoder()
     const modules=JSON.parse(dec.decode(await read('memory/layout.json')))
     Object.assign(modules,JSON.parse(dec.decode(await read('stl/memory/layout.json'))))
+    if(options.d3dx)Object.assign(modules,JSON.parse(dec.decode(await read('d3dx/memory/layout.json'))))
     const guest=new Uint8Array(w.memory.buffer,w.guest(),0x10000000)
     const view=new DataView(guest.buffer,guest.byteOffset,guest.length)
     const get=a=>view.getUint32(a,true), put=(a,v)=>view.setUint32(a,v,true)
     const r=new Uint32Array(w.memory.buffer,w.regs(),9)
     const symbols=new Map(),imports=new Map(),lookup=new Map()
     for(const [name,m] of Object.entries(modules)){
-        const data=await read((name==='msvcp71.dll'?'stl/memory/':'memory/')+name+'.bin')
+        const data=await read((name==='msvcp71.dll'?'stl/memory/':name==='d3dx9_25.dll'?'d3dx/memory/':'memory/')+name+'.bin')
         if(data.length!==m.size||m.base+m.size>0x9000000)throw Error(name)
         guest.set(data,m.base)
         lookup.set(name.toLowerCase(),m.base)
@@ -32,7 +33,7 @@ export async function load(read,assets,options={}){
         }
     }
     let heap=0x9000000
-    const live=new Map(),bins=new Map()
+    const live=new Map(),bins=new Map(),regions=new Map()
     function release(a){
         if(!a)return
         const size=live.get(a)
@@ -66,7 +67,7 @@ export async function load(read,assets,options={}){
         const key=dll.toLowerCase()+'!'+s
         if(!symbols.has(key)){
             if(lookup.has(dll.toLowerCase()))throw Error('missing export '+key)
-            if(dll.toLowerCase()==='msvcr71.dll'&&Object.hasOwn(data,s))symbols.set(key,data[s])
+            if(['msvcr71.dll','msvcrt.dll'].includes(dll.toLowerCase())&&Object.hasOwn(data,s))symbols.set(key,data[s])
             else {
                 const pc=0xff00000+imports.size*16
                 symbols.set(key,pc);imports.set(pc,[dll,s])
@@ -133,8 +134,21 @@ export async function load(read,assets,options={}){
         trace.push(...state.trace);Object.assign(calls,state.calls)
         return execute('BF2.exe',true)
     }
-    const video=graphics({imports,alloc,get,put,view,guest,handles,wideStr,release,gpu:options.gpu})
+    const video=graphics({imports,alloc,get,put,view,guest,handles,wideStr,release,gpu:options.gpu,recordShader:(event,blob)=>sources.push([event,blob])})
+    const continuations=[],effects=[],sources=[]
+    function callback(pc,args,done,cdecl=false){
+        const saved=r.slice()
+        continuations.push({saved,done,cleanup:cdecl?4*args.length:0})
+        for(let i=args.length-1;i>=0;i--)put(r[4]-=4,args[i])
+        put(r[4]-=4,0xfff0010)
+        r[8]=pc
+    }
     function host(){
+        if(r[8]===0xfff0010){
+            const {saved,done,cleanup}=continuations.pop(),hr=r[0]
+            if(saved[4]!==r[4]+cleanup)throw Error('callback stack')
+            r.set(saved);done(hr);return
+        }
         if(r[8]===0xfff0000){
             const {lib,base,sp,ret,args,requested,cleanup}=attaching.pop()
             if(r[4]!==sp||!r[0])throw Error('attach failed '+lib)
@@ -154,13 +168,145 @@ export async function load(read,assets,options={}){
         calls[key]=(calls[key]||0)+1
         let value=0,n=0
         const com=video.invoke(r[8],arg)
-        if(com){r[0]=com.value;r[4]+=4+4*com.n;r[8]=ret;return}
+        if(com){if(video.shouldYield())delay=0;r[0]=com.value;r[4]+=4+4*com.n;r[8]=ret;return}
         switch(s){
+        case 'GetWindowRect':case 'GetClientRect':{
+            const win=a===0x10001?{width:1024,height:768}:handles.get(a)
+            if(win&&b){
+                put(b,0);put(b+4,0);put(b+8,win.width)
+                put(b+12,s==='GetClientRect'?win.clientHeight||win.height:win.height)
+                value=1
+            }
+            n=2;break
+        }
+        case 'ClientToScreen':case 'ScreenToClient':
+            value=+(!!b&&handles.has(a));n=2;break
+        case 'GetCursorPos':{
+            const win=handles.get(focus)
+            put(a,win?.xpos??(win?.width||800)/2)
+            put(a+4,win?.ypos??(win?.clientHeight||600)/2)
+            value=1;n=1;break
+        }
+        case 'SetCursorPos':{
+            const win=handles.get(focus)
+            if(win){win.xpos=a;win.ypos=b;value=1}
+            n=2;break
+        }
+        case 'sscanf':{
+            const src=str(a),fmt=str(b)
+            let pos=0,next=2
+            for(let i=0;i<fmt.length;){
+                if(/\s/.test(fmt[i])){pos+=/^\s*/.exec(src.slice(pos))[0].length;i++;continue}
+                if(fmt[i]!=='%'||fmt[i+1]==='%'){
+                    if(fmt[i]==='%')i++
+                    if(fmt[i++]!==src[pos++])break
+                    continue
+                }
+                const spec=/^%(\*?)(\d*)([hl]?)([sdufxXc])/.exec(fmt.slice(i))
+                if(!spec)throw Error('unsupported sscanf '+fmt)
+                const [,skip,num,len,type]=spec
+                i+=spec[0].length
+                if(type!=='c')pos+=/^\s*/.exec(src.slice(pos))[0].length
+                if(pos>=src.length){if(!value)value=-1;break}
+                const input=src.slice(pos,pos+(Number(num)||(type==='c'?1:src.length)))
+                const pattern={s:/^\S+/,c:/^[\s\S]+/,d:/^[+-]?\d+/,u:/^[+-]?\d+/,x:/^[+-]?(?:0x)?[a-f0-9]+/i,
+                    f:/^[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?/i}[type.toLowerCase()]
+                const match=pattern.exec(input)?.[0]
+                if(!match)break
+                if(!skip){
+                    const dest=arg(next++)
+                    if(type==='s'||type==='c'){
+                        guest.copyWithin(dest,a+pos,a+pos+match.length)
+                        if(type==='s')guest[dest+match.length]=0
+                    }else if(type==='f'){
+                        if(len==='l')view.setFloat64(dest,Number(match),true)
+                        else view.setFloat32(dest,Number(match),true)
+                    }else{
+                        const v=parseInt(match,type.toLowerCase()==='x'?16:10)
+                        if(len==='h')view.setUint16(dest,v,true)
+                        else put(dest,v)
+                    }
+                    value++
+                }
+                pos+=match.length
+            }
+            break
+        }
+        case 'InflateRect':case 'OffsetRect':
+            if(a){
+                const sign=s==='InflateRect'?-1:1
+                put(a,get(a)+sign*b);put(a+4,get(a+4)+sign*c)
+                put(a+8,get(a+8)+b);put(a+12,get(a+12)+c)
+                value=1
+            }
+            n=3;break
+        case 'SetRect':
+            if(a){put(a,b);put(a+4,c);put(a+8,d);put(a+12,arg(4));value=1}
+            n=5;break
+        case 'SetRectEmpty':if(a){guest.fill(0,a,a+16);value=1}n=1;break
+        case 'CopyRect':if(a&&b){guest.copyWithin(a,b,b+16);value=1}n=2;break
+        case 'IsRectEmpty':value=+(!a||(get(a)|0)>=(get(a+8)|0)||(get(a+4)|0)>=(get(a+12)|0));n=1;break
+        case 'qsort':{
+            if(b<2)break
+            if(!c||!a||!d||a+b*c>guest.length)throw Error('invalid qsort')
+            // The comparator is translated guest code with cdecl stack cleanup.
+            const order=Array.from({length:b},(_,i)=>a+i*c)
+            let i=1,j=1
+            function advance(){
+                if(i===b){
+                    const sorted=new Uint8Array(b*c)
+                    order.forEach((p,k)=>sorted.set(guest.subarray(p,p+c),k*c))
+                    guest.set(sorted,a);r[4]=sp+4;r[8]=ret
+                    return
+                }
+                callback(d,[order[j-1],order[j]],result=>{
+                    if((result|0)>0){
+                        const tmp=order[j];order[j]=order[j-1];order[j-1]=tmp
+                        --j
+                    }else j=0
+                    if(!j)j=++i
+                    advance()
+                },true)
+            }
+            advance();return
+        }
+        case 'IsProcessorFeaturePresent':value=+[2,3,6,8,10].includes(a);n=1;break
+        case '_isnan':value=+Number.isNaN(view.getFloat64(sp+4,true));break
+        case 'VirtualAlloc':{
+            n=4
+            if(!b||d!==4||c&~0x3000)throw Error('unsupported virtual allocation '+[a,b,c,d].map(hex))
+            if(!a){
+                const size=Math.ceil(b/4096)*4096
+                const raw=alloc(size+65535)
+                value=(raw+65535)&~65535
+                regions.set(value,{raw,size})
+                guest.fill(0,value,value+size)
+            }else{
+                for(const [base,{size}] of regions)if(a>=base&&a+b<=base+size)value=a&~4095
+            }
+            break
+        }
+        case 'VirtualFree':{
+            n=3
+            if(c===0x8000&&!b&&regions.has(a)){
+                release(regions.get(a).raw);regions.delete(a);value=1
+            }else if(c===0x4000){
+                for(const [base,{size}] of regions)if(a>=base&&a+b<=base+size){
+                    guest.fill(0,a&~4095,(a+b+4095)&~4095);value=1
+                }
+            }
+            break
+        }
+        case '_strdup':{
+            const len=guest.indexOf(0,a)-a+1
+            value=alloc(len);guest.copyWithin(value,a,a+len);break
+        }
+        case 'InterlockedCompareExchange':value=get(a);if(value===c)put(a,b);n=3;break
         case 'Sleep':n=1;if(a>60000)throw Error('long wait '+a);delay=a;break
         case 'SetProcessAffinityMask':n=2;value=+(a===0xffffffff&&b===1);if(!value)put(teb+52,87);break
         case 'EnumDisplaySettingsA':{
             n=3
-            const mode=[[800,600],[1024,768],[1280,720],[1280,960],[1920,1080]][b>=0xfffffffe?1:b]
+            const mode=video.modes[b>=0xfffffffe?1:b]
             if(!mode)break
             const size=view.getUint16(c+36,true)
             if(size<124)throw Error('DEVMODEA '+size)
@@ -183,6 +329,46 @@ export async function load(read,assets,options={}){
             if(c>=39){for(let i=0;i<39;i++)view.setUint16(b+i*2,id.charCodeAt(i)||0,true);value=39}
             n=3;break
         }
+        case 'D3DXCreateEffect':{
+            const macros=[]
+            for(let p=d;p&&get(p);p+=8){
+                if(macros.length>=1024)throw Error('macro array')
+                macros.push([str(get(p)),get(p+4)?str(get(p+4)):''])
+            }
+            const src=guest.slice(b,b+c),name=dec.decode(src).match(/^#line [0-9]+ "([^"]+)"/)?.[1]
+            const record={name,macros,flags:arg(5),size:c,includes:[]}
+            effects.push(record);sources.push([record,src])
+            const ctx=arg(4)
+            if(!ctx)throw Error('D3DXCreateEffect without include callback')
+            // Trace literal include requests through the title's real stdcall
+            // implementation. This is diagnostic, not a macro preprocessor.
+            const queue=Array.from(dec.decode(src).matchAll(/^[ \t]*#include\s+"([^"]+)"/gm),m=>m[1])
+            const refs=alloc(8)
+            function next(){
+                if(!queue.length){
+                    release(refs)
+                    throw Error('D3DXCreateEffect compiler required '+name)
+                }
+                const path=queue.shift(),filename=text(path)
+                put(refs,0);put(refs+4,0)
+                callback(get(get(ctx)),[ctx,0,filename,0,refs,refs+4],hr=>{
+                    release(filename)
+                    const ptr=get(refs),size=get(refs+4),item={path,hr:hex(hr),size}
+                    record.includes.push(item)
+                    if(hr>>>31)return next()
+                    if(!ptr||size>16777216)throw Error('invalid include '+path)
+                    sources.push([item,guest.slice(ptr,ptr+size)])
+                    callback(get(get(ctx)+4),[ctx,ptr],code=>{
+                        if(code>>>31)throw Error('include close '+path)
+                        next()
+                    })
+                })
+            }
+            next();return
+        }
+        case 'D3DXLoadSurfaceFromSurface':
+            if(b||c||arg(4)||arg(5)||arg(7))throw Error('surface rect, palette or key')
+            n=8;value=video.copySurface(a,d,arg(6));break
         case 'Direct3DCreate9':value=video.create(a);n=1;break
         case 'CreateSolidBrush':n=1;value=serial++;handles.set(value,{color:a});break
         case 'SetWindowLongA':{
@@ -674,10 +860,18 @@ export async function load(read,assets,options={}){
             value=a;break
         }
         case '_controlfp':{
-            if(b&~0x30000)throw Error('unsupported control word')
+            // MS CRT exception masks and precision use different bits from the x87 CW.
             const u=new Uint16Array(w.memory.buffer,w.control_addr(),1)
-            if(b)u[0]=(u[0]&~768)|[3,2,0,0][(a>>16)&3]<<8
-            value=a;break
+            const masks=[16,0x80000,8,4,2,1]
+            let old=((u[0]>>2)&0x300)|([2,0,1,0][u[0]>>8&3]<<16)|((u[0]&4096)<<6)
+            masks.forEach((mask,i)=>{if(u[0]&(1<<i))old|=mask})
+            value=(old&~b)|(a&b)
+            if(b){
+                let cw=(u[0]&~0x1f3f)|((value&0x300)<<2)|([3,2,0,0][value>>16&3]<<8)|((value&0x40000)>>6)
+                masks.forEach((mask,i)=>{if(value&mask)cw|=1<<i})
+                u[0]=cw
+            }
+            break
         }
         case 'GetModuleHandleA':value=a?(lookup.get(str(a).toLowerCase())||0):0x400000;n=1;break
         case 'GetCommandLineA':value=cmd;break
@@ -722,11 +916,13 @@ export async function load(read,assets,options={}){
         let reason
         let checkpoint=1000000
         try{
-            while(w.count()<400000000){
+            while(w.count()<(options.d3dx?1200000000:400000000)){
                 const status=w.run(10000)
                 if(globalThis.BF2_TRACE && w.count()>=checkpoint){console.error(w.count(),hex(w.last()),trace.at(-1),[...fs.used].at(-1));checkpoint+=1000000}
                 if(status===1){
                     host()
+                    const pending=options.gpu?.takePending?.()
+                    if(pending)await pending
                     if(delay!==null){
                         await new Promise(resolve=>setTimeout(resolve,delay))
                         delay=null
@@ -738,6 +934,11 @@ export async function load(read,assets,options={}){
         }catch(e){reason=e.message}
         const rec={name,reason:reason||'budget',steps:w.count(),last:hex(w.last()),regs:Array.from(r,hex),tail:trace.slice()}
         if(reason==='returned'&&r[0])attached.add(name.toLowerCase())
+        for(const [item,bytes] of sources){
+            const hash=await crypto.subtle.digest('SHA-256',bytes)
+            item.sha256=Array.from(new Uint8Array(hash),n=>n.toString(16).padStart(2,'0')).join('')
+        }
+        rec.effects=effects.slice()
         rec.graphics=video.events.slice();rec.heapBytes=heap-0x9000000;rec.files=[...fs.used].slice(-12);rec.attached=[...attached]
         records.push(rec)
         return reason==='returned'&&r[0]!==0

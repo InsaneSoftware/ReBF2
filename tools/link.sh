@@ -3,6 +3,28 @@ set -eu
 cd "$(dirname "$0")/.."
 snap=generated/bf2-150
 mkdir -p build/web
-em++ -std=c++20 -O2 -I"$snap/include" -c runtime/driver.cpp -o build/driver.o
+output=bf2
+set --
+if [ "${BF2_D3DX:-0}" = 1 ]; then
+    output=bf2fx
+    fxobj=build/d3dx/obj
+    if [ "${BF2_OPT:-0}" = 1 ]; then fxobj=build/d3dx/opt; fi
+    test -s "$fxobj/compile.json" || { echo "compile D3DX first" >&2; exit 1; }
+    em++ -std=c++20 -I"$snap/include" -Dbf2_lookup=d3dx_lookup -c build/d3dx/snapshot/dispatch.cpp -o build/d3dx_dispatch.o
+    set -- build/d3dx_dispatch.o
+    vendor=$(PYTHONPATH=tools python3 -c "from common import VENDOR;print(VENDOR)")
+    cp tools/extra.py build/d3dx/tools/
+    (cd build/d3dx && BF2_VENDOR="$vendor" python3 tools/extra.py >extra.log)
+    for src in build/d3dx/build/extra/table.cpp build/d3dx/build/extra/unit0_*.cpp; do
+        em++ -std=c++20 -I"$snap/include" -Dextra_lookup=fx_extra_lookup -c "$src" -o "$src.o"
+        set -- "$@" "$src.o"
+    done
+    while IFS= read -r obj; do set -- "$@" "$obj"; done < <(
+        python3 -c 'import json,pathlib,sys
+root=pathlib.Path(sys.argv[1])
+for src,_,_ in json.load(open(root/"compile.json")):
+    if src.startswith("src/"):print((root/src).with_suffix(".o"))' "$fxobj")
+fi
+em++ -std=c++20 -O2 -I"$snap/include" -DBF2_D3DX_ENABLED=${BF2_D3DX:-0} -c runtime/driver.cpp -o build/driver.o
 em++ -std=c++20 -I"$snap/include" -Dbf2_lookup=stl_lookup -c build/stl/snapshot/dispatch.cpp -o build/stl_dispatch.o
-wasm-ld --no-entry --export-memory --export=pop_float --export=push_float --export=guest --export=control_addr --export=regs --export=cpu_bytes --export=last --export=count --export=enter --export=run --strip-debug --initial-memory=285212672 --max-memory=285212672 --import-undefined build/driver.o build/stl_dispatch.o build/extra/*.o build/stl/obj/src/*/*.o build/verified/dispatch.o build/verified/src/*/*.o -o build/web/bf2.wasm
+wasm-ld --no-entry --export-memory --export=pop_float --export=push_float --export=guest --export=control_addr --export=regs --export=cpu_bytes --export=last --export=count --export=enter --export=run --strip-debug --initial-memory=285212672 --max-memory=285212672 --import-undefined build/driver.o build/stl_dispatch.o build/extra/*.o build/stl/obj/src/*/*.o build/verified/dispatch.o build/verified/src/*/*.o "$@" -o "build/web/$output.wasm"

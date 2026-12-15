@@ -5,6 +5,8 @@ import unittest
 import sys
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]/'tools'))
 from draw_diff import compare
+from compare_frames import compare as compare_frames
+from common import save,digest
 from menu import movie
 from resources import archive
 from oman import index
@@ -25,6 +27,26 @@ class Regression(unittest.TestCase):
             self.assertTrue(out.read_bytes().endswith(bytes([255,0,255])))
             with self.assertRaises(ValueError):
                 compare(a,b,1,1,out)
+
+    def test_capture(self):
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d)
+            frame=dict(batch=1,width=2,height=1)
+            save(root/'run.json',dict(batches=1,presents=1,gpu=dict(frames=[frame],summary={})))
+            save(root/'corpus.json',dict(summary=dict(packets=1)))
+            replay=dict(gpu=dict(errors=[]),result=dict(frames=[dict(frame,sha256=digest(bytes(8)))],
+                batches=1),directory=str(root/'replay'))
+            for name in ['live','replay']:
+                p=root/name
+                (p/'draws-0').mkdir(parents=True)
+                (p/'000000.rgba').write_bytes(bytes(8))
+                (p/'draws-0'/'000000.rgba').write_bytes(bytes(8))
+            self.assertEqual(compare_frames(root,replay)['drawsCompared'],{0:1})
+            # Identical final frames must not mask a transient draw mismatch.
+            (root/'live'/'draws-0'/'000000.rgba').write_bytes(bytes([1])+bytes(7))
+            with self.assertRaisesRegex(ValueError,'frame 0 batch 1 draw 000000.rgba'):
+                compare_frames(root,replay)
+            self.assertTrue((root/'draw-diff.ppm').exists())
 
     def test_movie(self):
         with archive('Menu_client.zip') as z:

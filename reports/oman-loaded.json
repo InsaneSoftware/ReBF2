@@ -1,0 +1,126 @@
+{
+  "additionalShaders": 165,
+  "bytes": 8527025284,
+  "comparison": {
+    "differingPixels": 0,
+    "dimensions": [
+      [
+        800,
+        600
+      ]
+    ],
+    "drawsCompared": {
+      "90": 25
+    },
+    "frameStreamSHA256": "2e07e70edcf650f1d1286197e03157451f8f545061edd72c50c8462294782d70",
+    "frames": 1857,
+    "replay": {
+      "batches": 1867,
+      "draws": 150858,
+      "indexed": 0,
+      "shaders": 1188
+    },
+    "stats": {
+      "drawCalls": 150858,
+      "indexedDrawCalls": 0,
+      "presents": 1857,
+      "shaderTranslationFailures": 0,
+      "shadersTranslated": 1188
+    },
+    "trace": {
+      "dumpMatches": 326,
+      "instances": 1188,
+      "packets": 1867,
+      "presents": 1857,
+      "traceSha256": "73e102c77e985f4b9ca9944001f7a6b9c6268c798efcebf353ab75f613fef902",
+      "unique": 326,
+      "variants": {
+        "ps11": 38,
+        "ps13": 16,
+        "ps14": 35,
+        "ps20": 50,
+        "ps21": 18,
+        "vs11": 169
+      }
+    },
+    "unique": 272
+  },
+  "files": {
+    "BF2.exe": "2f08d8fced27d8512fc0d0681c33a0eb066947af08d156b191744cc89f4ac257",
+    "PROBE.CMD": "36549273909627641d1f1d8e5a9e78033993967d48930d3cbffeb48bbdeb4f25",
+    "d3d9.dll": "a1729e927cc64699501c571083434aee4734ea25134055219a187b973e4e2392",
+    "mods/bf2/ClientArchives.con": "9390f3bc1ee13ca94c3a0b597fbf4600dae952b296ac52e85a6b1f0c6be3886f",
+    "v86gl.sys": "d241f9517f4811933b89b361a5e0329cc2e80226b474c6d55e9ab9140b8ee7b9"
+  },
+  "indexedDrawCalls": 0,
+  "input": {
+    "button": "left",
+    "end": [
+      400,
+      218
+    ],
+    "frame": 121,
+    "moves": [
+      [
+        0,
+        16
+      ],
+      [
+        0,
+        16
+      ],
+      [
+        0,
+        16
+      ],
+      [
+        0,
+        16
+      ]
+    ],
+    "start": [
+      400,
+      300
+    ]
+  },
+  "modules": [
+    "profile existed 0",
+    "profile created",
+    "656 00400000 D:\\BF2.exe",
+    "656 6CE10000 C:\\WINDOWS\\system32\\DINPUT8.dll",
+    "656 04040000 D:\\RendDX9.dll",
+    "656 04330000 D:\\d3dx9_25.dll",
+    "656 67800000 D:\\d3d9.dll",
+    "656 0BD60000 D:\\SwiffPlayer.dll",
+    "XP keep blocking"
+  ],
+  "reads": [
+    "mods/bf2/Levels/Gulf_of_Oman/Info/Gulf_of_Oman.desc",
+    "mods/bf2/Levels/Gulf_of_Oman/server.zip",
+    "mods/bf2/Levels/Gulf_of_Oman/client.zip",
+    "mods/bf2/Levels/Gulf_of_Oman/Info/loadmap.png",
+    "mods/bf2/Levels/Gulf_of_Oman/Info/sp1_16_menuMap.png",
+    "mods/bf2/Levels/Gulf_of_Oman/archive.md5"
+  ],
+  "stored": 107966448,
+  "terrainConstantMatches": [
+    {
+      "packet": 290,
+      "sha256": "0232e292631a6f244f398aa7cd30aab5cd55e0f7b7e1b6bb3349a2c9614fd166",
+      "stage": "vs",
+      "symbols": [
+        "vSTFarTexTiling",
+        "vSTColorLightTex"
+      ]
+    },
+    {
+      "packet": 290,
+      "sha256": "12cec0b3d258cf66e056c8b138776c07baa7c7d31a4ac2d9b76c51d6747c994d",
+      "stage": "ps",
+      "symbols": [
+        "terrainWaterColor"
+      ]
+    }
+  ],
+  "validated": 326
+}

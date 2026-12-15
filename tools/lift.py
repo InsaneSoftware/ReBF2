@@ -83,7 +83,8 @@ def jobs():
             starts.add(sum(run[-1]))
         for run in cfg['runs']:
             for pair in run:
-                if pair==run[0] or pair[0] in starts:runs.append([])
+                if pair==run[0] or pair[0] in starts or (name=='d3dx9_25.dll' and len(runs[-1])>=256):
+                    runs.append([])
                 runs[-1].append(pair)
         runs.sort(key=lambda r:r[0][0])
         for i in range(0,len(runs),4000):

@@ -1,5 +1,25 @@
 // Win32 stdcall: counts include the COM receiver. Returned addresses are
 // guest trampoline PCs, never JavaScript or Wasm function pointers.
+const interfaces={
+    IUnknown:['0000000000000000c000000000000046',null],
+    IDirect3D9:['cacbbd81d4646d42ae8dad0147f4275c','IUnknown'],
+    IDirect3DVolume9:['e616f424671fa74ab88ed33f6f3128a1','IUnknown'],
+    IDirect3DSwapChain9:['f2504979fcad8a45905e10a10b0b503b','IUnknown'],
+    IDirect3DResource9:['5dc0ee057d8f6243b999d1baf357c704','IUnknown'],
+    IDirect3DSurface9:['3aaffb0cf69f9a4299b3a2796af8b89b','IDirect3DResource9'],
+    IDirect3DVertexBuffer9:['b5b14bb670fdf64dbf9119d0a12455e3','IDirect3DResource9'],
+    IDirect3DIndexBuffer9:['5ed69d7cf7d32945acee785830acde35','IDirect3DResource9'],
+    IDirect3DBaseTexture9:['7ea80c583c1d544d991db7d3e3c298ce','IDirect3DResource9'],
+    IDirect3DCubeTexture9:['812ff3ff53d93a47922393d652aba93f','IDirect3DBaseTexture9'],
+    IDirect3DTexture9:['2712c385e53d004f9b3af11ac38c18b5','IDirect3DBaseTexture9'],
+    IDirect3DVolumeTexture9:['6c52182589e71141a7b947ef328d13e6','IDirect3DBaseTexture9'],
+    IDirect3DVertexDeclaration9:['9cc513ddfa369840a8fbc7ed39dc8546','IUnknown'],
+    IDirect3DVertexShader9:['7e55c5ef656213468a9443857889eb36','IUnknown'],
+    IDirect3DPixelShader9:['dcdb3b6d025b1544b852ce5e8bccb289','IUnknown'],
+    IDirect3DStateBlock9:['e54f7cb00d31a84ba23c4f0f206f218b','IUnknown'],
+    IDirect3DQuery9:['601477d995a6264fbbd327b840b541cc','IUnknown'],
+    IDirect3DDevice9:['963b22d07abffd4392bda43b0d82b9eb','IUnknown'],
+}
 const rootNames='QueryInterface AddRef Release RegisterSoftwareDevice GetAdapterCount GetAdapterIdentifier GetAdapterModeCount EnumAdapterModes GetAdapterDisplayMode CheckDeviceType CheckDeviceFormat CheckDeviceMultiSampleType CheckDepthStencilMatch CheckDeviceFormatConversion GetDeviceCaps GetAdapterMonitor CreateDevice'.split(' ')
 const rootWords=[3,1,1,2,1,4,3,5,3,6,7,7,6,5,4,2,7]
 // IDirect3DDevice9 method order and stack words from the Win32 interface.
@@ -29,17 +49,20 @@ const modes=[[800,600],[1024,768],[1280,720],[1280,960],[1920,1080]]
 const colors=new Set([21,22,23,25,26,32,33,35,36,111,112,113,114,115,116])
 const depths=new Set([75,77,80])
 const textures=new Set([...colors,28,50,51,60,63,0x31545844,0x33545844,0x35545844])
-export function graphics({imports,alloc,get,put,view,guest,handles,wideStr,release,gpu}){
-    const objects=new Map(),methods=new Map(),events=[]
+export function graphics({imports,alloc,get,put,view,guest,handles,wideStr,release,gpu,recordShader}){
+    const objects=new Map(),methods=new Map(),tables=new Map(),events=[]
     function object(type,names,words,run){
-        const ptr=alloc(4),table=alloc(4*names.length)
+        const ptr=alloc(4)
+        objects.set(ptr,{refs:1,type,run})
+        if(tables.has(type)){put(ptr,tables.get(type));return ptr}
+        const table=alloc(4*names.length)
+        tables.set(type,table)
         put(ptr,table)
-        objects.set(ptr,{refs:1,type})
         names.forEach((name,i)=>{
             const pc=0xff00000+imports.size*16
             if(pc>=0xfff0000)throw Error('trampoline capacity')
             imports.set(pc,[type,name])
-            methods.set(pc,{ptr,i,n:words[i],run})
+            methods.set(pc,{type,i,n:words[i]})
             put(table+4*i,pc)
         })
         return ptr
@@ -52,14 +75,22 @@ export function graphics({imports,alloc,get,put,view,guest,handles,wideStr,relea
     function invoke(pc,arg){
         const method=methods.get(pc)
         if(!method)return
-        const {ptr,i,n,run}=method, obj=objects.get(ptr)
-        if(!obj||arg(0)!==ptr)throw Error('invalid COM receiver')
+        const {i,n}=method,ptr=arg(0),obj=objects.get(ptr)
+        if(!obj||obj.type!==method.type)throw Error('invalid COM receiver')
         const args=Array.from({length:n-1},(_,j)=>arg(j+1))
         let value
-        if(i===1)value=++obj.refs
+        if(i===0){
+            const [iid,out]=args
+            const guid=Array.from(guest.subarray(iid,iid+16),v=>v.toString(16).padStart(2,'0')).join('')
+            let type=obj.type
+            while(type&&interfaces[type]?.[0]!==guid)type=interfaces[type]?.[1]
+            if(type){put(out,ptr);obj.refs++;value=0}
+            else{put(out,0);value=0x80004002}
+        }
+        else if(i===1)value=++obj.refs
         else if(i===2){
             value=drop(ptr)
-        }else value=run(i,...args)
+        }else value=obj.run(i,...args)
         if(value===undefined)throw Error('missing '+imports.get(pc).join('.'))
         return {value,n}
     }
@@ -107,15 +138,260 @@ export function graphics({imports,alloc,get,put,view,guest,handles,wideStr,relea
         case 16:return device(parent,a,b,c,d,e,f)
         }
     }
+    const slots=Array.from({length:1024},(_,i)=>16*(1023-i))
+    let poll=false
+    function query(id,kind,out,reference){
+        if(![8,9,10,11,12].includes(kind))return unavailable
+        if(!out)return 0
+        if(!slots.length)return 0x8876017c
+        const offset=slots.pop(),size=kind===10||kind===12?8:4
+        let serial=0,result=null
+        const ptr=object('IDirect3DQuery9',
+            ['QueryInterface','AddRef','Release','GetDevice','GetType','GetDataSize','Issue','GetData'],
+            [3,1,1,2,1,1,2,4],(i,a,b,c)=>{
+                if(i===3)return reference(id,a)
+                if(i===4)return kind
+                if(i===5)return size
+                if(i===6){
+                    if(a!==1&&a!==2)return invalid
+                    result=null
+                    gpu.command(a===2?'BeginQuery':'EndQuery',{device_handle:id,resource_handle:ptr,
+                        request_id:++serial,response_offset:offset},{writeGuestMemory(_,data){
+                            const response=new DataView(data.buffer,data.byteOffset,data.byteLength)
+                            if(response.getUint32(0,true)===serial)result=response
+                        }})
+                    return 0
+                }
+                if(i===7){
+                    if(b!==0&&(!a||b!==size))return invalid
+                    if(!result){
+                        if(c&1&&gpu.executor?.flushRequested){
+                            gpu.executor.finishFrame(false);gpu.executor.flushRequested=false
+                        }
+                        poll=true;return 1
+                    }
+                    if(result.getUint32(12,true)!==1)return 0x88760868
+                    if(b){put(a,result.getUint32(4,true));if(size===8)put(a+4,result.getUint32(8,true))}
+                    return 0
+                }
+            })
+        gpu.command('CreateQuery',{device_handle:id,resource_handle:ptr,query_type:kind,response_offset:offset})
+        objects.get(id).refs++
+        objects.get(ptr).dispose=()=>{
+            gpu.command('DestroyResource',{resource_handle:ptr,resource_kind:9})
+            slots.push(offset);drop(id)
+        }
+        put(out,ptr);return 0
+    }
     function device(parent,adapter,type,window,flags,params,out){
         const pp=Array.from({length:14},(_,i)=>get(params+4*i))
-        events.push({op:'CreateDevice',adapter,type,window,flags,pp})
+        events.push({op:'CreateDevice',adapter,type,window,flags,pp:pp.slice()})
         if(!gpu)throw Error('CreateDevice requires WebGPU')
         const win=handles.get(pp[7]||window)
         if(!out||!win||type!==1||pp[4]!==0||pp[2]!==22||pp[9]&&pp[10]!==75)return invalid
         const width=pp[0]||win.width,height=pp[1]||win.clientHeight||win.height
         if(!width||!height)return invalid
         const targets=new Map()
+        function buffer(index,size,usage,format,pool,out,shared){
+            if(!size||!out||shared||index&&format!==101&&format!==102)return invalid
+            const kind=index?2:1,type=index?7:6
+            let base=0,locked=null,priority=0
+            const ptr=object(index?'IDirect3DIndexBuffer9':'IDirect3DVertexBuffer9',
+                'QueryInterface AddRef Release GetDevice SetPrivateData GetPrivateData FreePrivateData SetPriority GetPriority PreLoad GetType Lock Unlock GetDesc'.split(' '),
+                [3,1,1,2,5,4,2,2,1,1,1,5,1,2],(i,a,b,c,d)=>{
+                    switch(i){
+                    case 3:return reference(id,a)
+                    case 7:{const old=priority;priority=a;return old}
+                    case 8:return priority
+                    case 9:return 0
+                    case 10:return type
+                    case 11:{
+                        const n=b||size-a
+                        if(locked||!c||a>=size||n>size-a)return invalid
+                        if(!base)base=alloc(size)
+                        locked={offset:a,n,flags:d};put(c,base+a);return 0
+                    }
+                    case 12:{
+                        if(!locked)return invalid
+                        const {offset,n,flags}=locked
+                        if(!(flags&16))gpu.command('UpdateBuffer',{resource_handle:ptr,destination_offset:offset,
+                            byte_count:n,lock_flags:flags},{blob:guest.slice(base+offset,base+offset+n)})
+                        locked=null;return 0
+                    }
+                    case 13:
+                        if(!a)return invalid
+                        words(a,index?format:100,type,usage,pool,size)
+                        if(!index)put(a+20,format)
+                        return 0
+                    }
+                })
+            gpu.command('CreateBuffer',{device_handle:id,resource_handle:ptr,resource_kind:kind,
+                byte_count:size,usage,fvf:format,pool})
+            objects.get(id).refs++
+            objects.get(ptr).dispose=()=>{
+                gpu.command('DestroyResource',{resource_handle:ptr,resource_kind:kind})
+                if(base)release(base)
+                drop(id)
+            }
+            put(out,ptr);return 0
+        }
+        function shader(pixel,code,out){
+            if(!code||!out)return invalid
+            put(out,0)
+            const version=get(code),major=version>>>8&255
+            if(version>>>16!==(pixel?65535:65534)||major<1||major>3)return invalid
+            let count=1
+            for(;;){
+                if(count>=65536||code+4*count+4>guest.length)return invalid
+                const token=get(code+4*count++),op=token&65535
+                if(token===65535)break
+                if(token>>>31)continue
+                if(op===65534)count+=token>>>16&32767
+                else if(op===81||op===48)count+=5
+                else if(op===47)count+=2
+                else if(major>=2)count+=token>>>24&15
+            }
+            const blob=guest.slice(code,code+4*count)
+            const stage=pixel?'PixelShader':'VertexShader'
+            const ptr=object('IDirect3D'+stage+'9',
+                ['QueryInterface','AddRef','Release','GetDevice','GetFunction'],[3,1,1,2,3],(i,a,b)=>{
+                    if(i===3)return reference(id,a)
+                    if(!b||a&&get(b)<blob.length)return invalid
+                    if(a)guest.set(blob,a)
+                    put(b,blob.length);return 0
+                })
+            const op='Create'+stage
+            gpu.command(op,{device_handle:id,resource_handle:ptr,instruction_token_count:count},{blob})
+            const event={op,version,count}
+            events.push(event);recordShader?.(event,blob)
+            objects.get(id).refs++
+            objects.get(ptr).dispose=()=>{
+                gpu.command('DestroyResource',{resource_handle:ptr,resource_kind:pixel?8:7});drop(id)
+            }
+            put(out,ptr);return 0
+        }
+        function declaration(elements,out){
+            if(!elements||!out)return invalid
+            let count=0
+            while(count<=64&&view.getUint16(elements+count*8,true)!==255)count++
+            if(!count||count>64)return invalid
+            const data=guest.slice(elements,elements+(count+1)*8)
+            const ptr=object('IDirect3DVertexDeclaration9',
+                ['QueryInterface','AddRef','Release','GetDevice','GetDeclaration'],[3,1,1,2,3],(i,a,b)=>{
+                    if(i===3)return reference(id,a)
+                    if(i===4){
+                        if(!b)return invalid
+                        if(a)guest.set(data,a)
+                        put(b,count+1);return 0
+                    }
+                })
+            gpu.command('CreateVertexDeclaration',{device_handle:id,resource_handle:ptr,element_count:count},
+                {blob:data.subarray(0,count*8)})
+            objects.get(id).refs++
+            objects.get(ptr).dispose=()=>{
+                gpu.command('DestroyResource',{resource_handle:ptr,resource_kind:6});drop(id)
+            }
+            put(out,ptr);return 0
+        }
+        let readSerial=0
+        function texture(w,h,levels,usage,format,pool,out,shared,cube=false){
+            if(!w||!h||w>4096||h>4096||!out||shared)return invalid
+            const count=levels||1+Math.floor(Math.log2(Math.max(w,h)))
+            const data=new Map(),locks=new Map(),surfaces=new Map()
+            const size=level=>[Math.max(1,w>>level),Math.max(1,h>>level)]
+            function desc(level,p,type=1){
+                if(level>=count||!p)return invalid
+                words(p,format,type,usage,pool,0,0,...size(level));return 0
+            }
+            function lock(level,out,rect,flags,face=0){
+                const key=level+count*face
+                if(level>=count||face>=6||locks.has(key)||!out)return invalid
+                const [width,height]=size(level)
+                const compressed=format===0x31545844||format===0x33545844||format===0x35545844
+                const block=compressed?4:1
+                const bytes=compressed?(format===0x31545844?8:16):
+                    ({21:4,22:4,23:2,25:2,26:2,28:1,32:4,33:4,35:4,36:8,50:1,51:2,60:2,63:4,
+                        111:2,112:4,113:8,114:4,115:8,116:16})[format]
+                if(!bytes)throw Error('unknown texture format '+format)
+                const pitch=Math.ceil(width/block)*bytes,len=pitch*Math.ceil(height/block)
+                const x=rect?get(rect):0,y=rect?get(rect+4):0
+                if(x>=width||y>=height||x%block||y%block)return invalid
+                if(!data.has(key)){
+                    const addr=alloc(len)
+                    guest.fill(0,addr,addr+len);data.set(key,addr)
+                }
+                const addr=data.get(key)
+                if(usage&1&&!(flags&0x2000)){
+                    const request_id=++readSerial
+                    gpu.command('ReadbackSurface',{device_handle:id,texture_handle:tex,level,format,width,height,
+                        first_row:0,row_count:height,destination_pitch:pitch,destination_bytes:len,
+                        response_offset:16384,request_id,face},{writeGuestMemory(_,data){
+                        const reply=new DataView(data.buffer,data.byteOffset,data.length)
+                        if(reply.getUint32(0,true)!==request_id||reply.getUint32(4,true)!==len||
+                            reply.getUint32(12,true)!==1||data.length!==len+16)throw Error('readback failed')
+                        guest.set(data.subarray(16),addr)
+                    }})
+                }
+                locks.set(key,{flags,pitch,len,addr,width,height})
+                words(out,pitch,addr+y/block*pitch+x/block*bytes);return 0
+            }
+            function unlock(level,face=0){
+                const key=level+count*face
+                const item=locks.get(key)
+                if(!item)return invalid
+                locks.delete(key)
+                const {flags,pitch,len,addr,width,height}=item
+                if(!(flags&16))gpu.command('UpdateTexture',{resource_handle:tex,level,z:face,width,height,depth:1,
+                    row_pitch:pitch,slice_pitch:len,data_bytes:len},{blob:guest.subarray(addr,addr+len)})
+                return 0
+            }
+            function surface(level,out,face=0){
+                const key=level+count*face
+                if(level>=count||!out)return invalid
+                const old=surfaces.get(key)
+                if(objects.has(old))return reference(old,out)
+                const ptr=object('IDirect3DSurface9',
+                    'QueryInterface AddRef Release GetDevice SetPrivateData GetPrivateData FreePrivateData SetPriority GetPriority PreLoad GetType GetContainer GetDesc LockRect UnlockRect GetDC ReleaseDC'.split(' '),
+                    [3,1,1,2,5,4,2,2,1,1,1,3,2,4,1,2,2],(i,a,b,c)=>{
+                        if(i===3)return reference(id,a)
+                        if(i===10)return 1
+                        if(i===11)return reference(tex,b)
+                        if(i===12)return desc(level,a)
+                        if(i===13)return lock(level,a,b,c,face)
+                        if(i===14)return unlock(level,face)
+                    })
+                objects.get(tex).refs++
+                objects.get(ptr).dispose=()=>drop(tex)
+                objects.get(ptr).surface={tex,level,face,format,usage,pool,size:size(level),addr:()=>data.get(key),lock,unlock}
+                surfaces.set(key,ptr);put(out,ptr);return 0
+            }
+            const tex=object(cube?'IDirect3DCubeTexture9':'IDirect3DTexture9',
+                'QueryInterface AddRef Release GetDevice SetPrivateData GetPrivateData FreePrivateData SetPriority GetPriority PreLoad GetType SetLOD GetLOD GetLevelCount SetAutoGenFilterType GetAutoGenFilterType GenerateMipSubLevels GetLevelDesc GetSurfaceLevel LockRect UnlockRect AddDirtyRect'.replace('GetSurfaceLevel',cube?'GetCubeMapSurface':'GetSurfaceLevel').split(' '),
+                [3,1,1,2,5,4,2,2,1,1,1,2,1,1,2,1,1,3,cube?4:3,cube?6:5,cube?3:2,cube?3:2],(i,a,b,c,d,e)=>{
+                    if(i===3)return reference(id,a)
+                    if(i===10)return cube?5:3
+                    if(i===13)return count
+                    if(i===17)return desc(a,b)
+                    if(cube){
+                        if(a>=6)return invalid
+                        if(i===18)return surface(b,c,a)
+                        if(i===19)return lock(b,c,d,e,a)
+                        if(i===20)return unlock(b,a)
+                    }
+                    if(i===18)return surface(a,b)
+                    if(i===19)return lock(a,b,c,d)
+                    if(i===20)return unlock(a)
+                })
+            gpu.command(cube?'CreateTextureCube':'CreateTexture2D',{device_handle:id,resource_handle:tex,...(cube?{edge_length:w}:{width:w,height:h}),
+                level_count:count,usage,format,pool})
+            objects.get(id).refs++
+            objects.get(tex).dispose=()=>{
+                gpu.command('DestroyResource',{resource_handle:tex,resource_kind:cube?4:3})
+                for(const ptr of data.values())release(ptr)
+                drop(id)
+            }
+            put(out,tex);return 0
+        }
         const reference=(ptr,out)=>{if(!out)return invalid;objects.get(ptr).refs++;put(out,ptr);return 0}
         function target(kind,out){
             if(!out)return invalid
@@ -124,7 +400,8 @@ export function graphics({imports,alloc,get,put,view,guest,handles,wideStr,relea
             const swap=kind==='swap',depth=kind==='depth'
             const ptr=swap?object('IDirect3DSwapChain9',
                 'QueryInterface AddRef Release Present GetFrontBufferData GetBackBuffer GetRasterStatus GetDisplayMode GetDevice GetPresentParameters'.split(' '),
-                [3,1,1,6,2,4,2,2,2,2],(i,a,b,c)=>{
+                [3,1,1,6,2,4,2,2,2,2],(i,a,b,c,d,e)=>{
+                    if(i===3)return present(a,b,c,d,e)
                     if(i===5)return a||b?invalid:target('color',c)
                     if(i===7){words(a,1024,768,60,22);return 0}
                     if(i===8)return reference(id,a)
@@ -141,8 +418,272 @@ export function graphics({imports,alloc,get,put,view,guest,handles,wideStr,relea
             objects.get(ptr).dispose=()=>drop(id)
             return 0
         }
-        const id=object('IDirect3DDevice9',deviceNames,deviceWords,(i,a,b,c,d)=>{
-            switch(deviceNames[i]){
+        function makeTarget(depth,w,h,fmt,ms,quality,flag,out,shared){
+            if(ms||quality||!out||shared)return invalid
+            const hr=texture(w,h,1,depth?2:1,fmt,0,out,0)
+            if(hr)return hr
+            const tex=get(out)
+            const result=objects.get(tex).run(18,0,out)
+            drop(tex)
+            return result
+        }
+        const bound=new Map()
+        function setTarget(slot,ptr){
+            const depth=slot==='depth'
+            if(!depth&&(slot>=4||(!slot&&!ptr)))return invalid
+            const implicit=ptr&&ptr===targets.get(depth?'depth':'color')
+            const surf=objects.get(ptr)?.surface
+            if(ptr&&!implicit&&!(surf?.usage&(depth?2:1)))return invalid
+            if(depth)submit('SetDepthStencilSurfaceLevel',{depth_texture_handle:implicit?0xffffffff:surf?.tex||0,
+                depth_level:surf?.level||0,width:surf?.size[0]||width,height:surf?.size[1]||height})
+            else submit('SetRenderTarget',{target_index:slot,color_texture_handle:surf?.tex||0,
+                color_level:surf?.level||0,color_face:surf?.face||0})
+            const old=bound.get(slot)
+            if(implicit)bound.delete(slot)
+            else{
+                if(ptr)objects.get(ptr).refs++
+                bound.set(slot,ptr)
+            }
+            if(old)drop(old)
+            return 0
+        }
+        function getTarget(slot,out){
+            if(bound.has(slot)){
+                const ptr=bound.get(slot)
+                return ptr?reference(ptr,out):0x88760866
+            }
+            if(slot==='depth')return pp[9]?target('depth',out):0x88760866
+            return slot?0x88760866:target('color',out)
+        }
+        let scene=false,cursorShown=false
+        function updateSurface(src,rect,dst,point){
+            const from=objects.get(src)?.surface,to=objects.get(dst)?.surface
+            if(!from||!to||!from.addr()||from.format!==to.format)return invalid
+            const [sw,sh]=from.size,[dw,dh]=to.size
+            const [x,y,r,b]=rect?[get(rect),get(rect+4),get(rect+8),get(rect+12)]:[0,0,sw,sh]
+            const [dx,dy]=point?[get(point),get(point+4)]:[0,0]
+            if(x>=r||y>=b||r>sw||b>sh||dx+r-x>dw||dy+b-y>dh)return invalid
+            const block=[0x31545844,0x33545844,0x35545844].includes(from.format)?4:1
+            if([x,y,dx,dy].some(v=>v%block))return invalid
+            const tmp=alloc(16)
+            try{
+                const status=from.lock(from.level,tmp,0,16,from.face)
+                if(status)return status
+                const pitch=get(tmp),bytes=pitch/Math.ceil(sw/block)
+                from.unlock(from.level,from.face)
+                const result=to.lock(to.level,tmp+8,0,0,to.face)
+                if(result)return result
+                const len=Math.ceil((r-x)/block)*bytes
+                for(let j=0;j<Math.ceil((b-y)/block);j++){
+                    const read=from.addr()+(y/block+j)*pitch+x/block*bytes
+                    const write=get(tmp+12)+(dy/block+j)*get(tmp+8)+dx/block*bytes
+                    guest.copyWithin(write,read,read+len)
+                }
+                return to.unlock(to.level,to.face)
+            }finally{release(tmp)}
+        }
+        function submit(name,fields={},meta){
+            gpu.command(name,{device_handle:id,...fields},meta)
+            return 0
+        }
+        function present(src,dst,override,dirty,flags){
+            if(scene||src||dst||dirty||flags)return invalid
+            poll=true
+            return submit('Present',{hwnd:override||pp[7]||window,x:0,y:0,width,height})
+        }
+        let recording=null
+        const current=new Map()
+        for(const name of ["SetPixelShader","SetVertexShader","SetVertexDeclaration"]){
+            const fields=name==="SetVertexDeclaration"?{declaration_handle:0}:{shader_handle:0}
+            current.set(name+"/////",{name,fields})
+        }
+        const defaults=globalThis.D9WGState
+        if(defaults){
+            for(const [state,value] of defaults.renderDefaults(9,!!pp[9]))
+                current.set('SetRenderState/'+state+'////',{name:'SetRenderState',fields:{state,value}})
+            for(const [k,value] of defaults.samplerDefaults()){
+                const sampler=k>>6,state=k&63
+                current.set('SetSamplerState/'+state+'//'+sampler+'//',{name:'SetSamplerState',fields:{sampler,state,value}})
+            }
+            for(const [k,value] of defaults.textureDefaults()){
+                const stage=k>>6,state=k&63
+                current.set('SetTextureStageState/'+state+'/'+stage+'///',{name:'SetTextureStageState',fields:{stage,state,value}})
+            }
+            for(const stage of defaults.SAMPLER_INDICES)
+                current.set('SetTexture//'+stage+'///',{name:'SetTexture',fields:{stage,texture_handle:0}})
+        }
+        const initial=new Map(current)
+        function reset(p){
+            if(!p||scene||recording)return invalid
+            const request=Array.from({length:14},(_,i)=>get(p+i*4))
+            if((request[0]||width)!==width||(request[1]||height)!==height||request[4]||
+                ![21,22].includes(request[2])||request[9]&&request[10]!==75)return invalid
+            for(const ptr of bound.values())if(ptr)drop(ptr)
+            bound.clear()
+            for(const entry of current.values())if(entry.ref)drop(entry.ref)
+            current.clear()
+            for(const [k,v] of initial)current.set(k,v)
+            pp.splice(0,14,...request)
+            gpu.command('Reset',{old_device_handle:id,new_device_handle:id,hwnd:pp[7]||window,
+                x:0,y:0,width,height,backbuffer_format:pp[2],windowed:pp[8],behavior_flags:flags,
+                enable_auto_depth_stencil:pp[9],auto_depth_stencil_format:pp[10],
+                multisample_type:pp[4],multisample_quality:pp[5]})
+            words(p,width,height);return 0
+        }
+        function replace(map,key,entry){
+            if(entry.ref)objects.get(entry.ref).refs++
+            const old=map.get(key)
+            if(old?.ref)drop(old.ref)
+            map.set(key,entry)
+        }
+        function apply(key,entry){
+            gpu.command(entry.name,{device_handle:id,...entry.fields},entry.meta)
+            replace(current,key,entry)
+        }
+        function block(out){
+            if(!recording||!out)return invalid
+            const entries=recording
+            recording=null
+            const ptr=object('IDirect3DStateBlock9',
+                ['QueryInterface','AddRef','Release','GetDevice','Capture','Apply'],[3,1,1,2,1,1],(i,a)=>{
+                    if(i===3)return reference(id,a)
+                    if(recording)return invalid
+                    if(i===4){
+                        for(const key of entries.keys()){
+                            let entry=current.get(key)
+                            if(!entry&&key.includes("ShaderConstant")){
+                                const {name,fields,meta}=entries.get(key)
+                                entry={name,fields,meta:{blob:new Uint8Array(meta.blob.length)}}
+                            }
+                            if(!entry)throw Error('uncaptured initial state '+key)
+                            replace(entries,key,entry)
+                        }
+                    }else for(const [key,entry] of entries)apply(key,entry)
+                    return 0
+                })
+            objects.get(id).refs++
+            objects.get(ptr).dispose=()=>{
+                for(const entry of entries.values())if(entry.ref)drop(entry.ref)
+                drop(id)
+            }
+            put(out,ptr);return 0
+        }
+        const id=object('IDirect3DDevice9',deviceNames,deviceWords,(i,a,b,c,d,e,f,g,h)=>{
+            const name=deviceNames[i]
+            const send=(fields,meta)=>{
+                const key=[name,fields.state,fields.stage,fields.sampler,fields.stream,fields.start_register].join('/')
+                const ref=fields.shader_handle||fields.texture_handle||fields.buffer_handle||fields.declaration_handle
+                if(ref&&!objects.has(ref))return invalid
+                const entry={name,fields,meta,ref}
+                if(recording)replace(recording,key,entry)
+                else apply(key,entry)
+                return 0
+            }
+            if(/^Set(Vertex|Pixel)ShaderConstant[FIB]$/.test(name)){
+                const bytes=name.endsWith('B')?4:16
+                if(!b||b+c*bytes>guest.length)return invalid
+                for(let k=0;k<c;k++)send({start_register:a+k,vector_count:1},{blob:guest.slice(b+k*bytes,b+(k+1)*bytes)})
+                return 0
+            }
+            switch(name){
+            case 'CreateOffscreenPlainSurface':{
+                const hr=texture(a,b,1,0,c,d,e,f)
+                if(hr)return hr
+                const tex=get(e),result=objects.get(tex).run(18,0,e)
+                drop(tex);return result
+            }
+            case 'GetRenderTargetData':{
+                const from=objects.get(a)?.surface,to=objects.get(b)?.surface
+                if(!to||to.pool!==2||(!from&&a!==targets.get('color')))return invalid
+                const [w,h]=from?.size||[width,height]
+                if(to.size[0]!==w||to.size[1]!==h||to.format!==(from?.format||pp[2]))return invalid
+                const tmp=alloc(8)
+                try{
+                    const status=to.lock(to.level,tmp,0,16,to.face)
+                    if(status)return status
+                    const addr=get(tmp+4),pitch=get(tmp),len=pitch*h,request_id=++readSerial
+                    to.unlock(to.level,to.face)
+                    return submit('ReadbackSurface',{texture_handle:from?.tex||0,level:from?.level||0,
+                        format:to.format,width:w,height:h,first_row:0,row_count:h,destination_pitch:pitch,
+                        destination_bytes:len,response_offset:16384,request_id,face:from?.face||0},
+                        {writeGuestMemory(_,data){
+                            const result=new DataView(data.buffer,data.byteOffset,data.length)
+                            if(result.getUint32(0,true)!==request_id||result.getUint32(12,true)!==1||
+                                result.getUint32(4,true)!==len||data.length!==len+16)throw Error('target readback failed')
+                            guest.set(data.subarray(16),addr)
+                        }})
+                }finally{release(tmp)}
+            }
+            case 'UpdateSurface':return updateSurface(a,b,c,d)
+            case 'SetCursorProperties':{
+                const surf=objects.get(c)?.surface
+                if(!surf||surf.format!==21||!surf.addr())return invalid
+                const [width,height]=surf.size,size=width*height*4
+                return submit(name,{hotspot_x:a,hotspot_y:b,width,height,data_bytes:size},
+                    {blob:guest.slice(surf.addr(),surf.addr()+size)})
+            }
+            case 'SetCursorPosition':return submit(name,{x:a|0,y:b|0,flags:c})
+            case 'ShowCursor':{const old=cursorShown;cursorShown=!!a;submit(name,{show:+cursorShown});return +old}
+            case 'StretchRect':{
+                const fields={filter_point:e===2?0:1}
+                for(const [label,ptr,rect] of [['source',a,b],['destination',c,d]]){
+                    const surf=objects.get(ptr)?.surface
+                    if(!surf&&ptr!==targets.get('color'))return invalid
+                    fields[label+'_texture_handle']=surf?.tex||0
+                    fields[label+'_level']=surf?.level||0
+                    fields[label+'_face']=surf?.face||0
+                    const size=surf?.size||[width,height]
+                    for(const [k,suffix] of ['left','top','right','bottom'].entries())
+                        fields[label+'_'+suffix]=rect?get(rect+k*4):k<2?0:size[k-2]
+                }
+                return submit(name,fields)
+            }
+            case 'Reset':return reset(a)
+            case 'DrawPrimitiveUP':{
+                const count=[0,b,b*2,b+1,b*3,b+2,b+2][a]
+                if(!scene||!count||!c||!d||c+count*d>guest.length)return invalid
+                return submit(name,{primitive_type:a,primitive_count:b,stride:d,vertex_count:count,
+                    vertex_bytes:count*d},{blob:guest.slice(c,c+count*d)})
+            }
+            case 'BeginScene':
+                if(scene)return invalid
+                scene=true;return submit(name)
+            case 'EndScene':
+                if(!scene)return invalid
+                scene=false;return submit(name)
+            case 'Clear':
+                if(a&&(!b||b+16*a>guest.length))return invalid
+                return submit(name,{clear_flags:c,color:d,depth:new Float32Array(Uint32Array.of(e).buffer)[0],
+                    stencil:f,rect_count:a},a?{blob:guest.slice(b,b+16*a)}:undefined)
+            case 'Present':return present(a,b,c,d,0)
+            case 'DrawPrimitive':return scene?submit(name,{primitive_type:a,start_vertex:b,primitive_count:c}):invalid
+            case 'DrawIndexedPrimitive':return scene?submit(name,{primitive_type:a,base_vertex_index:b|0,
+                min_vertex_index:c,vertex_count:d,start_index:e,primitive_count:f}):invalid
+            case 'BeginStateBlock':if(recording)return invalid;recording=new Map();return 0
+            case 'EndStateBlock':return block(a)
+            case 'SetPixelShader':case 'SetVertexShader':return send({shader_handle:a})
+            case 'CreateVertexBuffer':return buffer(false,a,b,c,d,e,f)
+            case 'CreateIndexBuffer':return buffer(true,a,b,c,d,e,f)
+            case 'CreateQuery':return query(id,a,b,reference)
+            case 'CreatePixelShader':return shader(true,a,b)
+            case 'CreateVertexShader':return shader(false,a,b)
+            case 'CreateVertexDeclaration':return declaration(a,b)
+            case 'SetVertexDeclaration':return send({declaration_handle:a})
+            case 'SetIndices':return send({buffer_handle:a})
+            case 'SetStreamSource':return send({stream:a,buffer_handle:b,offset_in_bytes:c,stride:d})
+            case 'SetStreamSourceFreq':return send({stream:a,divider:b})
+            case 'SetRenderState':return send({state:a,value:b})
+            case 'SetSamplerState':return send({sampler:a,state:b,value:c})
+            case 'SetTextureStageState':return send({stage:a,state:b,value:c})
+            case 'CreateCubeTexture':return texture(a,a,b,c,d,e,f,g,true)
+            case 'CreateTexture':return texture(a,b,c,d,e,f,g,h)
+            case 'SetTexture':
+                if(b&&!['IDirect3DTexture9','IDirect3DCubeTexture9'].includes(objects.get(b)?.type))return invalid
+                return send({stage:a,texture_handle:b})
+            case 'SetViewport':return send({x:get(a),y:get(a+4),width:get(a+8),height:get(a+12),
+                min_z:view.getFloat32(a+16,true),max_z:view.getFloat32(a+20,true)})
+            case 'SetScissorRect':return send({left:get(a),top:get(a+4),right:get(a+8),bottom:get(a+12)})
+            case 'ValidateDevice':if(!a)return invalid;put(a,1);return 0 // XP proxy single-pass profile
             case 'TestCooperativeLevel':return 0
             case 'GetAvailableTextureMem':return 256*1024*1024
             case 'GetDirect3D':put(a,parent);objects.get(parent).refs++;return 0
@@ -151,8 +692,12 @@ export function graphics({imports,alloc,get,put,view,guest,handles,wideStr,relea
             case 'GetCreationParameters':words(a,adapter,type,window,flags);return 0
             case 'GetSwapChain':return a?invalid:target('swap',b)
             case 'GetBackBuffer':return a||b||c?invalid:target('color',d)
-            case 'GetDepthStencilSurface':return pp[9]?target('depth',a):0x88760866
-            case 'GetRenderTarget':return a?0x88760866:target('color',b)
+            case 'CreateDepthStencilSurface':return makeTarget(true,a,b,c,d,e,f,g,h)
+            case 'CreateRenderTarget':return makeTarget(false,a,b,c,d,e,f,g,h)
+            case 'SetDepthStencilSurface':return setTarget('depth',a)
+            case 'GetDepthStencilSurface':return getTarget('depth',a)
+            case 'SetRenderTarget':return setTarget(a,b)
+            case 'GetRenderTarget':return getTarget(a,b)
             case 'GetNumberOfSwapChains':return 1
             }
         })
@@ -218,5 +763,22 @@ export function graphics({imports,alloc,get,put,view,guest,handles,wideStr,relea
             }))
         return 0
     }
-    return {invoke,create,events,coCreate}
+    function copySurface(dst,src,filter){
+        const to=objects.get(dst)?.surface,from=objects.get(src)?.surface
+        if(!to||!from||!from.addr())throw Error('surface readback required')
+        const [width,height]=from.size
+        if(width!==to.size[0]||height!==to.size[1]||![21,22].includes(to.format)||![21,22].includes(from.format))
+            throw Error('surface conversion '+JSON.stringify([from,to,filter]))
+        const locked=alloc(8)
+        try{
+            const status=to.lock(to.level,locked,0,0,to.face)
+            if(status)return status
+            const ptr=get(locked+4),bytes=width*height*4
+            guest.copyWithin(ptr,from.addr(),from.addr()+bytes)
+            if(to.format===22||from.format===22)
+                for(let i=3;i<bytes;i+=4)guest[ptr+i]=255
+            return to.unlock(to.level,to.face)
+        }finally{release(locked)}
+    }
+    return {invoke,create,events,coCreate,modes,copySurface,shouldYield(){const v=poll;poll=false;return v}}
 }

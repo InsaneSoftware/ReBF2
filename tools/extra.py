@@ -25,13 +25,24 @@ def extra(name):
             addr=int(value,16)
             if name=='BF2.exe' and image.is_exec(addr) and addr not in known and addr-base not in (0x34c0b0,0x34d0b0,0x34daf0):
                 pending.append(addr)
+        if name=='RendDX9.dll':
+            # Renderer factory callbacks are also assembled in local records,
+            # e.g. 0307de54 stores 0307c950 for the EXE dispatcher at 0044eb48.
+            for value in re.findall(r'MOV dword ptr \[EBP [^\]]*\],0x([0-9a-f]+)',f.read_text()):
+                addr=int(value,16)
+                if image.is_exec(addr) and addr not in known:pending.append(addr)
     for site in sorted(tr.slots):
         if image.data[site-1] in (104,*range(184,192)) and base+site-1 in known:
             addr=image.rd32(base+site)
+            if name=="d3dx9_25.dll":
+                # Only scan compiler code. The module
+                # also contains constants within executable sections.
+                if not 0x8429005<=addr<0x8600000:continue
             if image.is_exec(addr) and addr not in known:pending.append(addr)
     # Additional observed callbacks use the same locked VA layout.
     if name=='BF2.exe':pending.append(0x7f2ed0)
     if name=="RendDX9.dll":pending.append(0x3051940)  # observed at BF2.exe 0x44eb48
+    if name=="d3dx9_25.dll":pending.extend((0x851d23e,0x856f2cc,0x850a861,0x850a7c4))  # sort callback at 0x8429d47
     seen=set()
     targets=set()
     lines=['#include "x86.h"','#include "intrinsics.h"']
@@ -52,7 +63,7 @@ def extra(name):
         for t in re.findall(r'recomp_(?:call|jump)\(c,\s*(0x[0-9a-f]+)u\)',' '.join(body)):
             pending.append(int(t,16))
             targets.add(int(t,16))
-    if tr.unmodelled:raise ValueError(tr.unmodelled[:4])
+    if "recomp_unmodelled(" in " ".join(lines) or tr.unmodelled:raise ValueError(tr.unmodelled[:4])
     print(name,len(seen),flush=True)
     return lines,sorted(seen),targets & known
 

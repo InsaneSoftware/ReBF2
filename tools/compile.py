@@ -7,7 +7,8 @@ def compile_one(path):
     target=out/path.relative_to(root).with_suffix('.o')
     target.parent.mkdir(exist_ok=True,parents=True)
     start=time.monotonic()
-    r=subprocess.run([cc,'-std=c++20','-I',root/'include','-c',path,'-o',target],capture_output=True,text=True)
+    flags=['-O1'] if os.environ.get('BF2_OPT')=='1' and path.name!='dispatch.cpp' else []
+    r=subprocess.run([cc,*flags,'-std=c++20','-I',root/'include','-c',path,'-o',target],capture_output=True,text=True)
     if r.returncode:
         print(path,r.stderr[:1400],flush=True)
         return None

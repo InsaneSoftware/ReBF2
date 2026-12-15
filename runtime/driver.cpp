@@ -3,6 +3,10 @@
 using Block = void(*)(X86*);
 Block bf2_lookup(unsigned);
 Block stl_lookup(unsigned);
+#if BF2_D3DX_ENABLED
+Block d3dx_lookup(unsigned);
+Block fx_extra_lookup(unsigned);
+#endif
 Block extra_lookup(unsigned);
 static X86 cpu;
 alignas(16) static uint8_t arena[GUEST_SIZE];
@@ -12,6 +16,28 @@ RecompDirty g_dirty[RECOMP_DIRTY_SLOTS];
 const int recomp_resumable_stacks = 1;
 static unsigned pending, fault, last_pc, steps;
 static bool called;
+
+// Cache only successful lookups in the immutable, statically linked tables.
+// The full PC tag prevents collisions from changing control flow.
+struct CachedBlock { unsigned pc; Block fn; };
+static CachedBlock cache[65536];
+static Block resolve(unsigned pc) {
+    CachedBlock &e=cache[(pc*2654435761u)>>16];
+    if(e.pc==pc && e.fn)return e.fn;
+    Block fn;
+#if BF2_D3DX_ENABLED
+    if(pc>=0x08400000 && pc<0x08653000) {
+        fn=d3dx_lookup(pc);
+        if(!fn)fn=fx_extra_lookup(pc);
+    } else
+#endif
+    {
+        fn=(pc>=0xc00000 && pc<0xd00000)?stl_lookup(pc):bf2_lookup(pc);
+        if(!fn)fn=extra_lookup(pc);
+    }
+    if(fn)e={pc,fn};
+    return fn;
+}
 
 // Each shard ends at CALL. Defer the callee to the outer loop and ignore
 // the synthetic continuation jump. RET already pops the guest return PC.
@@ -47,7 +73,7 @@ void recomp_cpuid(X86*c){
     case 0x80000000: c->r[R_EAX]=leaf; break;
     }
 }
-void recomp_backedge_poll(){if(++steps>400000000)__builtin_trap();}
+void recomp_backedge_poll(){if(++steps>(BF2_D3DX_ENABLED?1200000000u:400000000u))__builtin_trap();}
 int recomp_rep_bulk(X86*,unsigned,int){return 0;} // use inline scalar path
 void recomp_watch_hit(unsigned,unsigned,uint64_t){__builtin_trap();}
 
@@ -69,8 +95,8 @@ unsigned run(unsigned budget) {
         unsigned pc=cpu.eip;
         if(pc==GUEST_RETURN_SENTINEL)return 10;
         if(pc>=GUEST_SHIM_BASE && pc<GUEST_SHIM_END)return 1;
-        Block fn=(pc>=0xc00000 && pc<0xd00000)?stl_lookup(pc):bf2_lookup(pc);
-        if(!fn)fn=extra_lookup(pc); if(!fn)return 6;
+        Block fn=resolve(pc);
+        if(!fn)return 6;
         called=false;last_pc=pc;++steps;
         fn(&cpu);
         if(called)cpu.eip=pending;

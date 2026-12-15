@@ -1,0 +1,34 @@
+{
+  "drawsChangingAffectedPixels": [
+    70,
+    95,
+    110,
+    113,
+    140,
+    141,
+    214,
+    253,
+    257,
+    261
+  ],
+  "firstRepeatMismatch": null,
+  "frame": 1005,
+  "live": "7193b501ae40ea28cea3d0cfd8c2c7e82e47d0e50dc58524a9f2a11d51f3e2f0",
+  "samples": [
+    {
+      "draws": 278,
+      "pixelsDifferentFromLive": 76,
+      "sha256": "b762473c5e176c00ec8ea95939210a02af4cf74a92e653da10638933ce6df0ba"
+    },
+    {
+      "draws": 278,
+      "pixelsDifferentFromLive": 76,
+      "sha256": "b762473c5e176c00ec8ea95939210a02af4cf74a92e653da10638933ce6df0ba"
+    },
+    {
+      "draws": 278,
+      "pixelsDifferentFromLive": 76,
+      "sha256": "b762473c5e176c00ec8ea95939210a02af4cf74a92e653da10638933ce6df0ba"
+    }
+  ]
+}

@@ -1,14 +1,17 @@
-"""Build the exact locked VC7.1 STL in its own translation workspace."""
+"""Build a locked support DLL in its own translation workspace."""
 from common import ROOT,VENDOR,LOCK
 import os,sys,shutil,subprocess
 from pathlib import Path
-work=ROOT/'build/stl'
+profiles={'stl':('msvcp71.dll',0xc00000),'fx':('d3dx9_25.dll',0x08400000)}
+key=sys.argv[1] if len(sys.argv)>1 else 'stl'
+name,base=profiles[key]
+work=ROOT/'build'/('d3dx' if key=='fx' else 'stl')
 work.mkdir(parents=True,exist_ok=True)
 for script in ['common','s1','lift','export','compile']:
     p=Path('tools')/(script+'.py')
     t=p.read_text()
     if script=='common':
-        t+="\nMODULES=['msvcp71.dll']\nBASE={'msvcp71.dll':0xc00000}\n"
+        t+=f"\nMODULES=[{name!r}]\nBASE={{{name!r}:{base}}}\n"
     (work/p).parent.mkdir(exist_ok=True)
     (work/p).write_text(t)
 (work/LOCK).parent.mkdir(parents=True,exist_ok=True)

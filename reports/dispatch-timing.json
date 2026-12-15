@@ -1,0 +1,36 @@
+{
+  "baseline": {
+    "elapsedMs": 242433,
+    "peakTreeRSSKiB": 1853184,
+    "steps": 445920888
+  },
+  "cached": {
+    "elapsedMs": 25059,
+    "peakTreeRSSKiB": 2392576,
+    "steps": 448904892
+  },
+  "evidence": {
+    "stop": "Cannot read properties of undefined (reading 'refs')",
+    "last": "0x851b0fe",
+    "pc": "0xff03d70",
+    "attached": [
+      "msvcp71.dll",
+      "memory.dll",
+      "dice_py.dll",
+      "bf2audio.dll",
+      "d3dx9_25.dll",
+      "textureatlasbuilder.dll",
+      "pcregexp.dll",
+      "renddx9.dll"
+    ],
+    "shaderCount": 278,
+    "orderedShaderSHA256": "47ab49097a820b7e4f7ac782618126fe3f1e973cf46fc77f3c8bc275a8cf56a5",
+    "stats": {
+      "shadersTranslated": 278,
+      "shaderTranslationFailures": 0,
+      "drawCalls": 2,
+      "indexedDrawCalls": 0,
+      "presents": 0
+    }
+  }
+}

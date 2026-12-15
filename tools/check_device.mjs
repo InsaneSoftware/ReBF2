@@ -11,8 +11,9 @@ for(const dll of records.slice(0,-1)){
     assert.equal(dll.regs[0],'0x1')
 }
 const exe=records.at(-1)
-assert.deepEqual(exe.attached.slice(0,7),['msvcp71.dll','memory.dll','dice_py.dll',
-    'bf2audio.dll','textureatlasbuilder.dll','pcregexp.dll','renddx9.dll'])
+const fx=exe.attached.includes('d3dx9_25.dll')
+assert.deepEqual(exe.attached.slice(0,fx?8:7),['msvcp71.dll','memory.dll','dice_py.dll',
+    'bf2audio.dll',...(fx?['d3dx9_25.dll']:[]),'textureatlasbuilder.dll','pcregexp.dll','renddx9.dll'])
 assert(calls['d3d9.dll!Direct3DCreate9']&&calls['IDirect3D9!CreateDevice'])
 assert(calls['IDirect3DDevice9!GetSwapChain'],'guest must consume the returned device')
 const [factory,request,created]=exe.graphics
