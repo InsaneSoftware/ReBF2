@@ -10,6 +10,7 @@ import tempfile
 
 root = Path(__file__).resolve().parents[1]
 parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument('--baseline', action='store_true', help='use original per-module optimization flags')
 parser.add_argument('--src', type=Path, default=root/'generated/client/src')
 parser.add_argument('--out', type=Path, default=root/'build/web')
 parser.add_argument('-j', type=int, default=int(os.environ.get('JOBS', '4')))
@@ -48,7 +49,8 @@ with tempfile.TemporaryDirectory(dir=out) as tmp:
     def compile_one(item):
         i, (path, flags) = item
         obj = work/f'{i}.o'
-        run(['em++', *flags, '-std=c++20', '-I', src/'main/include', '-c', path, '-o', obj], check=True)
+        opt = [] if args.baseline or any(str(f).startswith('-O') for f in flags) else ['-O1']
+        run(['em++', *opt, *flags, '-std=c++20', '-I', src/'main/include', '-c', path, '-o', obj], check=True)
         return obj
 
     with ThreadPoolExecutor(args.j) as pool:

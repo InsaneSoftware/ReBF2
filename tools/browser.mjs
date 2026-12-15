@@ -13,6 +13,7 @@ const sceneCapture=process.argv.includes('--scene-capture')
 const spawnTest=process.argv.includes('--spawn-test')
 const omanTest=sceneCapture||spawnTest||process.argv.includes('--oman-test')?omanControl(spawnTest):null
 const control=!!omanTest||process.argv.includes('--control')
+const samples=[]
 const timeoutMs=Number(process.env.BF2_TIMEOUT_MS||(interactive?14400000:omanTest?7200000:process.env.BF2_D3DX==='1'?900000:300000))
 if(!Number.isSafeInteger(timeoutMs)||timeoutMs<1000||timeoutMs>86400000)throw Error('invalid timeout')
 if(omanTest&&process.env.BF2_D3DX!=='1')throw Error('--oman-test requires BF2_D3DX=1')
@@ -165,7 +166,10 @@ const server=createServer(async(req,res)=>{
         for await(const data of req)body+=data
         res.end()
         const result=JSON.parse(body)
-        if(omanTest)result.navigation=omanTest.history
+        if(omanTest){
+            result.navigation=omanTest.history
+            result.samples=samples
+        }
         if(frames)result.directory=frames
         if(result.beforeReload)result.beforeReload.directory=frames+'/before'
         sample()
@@ -187,8 +191,10 @@ const server=createServer(async(req,res)=>{
             const pixels=Buffer.concat(data)
             writeFileSync(frames+'/latest.tmp',pixels)
             renameSync(frames+'/latest.tmp',frames+'/latest.rgba')
-            writeFileSync(frames+'/progress.json',JSON.stringify({frame:Number(req.headers['x-frame']),elapsedMs:Number(req.headers['x-elapsed']),
-                heapBytes:Number(req.headers['x-heap']),indexedDrawCalls:Number(req.headers['x-draws'])}))
+            const progress={frame:Number(req.headers['x-frame']),elapsedMs:Number(req.headers['x-elapsed']),
+                heapBytes:Number(req.headers['x-heap']),indexedDrawCalls:Number(req.headers['x-draws'])}
+            if(omanTest)samples.push(progress)
+            writeFileSync(frames+'/progress.json',JSON.stringify(progress))
             const input=frames+'/input.json'
             if(!existsSync(input)){
                 const clicks=omanTest?.next(pixels,Number(req.headers['x-frame']))??[]
