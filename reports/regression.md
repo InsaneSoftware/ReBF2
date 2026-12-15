@@ -10,6 +10,8 @@
 
 累计耗时自 load 开始，含 Wasm 加载与实例化。steps 统计分派及回边轮询，不能换算成 CPU 指令数或帧率。
 
-最新一轮 68,924 ms，BF2.exe 计数 143,827,731，调用 107 种宿主接口，Guest 堆扩展到 26,623,712 字节。渲染器从 0x0300bb39 经 0x0305f37a 调用 d3d9.dll!Direct3DCreate9，SDK 参数 32，返回地址 0x0300bb3e。该宿主接口尚未实现，未返回 IDirect3D9 对象或调用 CreateDevice。完整调用计数见 [启动记录](worker-startup.json)。
+接入 D9WG 前的一轮 68,924 ms，BF2.exe 计数 143,827,731，调用 107 种宿主接口，Guest 堆扩展到 26,623,712 字节。渲染器从 0x0300bb39 经 0x0305f37a 调用 d3d9.dll!Direct3DCreate9，SDK 参数 32，返回地址 0x0300bb3e。该宿主接口尚未实现，未返回 IDirect3D9 对象或调用 CreateDevice。完整调用计数见 [启动记录](worker-startup.json)。
 
 同级 v86 的 d3d9_webgpu_executor_test.js（191 项）、d3d9_shader_pipeline_test.js（58 项）和 d3d9_root_binding_fixture_test.js 均以 0 退出。这些测试不包含本次 BF2 调用。现有 d3d9proxy 是依赖 Win32、v86gl.sys 和 DMA 区的 PE DLL。这里的 Wasm 实例没有该驱动和传输通道。需要为 Guest 提供 COM 表和适配器能力查询，把设备命令接到 D9WG 执行器，并验证该接口与 XP 路径的差异。
+
+后续 S4 已通过设备创建检查，见 [冷启动报告](startup.md)。完整对局仍待验证。

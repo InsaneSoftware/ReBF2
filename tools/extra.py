@@ -42,6 +42,11 @@ def extra(name):
         seen.add(pc)
         off=pc-base
         _,size,op,args=next(image.md.disasm_lite(image.data[off:off+15],pc,1))
+        # Newly reached renderer factories also pass constructor callbacks
+        # as relocated PUSH imm32, e.g. 0x03026b10 -> 0x03027290.
+        if name=='RendDX9.dll' and size==5 and image.data[off]==0x68 and off+1 in tr.slots:
+            addr=image.rd32(pc+1)
+            if image.is_exec(addr):pending.append(addr)
         body=emit(tr,[[off,size]])
         lines.extend(body)
         for t in re.findall(r'recomp_(?:call|jump)\(c,\s*(0x[0-9a-f]+)u\)',' '.join(body)):

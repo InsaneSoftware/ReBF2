@@ -32,7 +32,21 @@ void recomp_rdtsc(X86*c){
     c->r[R_EAX]=(uint32_t)t;
     c->r[R_EDX]=(uint32_t)(t>>32);
 }
-void recomp_cpuid(X86*){fault=5;}
+// Single logical x86 processor. CPUID also serializes the renderer clock
+// calibration loop. Do not report AVX or host-specific features.
+void recomp_cpuid(X86*c){
+    unsigned leaf=c->r[R_EAX];
+    c->r[R_EAX]=c->r[R_EBX]=c->r[R_ECX]=c->r[R_EDX]=0;
+    switch(leaf){
+    case 0:
+        c->r[R_EAX]=1; c->r[R_EBX]=0x756e6547;
+        c->r[R_EDX]=0x49656e69; c->r[R_ECX]=0x6c65746e; break;
+    case 1:
+        c->r[R_EAX]=0x6d8; c->r[R_EBX]=0x10800;
+        c->r[R_EDX]=0x07808111; break; // x87, TSC, CX8, CMOV, MMX, FXSR, SSE, SSE2
+    case 0x80000000: c->r[R_EAX]=leaf; break;
+    }
+}
 void recomp_backedge_poll(){if(++steps>400000000)__builtin_trap();}
 int recomp_rep_bulk(X86*,unsigned,int){return 0;} // use inline scalar path
 void recomp_watch_hit(unsigned,unsigned,uint64_t){__builtin_trap();}
@@ -40,6 +54,7 @@ void recomp_watch_hit(unsigned,unsigned,uint64_t){__builtin_trap();}
 extern "C" {
 unsigned guest(){return (unsigned)arena;}
 unsigned regs(){return (unsigned)&cpu;}
+unsigned cpu_bytes(){return sizeof(cpu);}
 unsigned control_addr(){return (unsigned)&cpu.fpu_cw;}
 unsigned last(){return last_pc;}
 unsigned count(){return steps;}

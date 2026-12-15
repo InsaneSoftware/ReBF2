@@ -1,3 +1,4 @@
+import {graphics} from './d3d9.mjs'
 import {mount} from "./files.mjs"
 const hex=x=>'0x'+(x>>>0).toString(16)
 function nextafterf(x,y){
@@ -7,7 +8,7 @@ function nextafterf(x,y){
     new Uint32Array(f.buffer)[0]+=(x<y)===(x>0)?1:-1
     return f[0]
 }
-export async function load(read,assets){
+export async function load(read,assets,options={}){
     const fs=mount(assets)
     const start=performance.now()
     const env=Object.assign(Object.create(Math),{ticks:()=>performance.now()*2000000,nextafterf,ldexp:(x,n)=>x*2**n})
@@ -107,6 +108,32 @@ export async function load(read,assets){
     const handles=new Map(),locale=alloc(128),ctype=alloc(514)+2
     let seed=1,active=alloc(4),serial=0x200
     for(let i=0;i<128;i++)view.setUint16(ctype+i*2,(i>=65&&i<=90?1:0)|(i>=97&&i<=122?2:0)|(i>=48&&i<=57?4:0)|(i===32||i>=9&&i<=13?8:0)|(i<32||i===127?32:0)|(i===32?64:0)|(/[0-9A-Fa-f]/.test(String.fromCharCode(i))?128:0)|(/[!-/:-@[-`{-~]/.test(String.fromCharCode(i))?16:0),true)
+    // Node-only diagnostic checkpoint at the first root factory call. No Wasm
+    // code, function table or host pointers are restored from the snapshot.
+    const cpuBytes=new Uint8Array(w.memory.buffer,w.regs(),w.cpu_bytes())
+    const collections={live,bins,handles,libs,classes,dirs,attached,used:fs.used}
+    function saveRoot(){
+        if(attaching.length)throw Error('busy loader')
+        options.save({cpu:cpuBytes,guest,profiles:fs.saveProfiles(),collections,
+            counters:[heap,focus,cursor,cursorCount,seed,active,serial],callbacks,records,trace,calls})
+    }
+    function resume(state){
+        guest.set(state.guest);cpuBytes.set(state.cpu)
+        if(imports.get(r[8])?.[1]!=='Direct3DCreate9')throw Error('checkpoint mismatch')
+        for(const [name,target] of Object.entries(collections)){
+            target.clear()
+            for(const item of state.collections[name]){
+                if(target instanceof Map)target.set(...item)
+                else target.add(item)
+            }
+        }
+        ;[heap,focus,cursor,cursorCount,seed,active,serial]=state.counters
+        fs.restoreProfiles(state.profiles)
+        callbacks.push(...state.callbacks);records.push(...state.records)
+        trace.push(...state.trace);Object.assign(calls,state.calls)
+        return execute('BF2.exe',true)
+    }
+    const video=graphics({imports,alloc,get,put,view,guest,handles,wideStr,release,gpu:options.gpu})
     function host(){
         if(r[8]===0xfff0000){
             const {lib,base,sp,ret,args,requested,cleanup}=attaching.pop()
@@ -121,11 +148,42 @@ export async function load(read,assets){
         if(!s)throw Error('unbound import '+hex(r[8]))
         const sp=r[4],ret=get(sp),arg=i=>get(sp+4*(i+1))
         const [a,b,c,d]=[0,1,2,3].map(arg)
+        if(s==="Direct3DCreate9"&&options.save)saveRoot()
         const key=dll+'!'+s
         trace.push([hex(w.last()),hex(ret),key]);if(trace.length>12)trace.shift()
         calls[key]=(calls[key]||0)+1
         let value=0,n=0
+        const com=video.invoke(r[8],arg)
+        if(com){r[0]=com.value;r[4]+=4+4*com.n;r[8]=ret;return}
         switch(s){
+        case 'Sleep':n=1;if(a>60000)throw Error('long wait '+a);delay=a;break
+        case 'SetProcessAffinityMask':n=2;value=+(a===0xffffffff&&b===1);if(!value)put(teb+52,87);break
+        case 'EnumDisplaySettingsA':{
+            n=3
+            const mode=[[800,600],[1024,768],[1280,720],[1280,960],[1920,1080]][b>=0xfffffffe?1:b]
+            if(!mode)break
+            const size=view.getUint16(c+36,true)
+            if(size<124)throw Error('DEVMODEA '+size)
+            guest.fill(0,c,c+Math.min(156,size));view.setUint16(c+36,size,true)
+            guest.set(new TextEncoder().encode('WebGPU'),c)
+            put(c+40,0x5c0000);put(c+104,32);put(c+108,mode[0]);put(c+112,mode[1]);put(c+120,60)
+            value=1;break
+        }
+        case '_wtoi':value=parseInt(wideStr(a),10)||0;break
+        case 'CoInitialize':n=1;value=handles.has('com')?1:0;handles.set('com',(handles.get('com')||0)+1);break
+        case 'CoUninitialize':if(handles.get('com')>1)handles.set('com',handles.get('com')-1);else handles.delete('com');break
+        case 'CoCreateInstance':n=5;value=video.coCreate(a,d,arg(4));break
+        case 'VariantInit':case 'VariantClear':
+            n=1
+            if(s==='VariantClear'&&view.getUint16(a,true)===8&&get(a+8))release(get(a+8)-4)
+            guest.fill(0,a,a+16);break
+        case 'StringFromGUID2':{
+            const digits=[3,2,1,0,5,4,7,6,8,9,10,11,12,13,14,15].map(i=>guest[a+i].toString(16).padStart(2,'0')).join('').toUpperCase()
+            const id='{'+digits.replace(/^(........)(....)(....)(....)(.*)$/,'$1-$2-$3-$4-$5')+'}'
+            if(c>=39){for(let i=0;i<39;i++)view.setUint16(b+i*2,id.charCodeAt(i)||0,true);value=39}
+            n=3;break
+        }
+        case 'Direct3DCreate9':value=video.create(a);n=1;break
         case 'CreateSolidBrush':n=1;value=serial++;handles.set(value,{color:a});break
         case 'SetWindowLongA':{
             const win=handles.get(a)
@@ -172,7 +230,7 @@ export async function load(read,assets){
         case 'CreateWindowExA':{
             const proc=b<65536?[...classes.values()][b-1]:classes.get(str(b))
             if(!proc)throw Error('unknown window class')
-            n=12;value=serial++;handles.set(value,{proc,width:arg(6),height:arg(7),visible:false})
+            n=12;value=serial++;handles.set(value,{proc,width:arg(6),height:arg(7),clientHeight:arg(7)-((d&0xc00000)===0xc00000?24:0),visible:false})
             focus=value;break
         }
         case 'ShowWindow':{
@@ -654,26 +712,35 @@ export async function load(read,assets){
         }
         r[0]=value;r[4]+=4+4*n;r[8]=ret
     }
-    function execute(name){
+    let delay=null
+    async function execute(name,resumed=false){
         const m=modules[name],sp=0xeffff00
-        put(sp,0xfdfff00);put(sp+4,m.base);put(sp+8,1);put(sp+12,0)
-        w.enter(m.base+m.entry,sp)
+        if(!resumed){
+            put(sp,0xfdfff00);put(sp+4,m.base);put(sp+8,1);put(sp+12,0)
+            w.enter(m.base+m.entry,sp)
+        }
         let reason
         let checkpoint=1000000
         try{
             while(w.count()<400000000){
                 const status=w.run(10000)
                 if(globalThis.BF2_TRACE && w.count()>=checkpoint){console.error(w.count(),hex(w.last()),trace.at(-1),[...fs.used].at(-1));checkpoint+=1000000}
-                if(status===1)host()
+                if(status===1){
+                    host()
+                    if(delay!==null){
+                        await new Promise(resolve=>setTimeout(resolve,delay))
+                        delay=null
+                    }
+                }
                 else if(status===10){reason='returned';break}
                 else if(status)throw Error('guest fault '+status)
             }
         }catch(e){reason=e.message}
         const rec={name,reason:reason||'budget',steps:w.count(),last:hex(w.last()),regs:Array.from(r,hex),tail:trace.slice()}
         if(reason==='returned'&&r[0])attached.add(name.toLowerCase())
-        rec.heapBytes=heap-0x9000000;rec.files=[...fs.used].slice(-12);rec.attached=[...attached]
+        rec.graphics=video.events.slice();rec.heapBytes=heap-0x9000000;rec.files=[...fs.used].slice(-12);rec.attached=[...attached]
         records.push(rec)
         return reason==='returned'&&r[0]!==0
     }
-    return {execute,records,calls,imports:imports.size,elapsed:()=>Math.round(performance.now()-start)}
+    return {resume,execute,records,calls,imports:imports.size,elapsed:()=>Math.round(performance.now()-start)}
 }

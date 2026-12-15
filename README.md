@@ -58,7 +58,7 @@ PY
 
 ### S4 启动诊断
 
-在 S3 工作区保留 analysis、generated、build/verified，并启用 emsdk。以下命令只生成本机测试产物。设备创建与菜单尚未通过。
+在 S3 工作区保留 analysis、generated、build/verified，并启用 emsdk。以下命令只生成本机测试产物。图形后端需要同级 v86 源码和支持 WebGPU 的 Chrome。
 
 ~~~sh
 python3 tools/stl.py
@@ -86,3 +86,18 @@ node tools/browser.mjs >build/browser.json
 ### S8 回归入口
 
 参见 [回归基线](reports/regression.md)。
+
+### S4 设备验收
+
+从项目根执行以下命令。使用最新的 tools/link.sh 重新链接以导出 cpu_bytes。
+
+~~~sh
+node tests/d3d9.mjs
+node tools/browser.mjs --gpu-test
+node tools/browser.mjs >build/browser.json
+node tools/check_device.mjs build/browser.json
+~~~
+
+第二条只检查 D9WG 后端。第四条检查真实冷启动记录，要求 Guest 消费所返回的设备、颜色和深度资源匹配、WebGPU 验证无错误，并且已取得 RSS 样本。进程树按秒采样需要 ps 权限。
+
+开发时可以用 BF2_CHECKPOINT=save 运行上面的 Node 启动探针，再用 `BF2_CHECKPOINT=resume node tools/probe.mjs` 重放本机 build/root.v8 中的首次 Direct3DCreate9 调用。快照包含游戏内存，仅在相同输入、ABI、Node 版本及目录清单下用于诊断。Node 缺少 WebGPU 后端，不能用于浏览器验收。

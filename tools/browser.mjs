@@ -1,20 +1,39 @@
+import {scripts} from '../web/gpu.mjs'
 import {assets} from "./assets.mjs"
 const catalogue=assets()
 import {createServer} from 'node:http'
 import {createReadStream,mkdtempSync} from 'node:fs'
-import {spawn} from 'node:child_process'
+import {spawn,execFileSync} from 'node:child_process'
 import {once} from 'node:events'
 import {tmpdir} from 'node:os'
 import {randomUUID} from 'node:crypto'
 const prefix='/'+randomUUID()+'/'
 let chrome
+// Sample this test Chrome process tree only. Shared pages can be counted twice.
+const memory={peakTreeRSSKiB:0,samples:0,intervalMs:1000}
+function sample(){
+    try{
+        const rows=execFileSync('ps',['-Ao','pid=,ppid=,rss='],{encoding:'utf8',stdio:['ignore','pipe','ignore']})
+            .trim().split('\n').map(line=>line.trim().split(/\s+/).map(Number))
+        const tree=new Set([chrome.pid])
+        let previous
+        do{
+            previous=tree.size
+            for(const [pid,parent] of rows)if(tree.has(parent))tree.add(pid)
+        }while(tree.size!==previous)
+        const total=rows.reduce((n,[pid,,rss])=>tree.has(pid)?n+rss:n,0)
+        if(total>0){memory.peakTreeRSSKiB=Math.max(memory.peakTreeRSSKiB,total);memory.samples++}
+    }catch{memory.unavailable=true}
+}
 const server=createServer(async(req,res)=>{
     if(!req.url.startsWith(prefix)){res.writeHead(404).end();return}
     const path=req.url.slice(prefix.length)
     if(!path){
         res.setHeader('Content-Type','text/html')
-        res.end(`<title>BF2 startup test</title><pre id="out">Loading Worker</pre><script>
+        res.end(`<title>BF2 startup test</title><canvas id="view"></canvas><pre id="out">Loading Worker</pre><script>
         const w=new Worker('worker.mjs',{type:'module'})
+        const canvas=view.transferControlToOffscreen()
+        w.postMessage({canvas,smoke:${process.argv.includes('--gpu-test')}},[canvas])
         function done(data){out.textContent=JSON.stringify(data);fetch('result',{method:'POST',body:out.textContent})}
         w.onmessage=e=>done(e.data);w.onerror=e=>done({error:e.message})</script>`)
     }else if(path==='result'&&req.method==='POST'){
@@ -22,19 +41,22 @@ const server=createServer(async(req,res)=>{
         for await(const data of req)body+=data
         res.end()
         const result=JSON.parse(body)
+        sample()
+        result.memory=memory
         console.log(JSON.stringify(result,null,2))
-        if(result.error)process.exitCode=1
+        if(result.error||result.gpu?.errors.length)process.exitCode=1
         chrome.kill();server.close();clearTimeout(timeout)
     }else{
         if(path==="index")return res.end(JSON.stringify(catalogue.list))
         const range=path.match(/^asset-([0-9]+)-([0-9]+)-([0-9]+)$/)
         if(range){try{return res.end(catalogue.read(...range.slice(1).map(Number)))}catch{return res.writeHead(416).end()}}
-        const file=["files.mjs",'boot.mjs','worker.mjs'].includes(path)?'web/'+path:
+        const gpu=scripts.find(name=>path==='gpu/'+name+'.js')
+        const file=gpu?'../v86/src/browser/glbridge/'+(gpu==='webgpu_host'?'':'d3d9-webgpu/')+gpu+'.js':['gpu.mjs','d3d9.mjs',"files.mjs",'boot.mjs','worker.mjs'].includes(path)?'web/'+path:
           path==='bf2.wasm'?'build/web/'+path:
           /^(stl\/)?memory\/([\w.]+\.bin|layout\.json)$/.test(path)?
           (path.startsWith('stl/')?'build/stl/snapshot/'+path.slice(4):'generated/bf2-150/'+path):null
         if(!file){res.writeHead(404).end();return}
-        res.setHeader('Content-Type',path.endsWith('mjs')?'text/javascript':'application/octet-stream')
+        res.setHeader('Content-Type',path.endsWith('js')?'text/javascript':'application/octet-stream')
         createReadStream(file).on('error',()=>res.writeHead(404).end()).pipe(res)
     }
 })
@@ -45,3 +67,6 @@ chrome=spawn(process.env.CHROME||'/Applications/Google Chrome.app/Contents/MacOS
     ['--headless=new','--no-first-run','--disable-background-networking',
     '--user-data-dir='+mkdtempSync(tmpdir()+'/bf2-worker-'),'http://127.0.0.1:'+server.address().port+prefix],
     {stdio:['ignore','ignore','inherit']})
+const sampling=setInterval(sample,memory.intervalMs)
+sampling.unref()
+chrome.once('exit',()=>{clearInterval(sampling);clearTimeout(timeout);server.close()})
