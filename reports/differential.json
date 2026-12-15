@@ -1,0 +1,26 @@
+{
+  "PyInt_Type": "0x20ec360",
+  "compared": "GPR, EIP, defined flags mask 0x8c5, stack write and 12 output bytes",
+  "configs": [
+    "-O0",
+    "-O2"
+  ],
+  "memory_call": "0x10022c0",
+  "oracle": "Unicorn",
+  "per_config": 66,
+  "slices": [
+    [
+      4545422,
+      4545428
+    ],
+    [
+      4577734,
+      4577740
+    ],
+    [
+      4531216,
+      4531253
+    ]
+  ],
+  "vector_cases": 64
+}

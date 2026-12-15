@@ -20,3 +20,7 @@ D9WG_SHADER_BINDING_OUT="$PWD/build/xp" node ../v86/tests/glbridge/d3d9_shader_b
 执行 `python3 tools/s1.py && python3 tools/lift.py`。分析器按 profiles 中的地址映射，使用入口、导出和数据重定位指针递归发现控制流。analysis/bf2-150 下每个 cfg.json 中的地址均为模块 RVA，runs 是 [RVA, 长度] 序列，direct 和 indirect 分别记录直接边及间接转移点。lift 按目标再切块，并用 recomp-kit 实际生成 C++ 验证。JOBS 控制进程数。
 
 reports/coverage.json 的分母仅为当前发现集。未扫描区域、动态回调、未确认的表项和异常入口仍待补充，间接调用点包括 IAT。没有进行 Ghidra 全量交叉验证。初扫中 BF2 的三处 .text 数据表与 AIDLL 的抛异常后跳转表被误解为 LCALL/RETF，已按输入版本和不返回的导入跳板修正。INT3 保留为显式异常入口。
+
+## S2
+
+激活 emsdk 后执行 `python3 tools/s2.py`。Unicorn 需要允许 JIT 内存映射的环境。测试只执行三组固定片段，在 Node 中校验 -O0 与 -O2 Wasm。比较通用寄存器、退出 PC、指定标志和写回。覆盖一次 Memory.dll 间接调用与返回、一次 PyInt_Type 数据地址加载、64 组 x87 三分量加法。尚未覆盖完整分配器、Python 对象生命周期、异常展开、x87 扩展精度或完整浏览器客户端。
