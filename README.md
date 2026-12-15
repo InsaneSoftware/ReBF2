@@ -131,3 +131,11 @@ node tools/check_device.mjs build/browser.json
 第二条只检查 D9WG 后端。第四条检查真实冷启动记录，要求 Guest 消费所返回的设备、颜色和深度资源匹配、WebGPU 验证无错误，并且已取得 RSS 样本。进程树按秒采样需要 ps 权限。
 
 开发时可以用 BF2_CHECKPOINT=save 运行上面的 Node 启动探针，再用 `BF2_CHECKPOINT=resume node tools/probe.mjs` 重放本机 build/root.v8 中的首次 Direct3DCreate9 调用。快照包含游戏内存，仅在相同输入、ABI、Node 版本及目录清单下用于诊断。Node 缺少 WebGPU 后端，不能用于浏览器验收。
+
+### 纯源码复测
+
+`JOBS=3 sh tests/source_build.sh` 将构建入口、驱动和源码快照复制到临时目录，
+拒绝符号链接和 EXE、DLL、BIN、Wasm、对象文件，指定不存在的游戏和旧工具目录。
+从零运行 `./build.sh wasm` 后按字节对比现有两个产物，退出时清理本次副本。
+相同 emsdk 下本机 298 个 C++ 单元复测通过。另一次独立构建的两个产物在 Chrome
+使用独立数据目录启动至首帧，共翻译 301 个着色器，GPU 错误为零。
