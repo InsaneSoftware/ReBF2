@@ -13,7 +13,7 @@ const sceneCapture=process.argv.includes('--scene-capture')
 const spawnTest=process.argv.includes('--spawn-test')
 const omanTest=sceneCapture||spawnTest||process.argv.includes('--oman-test')?omanControl(spawnTest):null
 const control=!!omanTest||process.argv.includes('--control')
-const timeoutMs=Number(process.env.BF2_TIMEOUT_MS||(omanTest?7200000:process.env.BF2_D3DX==='1'?900000:300000))
+const timeoutMs=Number(process.env.BF2_TIMEOUT_MS||(interactive?14400000:omanTest?7200000:process.env.BF2_D3DX==='1'?900000:300000))
 if(!Number.isSafeInteger(timeoutMs)||timeoutMs<1000||timeoutMs>86400000)throw Error('invalid timeout')
 if(omanTest&&process.env.BF2_D3DX!=='1')throw Error('--oman-test requires BF2_D3DX=1')
 const reloadTest=process.argv.includes('--reload')
@@ -105,7 +105,7 @@ const server=createServer(async(req,res)=>{
             }
         }
         const canvas=view.transferControlToOffscreen()
-        w.postMessage({canvas,sceneCapture:${sceneCapture},continueAfterCapture:${spawnTest},audioEnabled:${offlineAudio||process.argv.includes('--audio')},longRun:${!!omanTest},control:${control},oman:${process.argv.includes('--oman')},beforeReload:${reloadTest}&&!previous,account:${!!omanTest||process.argv.includes('--account')},frameLimit:${frameLimit},d3dx:${process.env.BF2_D3DX==='1'},replayMode:${replay},smoke:${process.argv.includes('--gpu-test')}},[canvas])
+        w.postMessage({canvas,sceneCapture:${sceneCapture},continueAfterCapture:${spawnTest},audioEnabled:${offlineAudio||process.argv.includes('--audio')},longRun:${interactive||!!omanTest},control:${control},oman:${process.argv.includes('--oman')},beforeReload:${reloadTest}&&!previous,account:${!!omanTest||process.argv.includes('--account')},frameLimit:${frameLimit},d3dx:${process.env.BF2_D3DX==='1'},replayMode:${replay},smoke:${process.argv.includes('--gpu-test')}},[canvas])
         const targets=previous?${JSON.stringify(afterClicks)}:${JSON.stringify(clicks)}
         const script=(${menuInput.toString()})(view,targets)
         function frame(data){
@@ -125,6 +125,7 @@ const server=createServer(async(req,res)=>{
             fetch('result',{method:'POST',body:out.textContent})
         }
         function connectInput(){
+            out.textContent=''
             let context
             async function unlock(e){
                 if(!e.isTrusted)return
