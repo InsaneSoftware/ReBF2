@@ -1,6 +1,7 @@
 export function mount({list,read}){
     const files=new Map(),dirs=new Set(),used=new Set()
     const norm=p=>{
+        if(p.startsWith(String.raw`\\?`+String.fromCharCode(92)))p=p.slice(4)
         const name=p.toLowerCase().replaceAll('\\','/').replace(/\/+/g,'/').replace(/\/$/,'')
         return (name[1]===':'?name:'d:/bf2/'+name).replaceAll('/./','/')
     }
@@ -9,7 +10,23 @@ export function mount({list,read}){
         files.set(k,{size,i})
         for(let j=k.indexOf('/');j>=0;j=k.indexOf('/',j+1))dirs.add(k.slice(0,j))
     })
-    return {used,stat:p=>files.get(norm(p)),dir:p=>dirs.has(norm(p)),
+    // Export profile data separately from game files for reload tests.
+    const profiles='c:/documents and settings/player/my documents/battlefield 2/profiles/'
+    function profilePath(k){
+        return k.startsWith(profiles)&&k.endsWith('.con')&&!k.includes('..')
+    }
+    return {used,
+        saveProfiles(){
+            return [...files].filter(([k,f])=>profilePath(k)&&f.data).map(([k,f])=>[k,f.data.slice()])
+        },
+        restoreProfiles(entries){
+            for(const [k,data] of entries){
+                if(norm(k)!==k||!profilePath(k)||!(data instanceof Uint8Array)||data.length>16777216)
+                    throw Error('invalid profile')
+            }
+            for(const [k,data] of entries)files.set(k,{size:data.length,data:data.slice()})
+        },
+        stat:p=>files.get(norm(p)),dir:p=>dirs.has(norm(p)),
         find(p){
             const k=norm(p),j=k.lastIndexOf('/')+1,base=k.slice(0,j),mask=k.slice(j)
             const pattern=new RegExp('^'+Array.from(mask==='*.*'?'*':mask,

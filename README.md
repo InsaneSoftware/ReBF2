@@ -71,3 +71,8 @@ node tools/browser.mjs >build/browser.json
 ~~~
 
 可设置 BF2_GAME 为安装目录、CHROME 为 Chrome 路径。Node 探针支持 BF2_TRACE=1。Chrome 使用临时配置、随机路径和仅回环可访问的 HTTP 服务。游戏文件只按编号从本地读取，写入只在 Worker 内存中存在。检查 records 的 reason、regs[8]、tail 和 attached。输出诊断记录不代表通过验收。复测前确保输入仍符合 S0 清单。不要发布 build、generated、analysis 或游戏文件。
+
+### S5–S6 资源检查
+
+[图形取样说明](reports/graphics.md) 记录着色器引用和逐 draw 比较方式。
+`python3 tools/menu.py` 从经 SHA-256 校验的菜单与字体包读取 5 个 SWF 的顶层时间轴和 364 个字体纹理文件头，结果写入 build/menu.json。主菜单 mainMenu.swf 有 320 个顶层帧。这个检查不执行 ActionScript。node tests/files.mjs 会在两个独立内存挂载间测试配置快照，尚未连接浏览器持久存储、SwiffPlayer 或 UI 事件。

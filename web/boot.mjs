@@ -116,6 +116,12 @@ export async function load(read,assets){
         calls[key]=(calls[key]||0)+1
         let value=0,n=0
         switch(s){
+        case '_wcsicmp':case 'wcscmp':case '_wcsnicmp':case 'wcsncmp':{
+            let x=wideStr(a),y=wideStr(b)
+            if(s.includes('n')){x=x.slice(0,c);y=y.slice(0,c)}
+            if(s.startsWith('_')){x=x.toLowerCase();y=y.toLowerCase()}
+            value=x<y?-1:x>y?1:0;break
+        }
         case 'strtod':{
             const match=/^\s*[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?/.exec(str(a))
             if(b)put(b,a+(match?.[0].length||0))
