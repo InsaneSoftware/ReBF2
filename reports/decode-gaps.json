@@ -1,0 +1,38 @@
+{
+  "AIDLL.dll": {
+    "issues": [],
+    "missing_edges": []
+  },
+  "BF2.exe": {
+    "issues": [],
+    "missing_edges": []
+  },
+  "BF2Audio.dll": {
+    "issues": [],
+    "missing_edges": []
+  },
+  "Memory.dll": {
+    "issues": [],
+    "missing_edges": []
+  },
+  "PCRegExp.dll": {
+    "issues": [],
+    "missing_edges": []
+  },
+  "RendDX9.dll": {
+    "issues": [],
+    "missing_edges": []
+  },
+  "SwiffPlayer.dll": {
+    "issues": [],
+    "missing_edges": []
+  },
+  "TextureAtlasBuilder.dll": {
+    "issues": [],
+    "missing_edges": []
+  },
+  "dice_py.dll": {
+    "issues": [],
+    "missing_edges": []
+  }
+}

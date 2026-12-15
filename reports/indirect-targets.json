@@ -1,0 +1,407 @@
+{
+  "AIDLL.dll": {
+    "count": 14968,
+    "sample": [
+      [
+        4210,
+        "call",
+        "dword ptr [eax + 8]"
+      ],
+      [
+        4232,
+        "call",
+        "dword ptr [eax + 0x30]"
+      ],
+      [
+        4254,
+        "call",
+        "dword ptr [eax + 0xb8]"
+      ],
+      [
+        7900,
+        "call",
+        "dword ptr [0x412b02c]"
+      ],
+      [
+        8354,
+        "jmp",
+        "dword ptr [eax + 0x58]"
+      ],
+      [
+        8370,
+        "jmp",
+        "dword ptr [eax + 0x68]"
+      ],
+      [
+        8392,
+        "call",
+        "dword ptr [eax + 0x6c]"
+      ],
+      [
+        8424,
+        "call",
+        "dword ptr [eax + 0x70]"
+      ]
+    ]
+  },
+  "BF2.exe": {
+    "count": 82494,
+    "sample": [
+      [
+        11628,
+        "call",
+        "dword ptr [0x87f228]"
+      ],
+      [
+        11679,
+        "call",
+        "dword ptr [0x87f228]"
+      ],
+      [
+        14091,
+        "call",
+        "dword ptr [0x87f4c0]"
+      ],
+      [
+        17083,
+        "call",
+        "dword ptr [0x87f4c0]"
+      ],
+      [
+        31787,
+        "call",
+        "dword ptr [0x87f4c0]"
+      ],
+      [
+        67634,
+        "call",
+        "dword ptr [eax + 0x30]"
+      ],
+      [
+        68613,
+        "jmp",
+        "dword ptr [eax + 0x58]"
+      ],
+      [
+        68618,
+        "jmp",
+        "dword ptr [eax + 0x68]"
+      ]
+    ]
+  },
+  "BF2Audio.dll": {
+    "count": 1114,
+    "sample": [
+      [
+        16175,
+        "call",
+        "dword ptr [0x503907c]"
+      ],
+      [
+        18283,
+        "call",
+        "dword ptr [eax + 0x64]"
+      ],
+      [
+        19397,
+        "call",
+        "dword ptr [eax + 4]"
+      ],
+      [
+        19426,
+        "call",
+        "dword ptr [eax + 4]"
+      ],
+      [
+        19445,
+        "call",
+        "dword ptr [eax + 4]"
+      ],
+      [
+        32732,
+        "call",
+        "dword ptr [0x503907c]"
+      ],
+      [
+        33531,
+        "call",
+        "dword ptr [0x503922c]"
+      ],
+      [
+        36668,
+        "call",
+        "dword ptr [0x5039194]"
+      ]
+    ]
+  },
+  "Memory.dll": {
+    "count": 90,
+    "sample": [
+      [
+        7632,
+        "call",
+        "dword ptr [0x10050c0]"
+      ],
+      [
+        10559,
+        "call",
+        "dword ptr [0x100503c]"
+      ],
+      [
+        14395,
+        "call",
+        "dword ptr [0x1005088]"
+      ],
+      [
+        14443,
+        "call",
+        "dword ptr [0x1005088]"
+      ],
+      [
+        15548,
+        "call",
+        "dword ptr [0x100503c]"
+      ],
+      [
+        15579,
+        "call",
+        "dword ptr [0x1005088]"
+      ],
+      [
+        15950,
+        "jmp",
+        "dword ptr [0x1005078]"
+      ],
+      [
+        15956,
+        "jmp",
+        "dword ptr [0x1005088]"
+      ]
+    ]
+  },
+  "PCRegExp.dll": {
+    "count": 190,
+    "sample": [
+      [
+        37476,
+        "call",
+        "dword ptr [0x800c02c]"
+      ],
+      [
+        36820,
+        "call",
+        "dword ptr [0x800c02c]"
+      ],
+      [
+        36628,
+        "call",
+        "dword ptr [0x800c02c]"
+      ],
+      [
+        37254,
+        "call",
+        "dword ptr [0x800c02c]"
+      ],
+      [
+        37030,
+        "call",
+        "dword ptr [0x800c02c]"
+      ],
+      [
+        36484,
+        "call",
+        "dword ptr [0x800c02c]"
+      ],
+      [
+        38749,
+        "call",
+        "dword ptr [0x800c054]"
+      ],
+      [
+        39436,
+        "call",
+        "dword ptr [0x800c020]"
+      ]
+    ]
+  },
+  "RendDX9.dll": {
+    "count": 22658,
+    "sample": [
+      [
+        7708,
+        "call",
+        "dword ptr [0x31db190]"
+      ],
+      [
+        7759,
+        "call",
+        "dword ptr [0x31db190]"
+      ],
+      [
+        8379,
+        "call",
+        "dword ptr [0x31db340]"
+      ],
+      [
+        8427,
+        "call",
+        "dword ptr [0x31db340]"
+      ],
+      [
+        19227,
+        "call",
+        "dword ptr [0x31db340]"
+      ],
+      [
+        20424,
+        "call",
+        "dword ptr [eax + 0x68]"
+      ],
+      [
+        21968,
+        "call",
+        "dword ptr [eax + 0x10]"
+      ],
+      [
+        23709,
+        "call",
+        "dword ptr [ecx + 0x14]"
+      ]
+    ]
+  },
+  "SwiffPlayer.dll": {
+    "count": 3009,
+    "sample": [
+      [
+        12943,
+        "call",
+        "dword ptr [0x60d71b8]"
+      ],
+      [
+        16188,
+        "call",
+        "dword ptr [0x60d71b8]"
+      ],
+      [
+        16331,
+        "call",
+        "dword ptr [0x60d730c]"
+      ],
+      [
+        17803,
+        "call",
+        "dword ptr [0x60d730c]"
+      ],
+      [
+        21223,
+        "call",
+        "dword ptr [eax + 0x1dc]"
+      ],
+      [
+        22626,
+        "call",
+        "dword ptr [eax + 0x34]"
+      ],
+      [
+        23695,
+        "call",
+        "dword ptr [eax + 0x2c]"
+      ],
+      [
+        23721,
+        "jmp",
+        "dword ptr [eax + 0x30]"
+      ]
+    ]
+  },
+  "TextureAtlasBuilder.dll": {
+    "count": 881,
+    "sample": [
+      [
+        8572,
+        "call",
+        "dword ptr [0x701b034]"
+      ],
+      [
+        8623,
+        "call",
+        "dword ptr [0x701b034]"
+      ],
+      [
+        9265,
+        "call",
+        "dword ptr [eax + 0x18]"
+      ],
+      [
+        12043,
+        "call",
+        "dword ptr [0x701b13c]"
+      ],
+      [
+        12667,
+        "call",
+        "dword ptr [0x701b13c]"
+      ],
+      [
+        29824,
+        "call",
+        "dword ptr [0x701b0ac]"
+      ],
+      [
+        29920,
+        "call",
+        "dword ptr [0x701b0ac]"
+      ],
+      [
+        30044,
+        "call",
+        "dword ptr [0x701b0c8]"
+      ]
+    ]
+  },
+  "dice_py.dll": {
+    "count": 3476,
+    "sample": [
+      [
+        115263,
+        "call",
+        "dword ptr [0x20c8108]"
+      ],
+      [
+        113414,
+        "call",
+        "dword ptr [0x20c80b8]"
+      ],
+      [
+        284173,
+        "call",
+        "dword ptr [0x20ea3e4]"
+      ],
+      [
+        180278,
+        "call",
+        "dword ptr [0x20c80bc]"
+      ],
+      [
+        225662,
+        "call",
+        "dword ptr [edx + 0x70]"
+      ],
+      [
+        208570,
+        "call",
+        "dword ptr [0x20c816c]"
+      ],
+      [
+        208619,
+        "call",
+        "dword ptr [0x20c816c]"
+      ],
+      [
+        179508,
+        "call",
+        "dword ptr [0x20c8130]"
+      ]
+    ]
+  }
+}
