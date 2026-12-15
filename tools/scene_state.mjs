@@ -50,13 +50,24 @@ function* commands(file){
     }
 }
 
-const [file,number]=process.argv.slice(2),target=Number(number)
+const [file,number,end]=process.argv.slice(2),target=Number(number)
+const last=end===undefined?target:Number(end)
+if(!Number.isSafeInteger(target)||target<0||!Number.isSafeInteger(last)||last<target)
+    throw Error('expected file, first frame and optional last frame')
 let frame=0,vs,ps,decl,indices,viewport
 const resources=new Map(),streams={},formats=new Map(),buffers=new Map(),shaders=new Map(),layouts=new Map(),rs={},vc={},pc={},textures={},draws=[]
 for(const [op,data,p] of commands(file)){
     const u=i=>data.readUInt32LE(p+i*4)
     if(op===OP.PRESENT){
-        if(frame++===target)break
+        if(end!==undefined&&frame>=target){
+            const ui=draws.filter(d=>d.overlay).map(d=>({
+                draw:d.index,ps:d.ps?.hash,version:d.ps?.version,primitives:d.primitives,
+                textures:[0,1].map(stage=>d.textures[stage]?.size),...d.overlay
+            }))
+            console.log(JSON.stringify({frame,total:draws.length,ui}))
+            draws.length=0
+        }
+        if(frame++===last)break
         continue
     }
     switch(op){
@@ -78,7 +89,7 @@ for(const [op,data,p] of commands(file)){
     case OP.CREATE_VERTEX_SHADER:case OP.CREATE_PIXEL_SHADER:{
         const raw=data.subarray(u(3),u(3)+4*u(2))
         if(raw.length!==u(2)*4||raw.readUInt32LE(raw.length-4)!==65535)throw Error('bad shader')
-        shaders.set(u(1),{hash:digest(raw),names:raw.toString('latin1').match(/[a-zA-Z_]\w{4,}/g)?.filter(n=>/terrain|fartex|colorlight|worldview/i.test(n))})
+        shaders.set(u(1),{hash:digest(raw),version:raw.readUInt16LE(0),names:raw.toString('latin1').match(/[a-zA-Z_]\w{4,}/g)?.filter(n=>/terrain|fartex|colorlight|worldview/i.test(n))})
         break
     }
     case OP.CREATE_VERTEX_DECLARATION:layouts.set(u(1),data.subarray(p+16,p+16+8*u(2)).toString('hex'));break
@@ -95,20 +106,36 @@ for(const [op,data,p] of commands(file)){
         break
     }
     case OP.DRAW_INDEXED_PRIMITIVE:case OP.DRAW_PRIMITIVE:case OP.DRAW_PRIMITIVE_UP:case OP.DRAW_INDEXED_PRIMITIVE_UP:{
-        if(frame!==target)break
+        if(frame<target)break
         const indexed=op===OP.DRAW_INDEXED_PRIMITIVE
         const [id,stride,offset]=streams[0]||[]
-        const start=offset+stride*(indexed?(u(2)|0)+u(3):u(2)),length=stride*(indexed?u(4):0)
+        const count=indexed?u(4):op===OP.DRAW_PRIMITIVE&&u(1)===4?u(3)*3:0
+        const start=offset+stride*(indexed?(u(2)|0)+u(3):u(2)),length=stride*count
         const vb=buffers.get(id)?.subarray(start,start+length)
+        const layout=layouts.get(decl)
+        // The UI declaration has float3 position and float4 diffuse colour.
+        let overlay
+        if(!indexed&&count&&vb&&stride===44&&layout?.startsWith('000000000200000000000c0003000a00')){
+            if(vb.length!==length)throw Error('short UI vertex stream')
+            const range=at=>{
+                let lo=Infinity,hi=-Infinity
+                for(let i=at;i<length;i+=stride){
+                    const value=vb.readFloatLE(i)
+                    lo=Math.min(lo,value);hi=Math.max(hi,value)
+                }
+                return [lo,hi]
+            }
+            overlay={x:range(0),y:range(4),alpha:range(24)}
+        }
         const width=formats.get(indices)===102?4:2
         const ib=indexed&&buffers.get(indices)?.subarray(u(5)*width,(u(5)+(u(1)===4?3*u(6):u(6)+2))*width)
         draws.push({index:draws.length,op,vs:shaders.get(vs),ps:shaders.get(ps),layout:layouts.get(decl),
-            stride,primitives:indexed?u(6):u(3),type:u(1),vertices:indexed?u(4):0,
+            stride,primitives:indexed?u(6):u(3),type:u(1),vertices:count,overlay,
             vb:vb&&digest(vb),ib:ib&&digest(ib),rs:{...rs},vc:{...vc},pc:{...pc},viewport,textures:Object.fromEntries(Object.entries(textures)
                 .filter(([,id])=>id).map(([stage,id])=>[stage,{...resources.get(id)}]))})
         break
     }
     }
 }
-if(!draws.length||frame<=target)throw Error('no complete scene')
-console.log(JSON.stringify(draws))
+if((end===undefined&&!draws.length)||frame<=last)throw Error('no complete scene')
+if(end===undefined)console.log(JSON.stringify(draws))

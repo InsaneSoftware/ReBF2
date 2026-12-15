@@ -54,3 +54,33 @@ python3 tools/check_terrain.py "$XP/live/001005.rgba" "$BEFORE/scene-1.rgba" "$A
 | 道路及边坡 x=250..549, y=280..599 | 6,246 | 95,997 | 104.169 → 0.002 |
 
 [帧摘要和统计](terrain-fixed.json)。两组共 54 次地形绘制通过对照。其余绘制仍报告着色器和布局差异，独立于地形断言。此次 235–238 为深度清除之后的非索引绘制，像素着色器与 XP 不同，237 的图元数也有变化。未确定这些差异与具体像素的因果关系。共翻译 1,189 个着色器，翻译失败和 GPU 错误均为 0。
+
+## 5. 部署地图的四次绘制
+
+在同一次带音频的完整对局启动时，仅采集最初四个场景帧。
+用 44 字节顶点布局中的位置和漫反射 alpha、两级纹理尺寸定位地图组。
+该组在部署画面稳定后位于右侧 512×512 地图区。不要只按绝对绘制编号跨帧查找。
+
+```sh
+BF2_D3DX=1 node tools/browser.mjs --spawn-test --offline-audio --scene-capture >build/play.json
+# 另一个终端，等 scene-3.rgba 写完
+node tools/scene_state.mjs "$XP/graphics.bin" 1004 1007 >build/xp-ui.ndjson
+gzip -dc "$CLIENT/scene.bin.gz" | node tools/scene_state.mjs - 0 3 >build/worker-ui.ndjson
+node tools/overlay_phases.mjs build/xp-ui.ndjson build/worker-ui.ndjson
+```
+
+| 相对帧 | XP 宽度 | Worker 宽度 | XP 着色器 | Worker 着色器 |
+| --- | ---: | ---: | --- | --- |
+| 0 | 260.3 | 300.3 | ps_1_4 | ps_1_4 |
+| 1 | 343.6 | 370.5 | ps_1_4 | ps_1_1 |
+| 2 | 399.1 | 417.1 | ps_1_1 | ps_1_1 |
+| 3 | 436.3 | 448.4 | ps_1_1 | ps_1_1 |
+
+第 1 帧绘制 235–238 使用的内容纹理依次为 512²、512²、2048² 和 128×64。
+XP 仍在第 0 级绑定 2048² 遮罩，第 1 级绑定内容，ps_1_4 将遮罩 alpha 乘入结果。
+Worker 已将内容移到第 0 级，解绑第 1 级，使用 ps_1_1。XP 下一帧也完成切换。
+按遮罩状态对齐后，四次绘制在两端的着色器 SHA-256 均一致。
+[逐帧数据](overlay-phases.json) 显示淡入和几何变化不同步，237 的图元数也随动画变化。
+XP 1005 的四次绘制最大顶点 alpha 为 0.000569，Worker 为 0.001185。
+XP 回放对 234 至 238 各相邻绘制后的 RGB 逐像素比较，四次均无变化。
+保留游戏选择的着色器，不强制按帧号切换。尚未隔离导致动画进度偏移的具体计时来源。

@@ -1,0 +1,118 @@
+{
+  "xp": [
+    {
+      "frame": 1004,
+      "first": 239,
+      "masked": true,
+      "shader": "c32cb3706692da68fda9fbdd698c2453839c8b799878c1f1780ece3a9ecbcac4",
+      "width": 260.2867736816406,
+      "maxAlpha": 0.000026816407626029104,
+      "primitives": [
+        2,
+        2,
+        40,
+        64
+      ]
+    },
+    {
+      "frame": 1005,
+      "first": 235,
+      "masked": true,
+      "shader": "c32cb3706692da68fda9fbdd698c2453839c8b799878c1f1780ece3a9ecbcac4",
+      "width": 343.6067657470703,
+      "maxAlpha": 0.0005685940850526094,
+      "primitives": [
+        2,
+        2,
+        42,
+        64
+      ]
+    },
+    {
+      "frame": 1006,
+      "first": 233,
+      "masked": false,
+      "shader": "f12c403d57047dcf95a40a136b68f50cf00643e133a28007ffe21b3907148cb6",
+      "width": 399.1226348876953,
+      "maxAlpha": 0.0025020840112119913,
+      "primitives": [
+        2,
+        2,
+        49,
+        64
+      ]
+    },
+    {
+      "frame": 1007,
+      "first": 231,
+      "masked": false,
+      "shader": "f12c403d57047dcf95a40a136b68f50cf00643e133a28007ffe21b3907148cb6",
+      "width": 436.3360137939453,
+      "maxAlpha": 0.006716175004839897,
+      "primitives": [
+        2,
+        2,
+        48,
+        64
+      ]
+    }
+  ],
+  "worker": [
+    {
+      "frame": 0,
+      "first": 239,
+      "masked": true,
+      "shader": "c32cb3706692da68fda9fbdd698c2453839c8b799878c1f1780ece3a9ecbcac4",
+      "width": 300.34918212890625,
+      "maxAlpha": 0.00014814817404840142,
+      "primitives": [
+        2,
+        2,
+        40,
+        64
+      ]
+    },
+    {
+      "frame": 1,
+      "first": 235,
+      "masked": false,
+      "shader": "f12c403d57047dcf95a40a136b68f50cf00643e133a28007ffe21b3907148cb6",
+      "width": 370.4613800048828,
+      "maxAlpha": 0.0011851853923872113,
+      "primitives": [
+        2,
+        2,
+        50,
+        64
+      ]
+    },
+    {
+      "frame": 2,
+      "first": 233,
+      "masked": false,
+      "shader": "f12c403d57047dcf95a40a136b68f50cf00643e133a28007ffe21b3907148cb6",
+      "width": 417.1238250732422,
+      "maxAlpha": 0.00400000112131238,
+      "primitives": [
+        2,
+        2,
+        49,
+        64
+      ]
+    },
+    {
+      "frame": 3,
+      "first": 229,
+      "masked": false,
+      "shader": "f12c403d57047dcf95a40a136b68f50cf00643e133a28007ffe21b3907148cb6",
+      "width": 448.40257263183594,
+      "maxAlpha": 0.00948148313909769,
+      "primitives": [
+        2,
+        2,
+        48,
+        64
+      ]
+    }
+  ]
+}
