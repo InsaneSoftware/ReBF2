@@ -30,6 +30,7 @@ import {createServer} from 'node:http'
 import {readFileSync,existsSync,renameSync,createReadStream,mkdirSync,mkdtempSync,writeFileSync} from 'node:fs'
 import {spawn,execFileSync} from 'node:child_process'
 import {once} from 'node:events'
+import {rmSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {randomUUID} from 'node:crypto'
 const prefix='/'+randomUUID()+'/'
@@ -218,10 +219,16 @@ const server=createServer(async(req,res)=>{
 server.listen(0,'127.0.0.1')
 await once(server,'listening')
 const timeout=setTimeout(()=>{chrome.kill();server.close();process.exitCode=1},timeoutMs)
+const temporaryProfile=mkdtempSync(tmpdir()+'/bf2-worker-')
 chrome=spawn(process.env.CHROME||'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
     [...(interactive?[]:['--headless=new']),'--no-first-run','--disable-background-networking',
-    '--user-data-dir='+mkdtempSync(tmpdir()+'/bf2-worker-'),'http://127.0.0.1:'+server.address().port+prefix],
+    '--user-data-dir='+temporaryProfile,'http://127.0.0.1:'+server.address().port+prefix],
     {stdio:['ignore','ignore','inherit']})
 const sampling=setInterval(sample,memory.intervalMs)
 sampling.unref()
-chrome.once('exit',()=>{clearInterval(sampling);clearTimeout(timeout);server.close()})
+chrome.once('exit',()=>{
+    clearInterval(sampling);clearTimeout(timeout);server.close()
+    // Only the private directory created for this child, never a user profile.
+    try{rmSync(temporaryProfile,{recursive:true,force:true,maxRetries:3})}
+    catch(e){console.error('Temporary profile cleanup failed',temporaryProfile,e.message)}
+})
