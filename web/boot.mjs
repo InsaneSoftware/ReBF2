@@ -755,9 +755,9 @@ export async function load(read,assets,options={}){
             if(!b||!c)break
             const h=handles.get(d)
             if(s==='fread'){
-                const data=fs.read(h,b*c);guest.set(data,a)
-                if(data.length<b*c)h.eof=true
-                value=Math.floor(data.length/b)
+                const size=fs.readInto(h,b*c,guest,a)
+                if(size<b*c)h.eof=true
+                value=Math.floor(size/b)
             }else if(d===data._iob+32||d===data._iob+64){
                 if(globalThis.BF2_TRACE)console.error('stdio',dec.decode(guest.subarray(a,a+Math.min(b*c,384))))
                 value=c
@@ -798,7 +798,7 @@ export async function load(read,assets,options={}){
             if(arg(4))throw Error('overlapped IO')
             const file=handles.get(a)
             if(s==='ReadFile'){
-                const bytes=fs.read(file,c);guest.set(bytes,b);if(d)put(d,bytes.length)
+                const size=fs.readInto(file,c,guest,b);if(d)put(d,size)
             }else{fs.write(file,guest.subarray(b,b+c));if(d)put(d,c)}
             value=1;n=5;break
         }

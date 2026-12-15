@@ -61,6 +61,23 @@ export function mount({list,read}){
             if(profilePath(k))parents(k)
             return {f,pos:0,profile:profilePath(k),dirty:mode===2||mode===5}
         },
+        // Copy cached small reads directly into guest memory. Keep read()
+        // returning an owned array for callers that retain or edit the bytes.
+        readInto(h,n,dest,offset){
+            const {f,pos}=h
+            const size=Math.min(n,Math.max(f.size-pos,0))
+            if(offset+size>dest.length)throw Error('read outside destination')
+            if(!f.data&&size>0&&size<65536&&h.cache&&pos>=h.start&&pos+size<=h.start+h.cache.length){
+                const begin=pos-h.start
+                if(size<=16){
+                    for(let i=0;i<size;i++)dest[offset+i]=h.cache[begin+i]
+                }else dest.set(h.cache.subarray(begin,begin+size),offset)
+                h.pos+=size
+                return size
+            }
+            dest.set(this.read(h,n),offset)
+            return size
+        },
         read(h,n){
             const {f,pos}=h
             n=Math.min(n,Math.max(f.size-pos,0))

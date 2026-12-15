@@ -24,3 +24,18 @@ for(let i=3;i<10;i++){
     const fresh=mount({list,read})
     assert.equal(fresh.read(fresh.open(path,3),1)[0],i)
 }
+const dest=new Uint8Array(128)
+const cached=fs.open(path,3)
+for(const n of [1,2,4,8,16,17,42]){
+    const start=cached.pos
+    assert.equal(fs.readInto(cached,n,dest,3),n)
+    assert.equal(cached.pos,start+n)
+    assert(dest.slice(3,3+n).every(x=>x===version))
+    dest.fill(0)
+}
+const position=cached.pos
+assert.throws(()=>fs.readInto(cached,10,dest,120),/outside destination/)
+assert.equal(cached.pos,position)
+cached.pos=199996
+assert.equal(fs.readInto(cached,12,dest,4),4)
+assert.equal(fs.readInto(cached,12,dest,4),0)
