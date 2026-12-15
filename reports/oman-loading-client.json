@@ -1,0 +1,135 @@
+{
+  "stage": "loading sample",
+  "sample": {
+    "sha256": "aff531b500f31e487c3f089444e02e842fbf7e97a8692b9e991fa19e7d8441ce",
+    "bar": 279
+  },
+  "clicks": [
+    [
+      27,
+      320,
+      185
+    ],
+    [
+      82,
+      530,
+      414
+    ],
+    [
+      197,
+      335,
+      14
+    ],
+    [
+      252,
+      84,
+      343
+    ],
+    [
+      307,
+      726,
+      584
+    ]
+  ],
+  "opened": [
+    "d:/bf2/mods/bf2/ai/airadiomessages.ai",
+    "d:/bf2/mods/bf2/ai/aidefaultstrategies.ai",
+    "d:/bf2/mods/bf2/ai/aidefaultstrategiesadd.ai"
+  ],
+  "attached": [
+    "msvcp71.dll",
+    "memory.dll",
+    "dice_py.dll",
+    "bf2audio.dll",
+    "d3dx9_25.dll",
+    "textureatlasbuilder.dll",
+    "pcregexp.dll",
+    "renddx9.dll",
+    "d3dx9_24.dll",
+    "aidll.dll",
+    "swiffplayer.dll"
+  ],
+  "elapsed": 582271,
+  "memory": {
+    "peakTreeRSSKiB": 2628224,
+    "samples": 583,
+    "intervalMs": 1000
+  },
+  "steps": 7480291225,
+  "thread": 1,
+  "threadCount": 3,
+  "heapBytes": 313301728,
+  "moduleEvents": [
+    [
+      "attach",
+      "bf2audio.dll"
+    ],
+    [
+      "attach",
+      "d3dx9_25.dll"
+    ],
+    [
+      "attach",
+      "textureatlasbuilder.dll"
+    ],
+    [
+      "attach",
+      "pcregexp.dll"
+    ],
+    [
+      "attach",
+      "renddx9.dll"
+    ],
+    [
+      "attach",
+      "swiffplayer.dll"
+    ],
+    [
+      "detach",
+      "swiffplayer.dll"
+    ],
+    [
+      "attach",
+      "d3dx9_24.dll"
+    ],
+    [
+      "attach",
+      "aidll.dll"
+    ],
+    [
+      "attach",
+      "swiffplayer.dll"
+    ]
+  ],
+  "graphics": {
+    "shadersTranslated": 1019,
+    "shaderTranslationFailures": 0,
+    "drawCalls": 65324,
+    "indexedDrawCalls": 0,
+    "presents": 883
+  },
+  "errors": [],
+  "stop": {
+    "reason": "guest fault 6",
+    "last": "0x843e3f4",
+    "next": "0x8608854",
+    "callers": [
+      [
+        0,
+        "0x847f5cb"
+      ],
+      [
+        27,
+        "0x7030700"
+      ],
+      [
+        28,
+        "0x7030700"
+      ],
+      [
+        29,
+        "0x3030300"
+      ]
+    ]
+  }
+}

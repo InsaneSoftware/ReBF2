@@ -1,0 +1,113 @@
+{
+  "stage": "loading sample",
+  "sample": {
+    "sha256": "b096c19f4dceb4cd013df9e357e027cdd11161bc89f6ab7ab26c38eb75108afa",
+    "bar": 364
+  },
+  "clicks": [
+    [
+      27,
+      320,
+      185
+    ],
+    [
+      82,
+      530,
+      414
+    ],
+    [
+      197,
+      335,
+      14
+    ],
+    [
+      252,
+      84,
+      343
+    ],
+    [
+      307,
+      726,
+      584
+    ]
+  ],
+  "opened": [],
+  "attached": [
+    "msvcp71.dll",
+    "memory.dll",
+    "dice_py.dll",
+    "bf2audio.dll",
+    "d3dx9_25.dll",
+    "textureatlasbuilder.dll",
+    "pcregexp.dll",
+    "renddx9.dll",
+    "d3dx9_24.dll",
+    "aidll.dll",
+    "swiffplayer.dll"
+  ],
+  "elapsed": 581596,
+  "memory": {
+    "peakTreeRSSKiB": 2411600,
+    "samples": 582,
+    "intervalMs": 1000
+  },
+  "steps": 8128706845,
+  "thread": 1,
+  "threadCount": 3,
+  "heapBytes": 361223776,
+  "moduleEvents": [
+    [
+      "attach",
+      "bf2audio.dll"
+    ],
+    [
+      "attach",
+      "d3dx9_25.dll"
+    ],
+    [
+      "attach",
+      "textureatlasbuilder.dll"
+    ],
+    [
+      "attach",
+      "pcregexp.dll"
+    ],
+    [
+      "attach",
+      "renddx9.dll"
+    ],
+    [
+      "attach",
+      "swiffplayer.dll"
+    ],
+    [
+      "detach",
+      "swiffplayer.dll"
+    ],
+    [
+      "attach",
+      "d3dx9_24.dll"
+    ],
+    [
+      "attach",
+      "aidll.dll"
+    ],
+    [
+      "attach",
+      "swiffplayer.dll"
+    ]
+  ],
+  "graphics": {
+    "shadersTranslated": 1146,
+    "shaderTranslationFailures": 0,
+    "drawCalls": 66979,
+    "indexedDrawCalls": 0,
+    "presents": 901
+  },
+  "errors": [],
+  "stop": {
+    "reason": "unimplemented msvcrt.dll!_fpclass args 0x51eb851e 0x3fe71eb8 0xac83380 0x1",
+    "last": "0x89f02e2",
+    "next": "0xff02980"
+  }
+}

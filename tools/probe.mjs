@@ -8,7 +8,7 @@ import {load} from '../web/boot.mjs'
 const d3dx=process.env.BF2_D3DX==='1'
 function resource(path){
     if(path.endsWith('.wasm'))return readFile('build/web/'+path)
-    for(const name of ['d3dx','stl']){
+    for(const name of ['d3dx','d3dx24','stl']){
         if(path.startsWith(name+'/'))return readFile('build/'+name+'/snapshot/'+path.slice(name.length+1))
     }
     return readFile('generated/bf2-150/'+path)

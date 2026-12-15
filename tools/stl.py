@@ -2,10 +2,10 @@
 from common import ROOT,VENDOR,LOCK
 import os,sys,shutil,subprocess
 from pathlib import Path
-profiles={'stl':('msvcp71.dll',0xc00000),'fx':('d3dx9_25.dll',0x08400000)}
+profiles={'fx24':('d3dx9_24.dll',0x08800000),'stl':('msvcp71.dll',0xc00000),'fx':('d3dx9_25.dll',0x08400000)}
 key=sys.argv[1] if len(sys.argv)>1 else 'stl'
 name,base=profiles[key]
-work=ROOT/'build'/('d3dx' if key=='fx' else 'stl')
+work=ROOT/'build'/{'fx24':'d3dx24','fx':'d3dx','stl':'stl'}[key]
 work.mkdir(parents=True,exist_ok=True)
 for script in ['common','s1','lift','export','compile']:
     p=Path('tools')/(script+'.py')

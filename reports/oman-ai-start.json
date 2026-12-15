@@ -1,0 +1,188 @@
+{
+  "stage": "archive access only",
+  "clicks": [
+    [
+      27,
+      320,
+      185
+    ],
+    [
+      82,
+      530,
+      414
+    ],
+    [
+      602,
+      335,
+      14
+    ],
+    [
+      657,
+      84,
+      343
+    ],
+    [
+      710,
+      84,
+      343
+    ],
+    [
+      812,
+      726,
+      584
+    ]
+  ],
+  "opened": [
+    "d:/bf2/mods/bf2/gamelogicinit.con",
+    "d:/bf2/mods/bf2/python/game/gamemodes/__init__.py",
+    "d:/bf2/mods/bf2/python/game/gamemodes/gpm_cq.py",
+    "d:/bf2/mods/bf2/levels/gulf_of_oman/server.zip",
+    "d:/bf2/mods/bf2/levels/gulf_of_oman/client.zip",
+    "d:/bf2/mods/bf2/levels/gulf_of_oman/info/loadmap.png",
+    "d:/bf2/mods/bf2/settings/scoremanagersetup.con",
+    "d:/bf2/mods/bf2/ai/aidefault.ai",
+    "d:/bf2/mods/bf2/ai/botnames.ai",
+    "d:/bf2/mods/bf2/ai/aipathfinding.ai",
+    "d:/bf2/mods/bf2/ai/aibehaviours.ai"
+  ],
+  "attached": [
+    "msvcp71.dll",
+    "memory.dll",
+    "dice_py.dll",
+    "bf2audio.dll",
+    "d3dx9_25.dll",
+    "textureatlasbuilder.dll",
+    "pcregexp.dll",
+    "renddx9.dll",
+    "d3dx9_24.dll",
+    "aidll.dll",
+    "swiffplayer.dll"
+  ],
+  "elapsed": 178637,
+  "memory": {
+    "peakTreeRSSKiB": 2224768,
+    "samples": 181,
+    "intervalMs": 1000
+  },
+  "steps": 3454603581,
+  "thread": 1,
+  "threadCount": 3,
+  "heapBytes": 153928304,
+  "moduleEvents": [
+    [
+      "attach",
+      "bf2audio.dll"
+    ],
+    [
+      "attach",
+      "d3dx9_25.dll"
+    ],
+    [
+      "attach",
+      "textureatlasbuilder.dll"
+    ],
+    [
+      "attach",
+      "pcregexp.dll"
+    ],
+    [
+      "attach",
+      "renddx9.dll"
+    ],
+    [
+      "attach",
+      "swiffplayer.dll"
+    ],
+    [
+      "detach",
+      "swiffplayer.dll"
+    ],
+    [
+      "attach",
+      "d3dx9_24.dll"
+    ],
+    [
+      "attach",
+      "aidll.dll"
+    ],
+    [
+      "attach",
+      "swiffplayer.dll"
+    ]
+  ],
+  "graphics": {
+    "shadersTranslated": 897,
+    "shaderTranslationFailures": 0,
+    "drawCalls": 43145,
+    "indexedDrawCalls": 0,
+    "presents": 822
+  },
+  "errors": [],
+  "stop": {
+    "reason": "guest fault 6",
+    "last": "0x6acc57",
+    "next": "0x6d8810",
+    "callers": [
+      [
+        0,
+        "0x6acc61"
+      ],
+      [
+        1,
+        "0xa03a01"
+      ],
+      [
+        2,
+        "0xa03a01"
+      ],
+      [
+        4,
+        "0x4c456d"
+      ],
+      [
+        5,
+        "0xa03a98"
+      ],
+      [
+        8,
+        "0x69ffb4"
+      ],
+      [
+        10,
+        "0xa03ac0"
+      ],
+      [
+        12,
+        "0x911320"
+      ],
+      [
+        13,
+        "0xa03010"
+      ],
+      [
+        14,
+        "0xa03134"
+      ],
+      [
+        18,
+        "0x6008d50"
+      ],
+      [
+        29,
+        "0x6008d50"
+      ],
+      [
+        35,
+        "0x6090001"
+      ],
+      [
+        50,
+        "0x60998b2"
+      ],
+      [
+        61,
+        "0x60998b2"
+      ]
+    ]
+  }
+}

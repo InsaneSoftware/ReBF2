@@ -1,0 +1,93 @@
+[
+  {
+    "audio": {
+      "uploads": 227,
+      "bytes": 1857632,
+      "plays": 3,
+      "errors": 0,
+      "signalBuffers": 227,
+      "listenerGain": 0,
+      "maxPlayingGain": 0.6499999761581421
+    },
+    "offlineAudio": {
+      "peak": 0,
+      "nonzero": 0,
+      "rate": 48000,
+      "frames": 480000
+    },
+    "presents": 180,
+    "messages": 6,
+    "calls": {
+      "bf2openal.dll!alcOpenDevice": 1,
+      "bf2openal.dll!alcCreateContext": 1,
+      "bf2openal.dll!alcGetError": 2,
+      "bf2openal.dll!alcMakeContextCurrent": 1,
+      "bf2openal.dll!alGetError": 155,
+      "bf2openal.dll!alGenSources": 134,
+      "bf2openal.dll!alDeleteSources": 1,
+      "bf2openal.dll!alIsExtensionPresent": 2,
+      "bf2openal.dll!alDopplerFactor": 2,
+      "bf2openal.dll!alDistanceModel": 1,
+      "bf2openal.dll!alListenerfv": 1,
+      "bf2openal.dll!alcGetString": 1,
+      "bf2openal.dll!alListenerf": 1,
+      "bf2openal.dll!alListener3f": 162,
+      "bf2openal.dll!alGenBuffers": 2,
+      "bf2openal.dll!alSourcei": 20,
+      "bf2openal.dll!alBufferData": 227,
+      "bf2openal.dll!alSourceQueueBuffers": 228,
+      "bf2openal.dll!alSourcef": 434,
+      "bf2openal.dll!alSourcePlay": 3,
+      "bf2openal.dll!alGetSourcei": 2437,
+      "bf2openal.dll!alSourceUnqueueBuffers": 216,
+      "bf2openal.dll!alSourceRewind": 6,
+      "bf2openal.dll!alSourcefv": 6,
+      "bf2openal.dll!alSourceStop": 2
+    }
+  },
+  {
+    "audio": {
+      "uploads": 310,
+      "bytes": 2537568,
+      "plays": 3,
+      "errors": 0,
+      "signalBuffers": 310,
+      "listenerGain": 1,
+      "maxPlayingGain": 0.6499999761581421
+    },
+    "offlineAudio": {
+      "peak": 0.32827770709991455,
+      "nonzero": 960000,
+      "rate": 48000,
+      "frames": 480000
+    },
+    "presents": 180,
+    "messages": 9,
+    "calls": {
+      "bf2openal.dll!alcOpenDevice": 1,
+      "bf2openal.dll!alcCreateContext": 1,
+      "bf2openal.dll!alcGetError": 2,
+      "bf2openal.dll!alcMakeContextCurrent": 1,
+      "bf2openal.dll!alGetError": 155,
+      "bf2openal.dll!alGenSources": 134,
+      "bf2openal.dll!alDeleteSources": 1,
+      "bf2openal.dll!alIsExtensionPresent": 2,
+      "bf2openal.dll!alDopplerFactor": 2,
+      "bf2openal.dll!alDistanceModel": 1,
+      "bf2openal.dll!alListenerfv": 1,
+      "bf2openal.dll!alcGetString": 1,
+      "bf2openal.dll!alListener3f": 173,
+      "bf2openal.dll!alGenBuffers": 2,
+      "bf2openal.dll!alSourcei": 20,
+      "bf2openal.dll!alBufferData": 310,
+      "bf2openal.dll!alSourceQueueBuffers": 311,
+      "bf2openal.dll!alSourcef": 434,
+      "bf2openal.dll!alSourcePlay": 3,
+      "bf2openal.dll!alGetSourcei": 2435,
+      "bf2openal.dll!alSourceUnqueueBuffers": 300,
+      "bf2openal.dll!alSourceRewind": 6,
+      "bf2openal.dll!alSourcefv": 6,
+      "bf2openal.dll!alSourceStop": 2
+    }
+  }
+]

@@ -5,11 +5,15 @@ Block bf2_lookup(unsigned);
 Block stl_lookup(unsigned);
 #if BF2_D3DX_ENABLED
 Block d3dx_lookup(unsigned);
-Block fx_extra_lookup(unsigned);
+Block d3dx_extra_lookup(unsigned);
+#endif
+#if BF2_FX24
+Block d3dx24_lookup(unsigned);
+Block d3dx24_extra_lookup(unsigned);
 #endif
 Block extra_lookup(unsigned);
 static X86 cpu;
-alignas(16) static uint8_t arena[GUEST_SIZE + (BF2_D3DX_ENABLED ? 0x10000000u : 0u)];
+alignas(16) static uint8_t arena[GUEST_SIZE + (BF2_FX24 ? 0x30000000u : BF2_D3DX_ENABLED ? 0x10000000u : 0u)];
 uint8_t *g_mem = arena;
 uint32_t g_watch_len, g_watch_base, g_dirty_count, recomp_frame_watch;
 RecompDirty g_dirty[RECOMP_DIRTY_SLOTS];
@@ -26,10 +30,16 @@ static Block resolve(unsigned pc) {
     CachedBlock &e=cache[(pc*2654435761u)>>16];
     if(e.pc==pc && e.fn)return e.fn;
     Block fn;
+#if BF2_FX24
+    if(pc>=0x08800000 && pc<0x08a38000){
+        fn=d3dx24_lookup(pc);
+        if(!fn)fn=d3dx24_extra_lookup(pc);
+    } else
+#endif
 #if BF2_D3DX_ENABLED
     if(pc>=0x08400000 && pc<0x08653000) {
         fn=d3dx_lookup(pc);
-        if(!fn)fn=fx_extra_lookup(pc);
+        if(!fn)fn=d3dx_extra_lookup(pc);
     } else
 #endif
     {
@@ -74,11 +84,18 @@ void recomp_cpuid(X86*c){
     case 0x80000000: c->r[R_EAX]=leaf; break;
     }
 }
-void recomp_backedge_poll(){if(++steps>(BF2_D3DX_ENABLED?12000000000ULL:400000000u))__builtin_trap();}
+void recomp_backedge_poll(){if(++steps>(BF2_D3DX_ENABLED?120000000000ULL:400000000u))__builtin_trap();}
 int recomp_rep_bulk(X86*,unsigned,int){return 0;} // use inline scalar path
 void recomp_watch_hit(unsigned,unsigned,uint64_t){__builtin_trap();}
 
 extern "C" {
+unsigned fx24(){
+#if BF2_FX24
+    return 1;
+#else
+    return 0;
+#endif
+}
 unsigned capacity(){return sizeof(arena);}
 unsigned guest(){return (unsigned)arena;}
 unsigned regs(){return (unsigned)&cpu;}

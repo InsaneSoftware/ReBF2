@@ -1,18 +1,26 @@
+import {output} from '../web/audio.mjs'
+import {omanControl} from './oman_control.mjs'
 import {menuInput} from './menu_input.mjs'
 import {rawTrace} from './trace.mjs'
 import {Readable} from 'node:stream'
 import {instrument,saveDraw} from './draw_capture.mjs'
 import {scripts} from '../web/gpu.mjs'
 import {assets} from "./assets.mjs"
+const offlineAudio=process.argv.includes('--offline-audio')
 const interactive=process.argv.includes('--interactive')
-const control=process.argv.includes('--control')
+const spawnTest=process.argv.includes('--spawn-test')
+const omanTest=spawnTest||process.argv.includes('--oman-test')?omanControl(spawnTest):null
+const control=!!omanTest||process.argv.includes('--control')
+const timeoutMs=Number(process.env.BF2_TIMEOUT_MS||(omanTest?7200000:process.env.BF2_D3DX==='1'?900000:300000))
+if(!Number.isSafeInteger(timeoutMs)||timeoutMs<1000||timeoutMs>86400000)throw Error('invalid timeout')
+if(omanTest&&process.env.BF2_D3DX!=='1')throw Error('--oman-test requires BF2_D3DX=1')
 const reloadTest=process.argv.includes('--reload')
 const profileTest=process.argv.includes('--profile-test')
 const replay=process.argv.includes('--replay')
 const catalogue=replay||profileTest?{list:[]}:assets()
 const trace=process.env.BF2_TRACE_FILE||'build/controls/graphics.bin'
 const afterClicks=JSON.parse(process.env.BF2_RELOAD_CLICKS||'[]')
-const clicks=JSON.parse(process.env.BF2_CLICKS||'[]')
+const clicks=omanTest?[[320,185],[530,414]]:JSON.parse(process.env.BF2_CLICKS||'[]')
 for(const targets of [clicks,afterClicks])if(!Array.isArray(targets)||targets.some(a=>!Array.isArray(a)||a.length!==2||
     a.some(v=>!Number.isInteger(v)||v<0||v>4096)))throw Error('invalid click sequence')
 const frameLimit=Number(process.env.BF2_FRAMES||0)
@@ -64,15 +72,43 @@ const server=createServer(async(req,res)=>{
         res.end(`<title>BF2 startup test</title><canvas id="view"></canvas><pre id="out">Loading Worker</pre><script>
         const w=new Worker('worker.mjs',{type:'module'})
         const previous=sessionStorage.getItem('startup')
+        const audioOut=(${output.toString()})()
+        // Render a bounded sample from the first real source. Keep PCM local.
+        const offline=${offlineAudio}?new OfflineAudioContext(2,480000,48000):null
+        let rendered=null,origin=null
+        if(offline)audioOut.unlock(offline)
+        function sound(message){
+            if(rendered)return
+            if(!offline)return audioOut.receive(message)
+            if(message.op==='play')origin??=performance.now()
+            const elapsed=origin===null?0:(performance.now()-origin)/1000
+            if(elapsed<10)audioOut.receive(message,elapsed)
+            else render()
+        }
+        function render(){
+            if(!rendered&&origin!==null){
+                rendered=offline.startRendering().then(buffer=>{
+                    let peak=0,nonzero=0
+                    for(let i=0;i<buffer.numberOfChannels;i++){
+                        for(const x of buffer.getChannelData(i)){
+                            peak=Math.max(peak,Math.abs(x))
+                            if(x!==0)nonzero++
+                        }
+                    }
+                    return {peak,nonzero,rate:buffer.sampleRate,frames:buffer.length}
+                })
+            }
+        }
         const canvas=view.transferControlToOffscreen()
-        w.postMessage({canvas,control:${control},oman:${process.argv.includes('--oman')},beforeReload:${reloadTest}&&!previous,account:${process.argv.includes('--account')},frameLimit:${frameLimit},d3dx:${process.env.BF2_D3DX==='1'},replayMode:${replay},smoke:${process.argv.includes('--gpu-test')}},[canvas])
+        w.postMessage({canvas,audioEnabled:${offlineAudio||process.argv.includes('--audio')},longRun:${!!omanTest},control:${control},oman:${process.argv.includes('--oman')},beforeReload:${reloadTest}&&!previous,account:${!!omanTest||process.argv.includes('--account')},frameLimit:${frameLimit},d3dx:${process.env.BF2_D3DX==='1'},replayMode:${replay},smoke:${process.argv.includes('--gpu-test')}},[canvas])
         const targets=previous?${JSON.stringify(afterClicks)}:${JSON.stringify(clicks)}
         const script=(${menuInput.toString()})(view,targets)
         function frame(data){
             if(data.clicks)targets.push(...data.clicks)
             script.frame(data)
         }
-        function done(data){
+        async function done(data){
+            if(offline){render();data.offlineAudio=await rendered}
             if(script.actions.length)data.actions=script.actions
             if(${reloadTest}&&!previous&&!data.error&&(data.frames?.length||data.gpu?.stats?.presents)){
                 sessionStorage.setItem('startup',JSON.stringify(data))
@@ -93,6 +129,7 @@ const server=createServer(async(req,res)=>{
                     if(context.state==='running'){
                         view.removeEventListener('mousedown',unlock)
                         view.removeEventListener('keydown',unlock)
+                        audioOut.unlock(context)
                         w.postMessage({type:'audioReady',sampleRate:context.sampleRate})
                     }
                 }catch(error){out.textContent='Audio '+String(error)}
@@ -116,12 +153,13 @@ const server=createServer(async(req,res)=>{
             }
             view.addEventListener('contextmenu',e=>e.preventDefault())
         }
-        w.onmessage=e=>e.data.inputReady?connectInput():e.data.frame?frame(e.data.frame):done(e.data);w.onerror=e=>done({error:e.message})</script>`)
+        w.onmessage=e=>e.data.sound?sound(e.data.sound):e.data.inputReady?connectInput():e.data.frame?frame(e.data.frame):done(e.data);w.onerror=e=>done({error:e.message})</script>`)
     }else if(path==='result'&&req.method==='POST'){
         let body=''
         for await(const data of req)body+=data
         res.end()
         const result=JSON.parse(body)
+        if(omanTest)result.navigation=omanTest.history
         if(frames)result.directory=frames
         if(result.beforeReload)result.beforeReload.directory=frames+'/before'
         sample()
@@ -133,10 +171,16 @@ const server=createServer(async(req,res)=>{
         if(control&&path==='snapshot'&&req.method==='POST'){
             const data=[]
             for await(const part of req)data.push(part)
-            writeFileSync(frames+'/latest.tmp',Buffer.concat(data))
+            const pixels=Buffer.concat(data)
+            writeFileSync(frames+'/latest.tmp',pixels)
             renameSync(frames+'/latest.tmp',frames+'/latest.rgba')
+            writeFileSync(frames+'/progress.json',JSON.stringify({frame:Number(req.headers['x-frame']),
+                heapBytes:Number(req.headers['x-heap']),indexedDrawCalls:Number(req.headers['x-draws'])}))
             const input=frames+'/input.json'
-            if(!existsSync(input))return res.end('[]')
+            if(!existsSync(input)){
+                const clicks=omanTest?.next(pixels,Number(req.headers['x-frame']))??[]
+                return res.end(JSON.stringify(clicks))
+            }
             const ops=JSON.parse(readFileSync(input))
             renameSync(input,frames+'/received.json')
             return res.end(JSON.stringify(ops))
@@ -161,10 +205,10 @@ const server=createServer(async(req,res)=>{
         const range=path.match(/^asset-([0-9]+)-([0-9]+)-([0-9]+)$/)
         if(range){try{return res.end(catalogue.read(...range.slice(1).map(Number)))}catch{return res.writeHead(416).end()}}
         const gpu=scripts.find(name=>path==='gpu/'+name+'.js')
-        const file=profileTest&&path==='profile-worker.mjs'?'tests/profile-worker.mjs':gpu?'../v86/src/browser/glbridge/'+(gpu==='webgpu_host'?'':'d3d9-webgpu/')+gpu+'.js':['codec.mjs','threads.mjs','offline.mjs','profiles.mjs','input.mjs','replay.mjs','gpu.mjs','d3d9.mjs',"files.mjs",'boot.mjs','worker.mjs'].includes(path)?'web/'+path:
+        const file=profileTest&&path==='profile-worker.mjs'?'tests/profile-worker.mjs':gpu?'../v86/src/browser/glbridge/'+(gpu==='webgpu_host'?'':'d3d9-webgpu/')+gpu+'.js':['timing.mjs','audio.mjs','strings.mjs','codec.mjs','threads.mjs','offline.mjs','profiles.mjs','input.mjs','replay.mjs','gpu.mjs','d3d9.mjs',"files.mjs",'boot.mjs','worker.mjs'].includes(path)?'web/'+path:
           ['codec.wasm','bf2.wasm','bf2fx.wasm'].includes(path)?'build/web/'+path:
-          /^((?:stl|d3dx)\/)?memory\/([\w.]+\.bin|layout\.json)$/.test(path)?
-          (path.startsWith('d3dx/')?'build/d3dx/snapshot/'+path.slice(5):path.startsWith('stl/')?'build/stl/snapshot/'+path.slice(4):'generated/bf2-150/'+path):null
+          /^((?:stl|d3dx|d3dx24)\/)?memory\/([\w.]+\.bin|layout\.json)$/.test(path)?
+          (path.startsWith('d3dx24/')?'build/d3dx24/snapshot/'+path.slice(7):path.startsWith('d3dx/')?'build/d3dx/snapshot/'+path.slice(5):path.startsWith('stl/')?'build/stl/snapshot/'+path.slice(4):'generated/bf2-150/'+path):null
         if(!file){res.writeHead(404).end();return}
         res.setHeader('Content-Type',path.endsWith('js')?'text/javascript':'application/octet-stream')
         if(replay&&gpu==='d9wg_frame_replayer')return res.end(instrument(file))
@@ -173,7 +217,7 @@ const server=createServer(async(req,res)=>{
 })
 server.listen(0,'127.0.0.1')
 await once(server,'listening')
-const timeout=setTimeout(()=>{chrome.kill();server.close();process.exitCode=1},process.env.BF2_D3DX==="1"?900000:300000)
+const timeout=setTimeout(()=>{chrome.kill();server.close();process.exitCode=1},timeoutMs)
 chrome=spawn(process.env.CHROME||'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
     [...(interactive?[]:['--headless=new']),'--no-first-run','--disable-background-networking',
     '--user-data-dir='+mkdtempSync(tmpdir()+'/bf2-worker-'),'http://127.0.0.1:'+server.address().port+prefix],

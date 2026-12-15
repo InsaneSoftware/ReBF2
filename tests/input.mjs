@@ -6,7 +6,7 @@ let heap=4096
 const get=p=>view.getUint32(p,true),put=(p,v)=>view.setUint32(p,v,true)
 const env={guest,view,get,put,imports,handles:new Map(),alloc:n=>{heap+=n;return heap-n},release(){}}
 const video=graphics(env),ids=[]
-const input=directInput({...video,...env,callback(fn,args,next){
+const input=directInput({...video,...env,now:()=>1234,callback(fn,args,next){
     assert.equal(fn,999);ids.push(get(args[0]+4));next(1)
 }})
 function call(id,index,...args){
@@ -47,7 +47,11 @@ for(const kb of [true,false]){
     assert.equal(call(id,10,20,900,800,1),0)
     assert.equal(get(800),kb?1:3)
     assert.equal(get(900),kb?17:0)
+    assert.equal(get(908),1234)
+    const stats=kb?input.stats.keyboard:input.stats.mouse
+    assert.equal(stats.read,0)
     assert.equal(call(id,10,20,900,800,0),0)
+    assert.equal(stats.read,kb?1:3)
     input.receive({type:'blur'})
     assert.equal(call(id,9,kb?256:20,500),0x8007000c)
     input.receive({type:'focus'})
@@ -74,3 +78,10 @@ events.receive(1,{type:'blur'})
 assert.equal(events.key(1,true),0)
 assert.equal(events.key(87,false),0)
 assert.equal(events.peek(1,0,0,true).msg,8)
+assert.deepEqual([events.peek(1,0,0,true).msg,events.peek(1,0,0,true).msg],[6,28])
+events.receive(1,{type:'focus'})
+for(const [msg,w] of [[28,1],[6,1],[7,0]]){
+    const item=events.peek(1,0,0,true)
+    assert.equal(item.msg,msg)
+    assert.equal(item.w,w)
+}

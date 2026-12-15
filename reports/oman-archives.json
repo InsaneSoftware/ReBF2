@@ -1,0 +1,84 @@
+{
+  "stage": "archive access only",
+  "clicks": [
+    [
+      27,
+      320,
+      185
+    ],
+    [
+      82,
+      530,
+      414
+    ],
+    [
+      632,
+      335,
+      14
+    ],
+    [
+      687,
+      84,
+      343
+    ],
+    [
+      780,
+      84,
+      343
+    ],
+    [
+      872,
+      726,
+      584
+    ]
+  ],
+  "opened": [
+    "d:/bf2/python/bf2/stats/unlocks.py",
+    "d:/bf2/python/bf2/stats/fragalyzer_log.py",
+    "d:/bf2/mods/bf2/std_archive.md5",
+    "d:/bf2/mods/bf2/std_archive_mod.md5",
+    "d:/bf2/mods/bf2/bst_archive.md5",
+    "d:/bf2/mods/bf2/bst_archive_mod.md5",
+    "d:/bf2/mods/bf2/gamelogicinit.con",
+    "d:/bf2/mods/bf2/python/game/gamemodes/__init__.py",
+    "d:/bf2/mods/bf2/python/game/gamemodes/gpm_cq.py",
+    "d:/bf2/mods/bf2/levels/gulf_of_oman/server.zip",
+    "d:/bf2/mods/bf2/levels/gulf_of_oman/client.zip"
+  ],
+  "attached": [
+    "msvcp71.dll",
+    "memory.dll",
+    "dice_py.dll",
+    "bf2audio.dll",
+    "d3dx9_25.dll",
+    "textureatlasbuilder.dll",
+    "pcregexp.dll",
+    "renddx9.dll",
+    "swiffplayer.dll",
+    "d3dx9_24.dll",
+    "aidll.dll"
+  ],
+  "elapsed": 158585,
+  "memory": {
+    "peakTreeRSSKiB": 2290256,
+    "samples": 161,
+    "intervalMs": 1000
+  },
+  "steps": 3059113855,
+  "thread": 1,
+  "threadCount": 3,
+  "heapBytes": 146090272,
+  "graphics": {
+    "shadersTranslated": 897,
+    "shaderTranslationFailures": 0,
+    "drawCalls": 47419,
+    "indexedDrawCalls": 0,
+    "presents": 878
+  },
+  "errors": [],
+  "stop": {
+    "reason": "guest fault 6",
+    "last": "0x4a44e0",
+    "next": "0x0"
+  }
+}

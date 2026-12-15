@@ -1,0 +1,269 @@
+{
+  "stage": "second deployment and movement",
+  "sample": {
+    "sha256": "c212972797d9f35b485275ccd4f335ef199b5064fd6a8d1992daf8855b047ac0"
+  },
+  "clicks": [
+    [
+      27,
+      320,
+      185
+    ],
+    [
+      82,
+      530,
+      414
+    ],
+    [
+      197,
+      335,
+      14
+    ],
+    [
+      252,
+      84,
+      343
+    ],
+    [
+      307,
+      726,
+      584
+    ],
+    [
+      2327,
+      733,
+      584
+    ],
+    [
+      2897,
+      335,
+      14
+    ],
+    [
+      3077,
+      84,
+      343
+    ],
+    [
+      3132,
+      726,
+      584
+    ],
+    [
+      5660,
+      726,
+      584
+    ]
+  ],
+  "input": {
+    "mouse": {
+      "queued": 8,
+      "read": 8,
+      "dropped": 0,
+      "polls": 283
+    },
+    "keyboard": {
+      "queued": 10,
+      "read": 10,
+      "dropped": 0,
+      "polls": 3269
+    }
+  },
+  "events": [
+    {
+      "number": 1110,
+      "type": "keydown",
+      "code": "Escape"
+    },
+    {
+      "number": 1115,
+      "type": "keyup",
+      "code": "Escape"
+    },
+    {
+      "number": 1185,
+      "type": "keydown",
+      "code": "Escape"
+    },
+    {
+      "number": 1190,
+      "type": "keyup",
+      "code": "Escape"
+    },
+    {
+      "number": 5535,
+      "type": "keydown",
+      "code": "Escape"
+    },
+    {
+      "number": 5540,
+      "type": "keyup",
+      "code": "Escape"
+    },
+    {
+      "number": 5655,
+      "type": "mousemove",
+      "dx": 87,
+      "dy": 103
+    },
+    {
+      "number": 5713,
+      "type": "mousemove",
+      "dx": 184,
+      "dy": 103
+    },
+    {
+      "number": 5717,
+      "type": "keydown",
+      "code": "Enter"
+    },
+    {
+      "number": 5721,
+      "type": "keyup",
+      "code": "Enter"
+    },
+    {
+      "number": 5722,
+      "type": "mousemove",
+      "dx": 120,
+      "dy": 10
+    },
+    {
+      "number": 5726,
+      "type": "keydown",
+      "code": "KeyW"
+    },
+    {
+      "number": 5746,
+      "type": "keyup",
+      "code": "KeyW"
+    }
+  ],
+  "controls": {
+    "size": 19418,
+    "sha256": "dbd4abe4f98c92ac042d52ca70b072547688f97936f26eae96cfc035511ffae2"
+  },
+  "opened": [
+    "d:/bf2/mods/bf2/levels/gulf_of_oman/archive.md5",
+    "d:/bf2/mods/bf2/levels/gulf_of_oman/info/gulf_of_oman.desc",
+    "d:/bf2/mods/bf2/levels/gulf_of_oman/info/sp1_16_menumap.png",
+    "d:/bf2/mods/bf2/levels/gulf_of_oman/server.zip",
+    "d:/bf2/mods/bf2/levels/gulf_of_oman/client.zip",
+    "d:/bf2/mods/bf2/levels/gulf_of_oman/info/loadmap.png"
+  ],
+  "attached": [
+    "msvcp71.dll",
+    "memory.dll",
+    "dice_py.dll",
+    "bf2audio.dll",
+    "d3dx9_25.dll",
+    "textureatlasbuilder.dll",
+    "pcregexp.dll",
+    "renddx9.dll",
+    "d3dx9_24.dll",
+    "aidll.dll"
+  ],
+  "elapsed": 1707890,
+  "memory": {
+    "peakTreeRSSKiB": 1860368,
+    "samples": 1707,
+    "intervalMs": 1000
+  },
+  "steps": 17223311236,
+  "thread": 1,
+  "threadCount": 4,
+  "heapBytes": 735405408,
+  "wasmBytes": 1090519040,
+  "timing": {
+    "presents": 5760,
+    "firstPresentMs": 86301.29999999702,
+    "intervals": 5759,
+    "p50Ms": 42.5,
+    "p95Ms": 829.7000000029802,
+    "p99Ms": 1931.7999999970198
+  },
+  "browser": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.0.0 Safari/537.36",
+  "moduleEvents": [
+    [
+      "attach",
+      "bf2audio.dll"
+    ],
+    [
+      "attach",
+      "d3dx9_25.dll"
+    ],
+    [
+      "attach",
+      "textureatlasbuilder.dll"
+    ],
+    [
+      "attach",
+      "pcregexp.dll"
+    ],
+    [
+      "attach",
+      "renddx9.dll"
+    ],
+    [
+      "attach",
+      "swiffplayer.dll"
+    ],
+    [
+      "detach",
+      "swiffplayer.dll"
+    ],
+    [
+      "attach",
+      "d3dx9_24.dll"
+    ],
+    [
+      "attach",
+      "aidll.dll"
+    ],
+    [
+      "attach",
+      "swiffplayer.dll"
+    ],
+    [
+      "detach",
+      "swiffplayer.dll"
+    ],
+    [
+      "attach",
+      "swiffplayer.dll"
+    ],
+    [
+      "detach",
+      "aidll.dll"
+    ],
+    [
+      "detach",
+      "swiffplayer.dll"
+    ],
+    [
+      "attach",
+      "aidll.dll"
+    ],
+    [
+      "attach",
+      "swiffplayer.dll"
+    ],
+    [
+      "detach",
+      "swiffplayer.dll"
+    ]
+  ],
+  "graphics": {
+    "shadersTranslated": 1189,
+    "shaderTranslationFailures": 0,
+    "drawCalls": 396155,
+    "indexedDrawCalls": 58644,
+    "presents": 5760
+  },
+  "errors": [],
+  "stop": {
+    "reason": "frame limit",
+    "last": "0x3005b21",
+    "next": "0x3005b49"
+  }
+}

@@ -1,0 +1,165 @@
+{
+  "stage": "Join Game",
+  "sample": {
+    "sha256": "240adbaaac1147ccb4130c1a46a58c8359ac8569e6526c726fcbff8f623e6bec",
+    "bar": 0
+  },
+  "clicks": [
+    [
+      27,
+      320,
+      185
+    ],
+    [
+      82,
+      530,
+      414
+    ],
+    [
+      197,
+      335,
+      14
+    ],
+    [
+      252,
+      84,
+      343
+    ],
+    [
+      307,
+      726,
+      584
+    ],
+    [
+      1697,
+      739,
+      584
+    ]
+  ],
+  "keys": [
+    {
+      "number": 2475,
+      "type": "keydown",
+      "code": "Escape"
+    },
+    {
+      "number": 2480,
+      "type": "keyup",
+      "code": "Escape"
+    }
+  ],
+  "opened": [
+    "d:/bf2/mods/bf2/levels/gulf_of_oman/archive.md5",
+    "d:/bf2/mods/bf2/levels/gulf_of_oman/info/gulf_of_oman.desc",
+    "d:/bf2/mods/bf2/levels/gulf_of_oman/info/sp1_16_menumap.png",
+    "d:/bf2/mods/bf2/levels/gulf_of_oman/server.zip",
+    "d:/bf2/mods/bf2/levels/gulf_of_oman/client.zip",
+    "d:/bf2/mods/bf2/levels/gulf_of_oman/info/loadmap.png"
+  ],
+  "attached": [
+    "msvcp71.dll",
+    "memory.dll",
+    "dice_py.dll",
+    "bf2audio.dll",
+    "d3dx9_25.dll",
+    "textureatlasbuilder.dll",
+    "pcregexp.dll",
+    "renddx9.dll",
+    "d3dx9_24.dll",
+    "aidll.dll"
+  ],
+  "elapsed": 1109704,
+  "memory": {
+    "peakTreeRSSKiB": 2206912,
+    "samples": 1110,
+    "intervalMs": 1000
+  },
+  "steps": 12532443762,
+  "thread": 1,
+  "threadCount": 5,
+  "heapBytes": 729306208,
+  "wasmBytes": 1090519040,
+  "timing": {
+    "presents": 2491,
+    "firstPresentMs": 90119,
+    "intervals": 2490,
+    "p50Ms": 45.30000000447035,
+    "p95Ms": 980.5,
+    "p99Ms": 2109.8000000044703
+  },
+  "browser": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.0.0 Safari/537.36",
+  "audio": {
+    "uploads": 22671,
+    "bytes": 218820398,
+    "plays": 35,
+    "errors": 0,
+    "signalBuffers": 22671,
+    "listenerGain": 1,
+    "maxPlayingGain": 0.699999988079071
+  },
+  "offlineAudio": {
+    "peak": 0.32827770709991455,
+    "nonzero": 959998,
+    "rate": 48000,
+    "frames": 480000
+  },
+  "moduleEvents": [
+    [
+      "attach",
+      "bf2audio.dll"
+    ],
+    [
+      "attach",
+      "d3dx9_25.dll"
+    ],
+    [
+      "attach",
+      "textureatlasbuilder.dll"
+    ],
+    [
+      "attach",
+      "pcregexp.dll"
+    ],
+    [
+      "attach",
+      "renddx9.dll"
+    ],
+    [
+      "attach",
+      "swiffplayer.dll"
+    ],
+    [
+      "detach",
+      "swiffplayer.dll"
+    ],
+    [
+      "attach",
+      "d3dx9_24.dll"
+    ],
+    [
+      "attach",
+      "aidll.dll"
+    ],
+    [
+      "attach",
+      "swiffplayer.dll"
+    ],
+    [
+      "detach",
+      "swiffplayer.dll"
+    ]
+  ],
+  "graphics": {
+    "shadersTranslated": 1189,
+    "shaderTranslationFailures": 0,
+    "drawCalls": 203030,
+    "indexedDrawCalls": 0,
+    "presents": 2491
+  },
+  "errors": [],
+  "stop": {
+    "reason": "unimplemented MSVCR71.dll!_vsnwprintf args 0x99c158 0xfff 0x89e894 0xefffc1c",
+    "last": "0x431130",
+    "next": "0xff016e0"
+  }
+}

@@ -1,3 +1,5 @@
+import {audio,functions as audioFunctions} from './audio.mjs'
+import {compareBytes,tokenizer,ctype1} from './strings.mjs'
 import {codec} from './codec.mjs'
 import {scheduler} from './threads.mjs'
 import {offline} from './offline.mjs'
@@ -5,6 +7,14 @@ import {directInput,messages} from './input.mjs'
 import {graphics} from './d3d9.mjs'
 import {mount} from "./files.mjs"
 const hex=x=>'0x'+(x>>>0).toString(16)
+// Read binary64 words directly to preserve signaling NaNs and signed zero.
+export function fpclass(lo,hi){
+    const exp=(hi>>>20)&2047,frac=(hi&0xfffff)||lo,negative=hi>>>31
+    if(exp===2047)return frac?(hi&0x80000?2:1):negative?4:512
+    if(exp)return negative?8:256
+    if(frac)return negative?16:128
+    return negative?32:64
+}
 function nextafterf(x,y){
     if(Number.isNaN(x+y)||x===y)return x===y?y:NaN
     if(!x)return Math.sign(y)*2**-149
@@ -30,13 +40,16 @@ export async function load(read,assets,options={}){
     const modules=JSON.parse(dec.decode(await read('memory/layout.json')))
     Object.assign(modules,JSON.parse(dec.decode(await read('stl/memory/layout.json'))))
     if(options.d3dx)Object.assign(modules,JSON.parse(dec.decode(await read('d3dx/memory/layout.json'))))
+    if(w.fx24?.())Object.assign(modules,JSON.parse(dec.decode(await read('d3dx24/memory/layout.json'))))
     const guest=new Uint8Array(w.memory.buffer,w.guest(),w.capacity?.()??0x10000000)
+    const strtok=tokenizer(guest)
     const view=new DataView(guest.buffer,guest.byteOffset,guest.length)
     const get=a=>view.getUint32(a,true), put=(a,v)=>view.setUint32(a,v,true)
     const r=new Uint32Array(w.memory.buffer,w.regs(),9)
     const symbols=new Map(),imports=new Map(),lookup=new Map()
     for(const [name,m] of Object.entries(modules)){
-        const data=await read((name==='msvcp71.dll'?'stl/memory/':name==='d3dx9_25.dll'?'d3dx/memory/':'memory/')+name+'.bin')
+        const prefix={'msvcp71.dll':'stl/','d3dx9_25.dll':'d3dx/','d3dx9_24.dll':'d3dx24/'}[name]??''
+        const data=await read(prefix+'memory/'+name+'.bin')
         if(data.length!==m.size||m.base+m.size>0x9000000)throw Error(name)
         guest.set(data,m.base)
         lookup.set(name.toLowerCase(),m.base)
@@ -92,6 +105,13 @@ export async function load(read,assets,options={}){
         }
         put(m.base+off,symbols.get(key))
     }
+    const sound=options.audio&&audio({guest,get,put,view,str,text,send:options.audio})
+    const device=sound&&{guid:text('BF2-WebAudio-001'),name:text('Web Audio'),driver:text('web-audio'),primary:text('Primary Sound Driver'),empty:text('')}
+    if(sound)for(const name of audioFunctions){
+        const pc=0xff00000+imports.size*16
+        if(pc>=0xfff0000)throw Error('audio import capacity')
+        symbols.set('bf2openal.dll!'+name,pc);imports.set(pc,['bf2openal.dll',name])
+    }
     const records=[],trace=[],calls={},libs=new Map()
     const teb=0xfe00000
     put(teb,0xffffffff);put(teb+4,0xf000000);put(teb+8,0xe800000);put(teb+24,teb)
@@ -107,6 +127,9 @@ export async function load(read,assets,options={}){
     }
     const norm=p=>p.toLowerCase().replaceAll(String.fromCharCode(92),'/').replace(/[/]+/g,'/').replace(/[/]$/,'')
     const callbacks=[],attached=new Set(),attaching=[]
+    // Capture the relocated, import-bound image before the first DLL entry.
+    // A subsequent LoadLibrary must not reuse mutable CRT or singleton state.
+    const unloadedImages=new Map(),references=new Map(),moduleEvents=[]
     function attach(lib,requested=lib,cleanup=8){
         if(attaching.some(item=>item.lib===lib))throw Error('recursive attach '+lib)
         if(attached.has(lib))return
@@ -117,6 +140,8 @@ export async function load(read,assets,options={}){
             if(lookup.has(dep)&&!attached.has(dep)&&dep!=='bf2.exe')
                 return attach(dep,requested,cleanup)
         }
+        if(!unloadedImages.has(lib))
+            unloadedImages.set(lib,guest.slice(base,base+m.size))
         attaching.push({lib,base,sp,ret:get(sp),args:[...r],requested,cleanup})
         put(sp-16,0xfff0000);put(sp-12,base);put(sp-8,1);put(sp-4,0)
         r[4]=sp-16;r[8]=base+m.entry
@@ -136,7 +161,7 @@ export async function load(read,assets,options={}){
     function saveRoot(){
         if(attaching.length)throw Error('busy loader')
         options.save({cpu:cpuBytes,guest,profiles:fs.saveProfiles(),collections,
-            counters:[heap,focus,cursor,cursorCount,seed,active,serial],callbacks,records,trace,calls})
+            counters:[heap,focus,cursor,cursorCount,seed,active,serial],callbacks,records,trace:recent(),calls})
     }
     function resume(state){
         guest.set(state.guest);cpuBytes.set(state.cpu)
@@ -156,7 +181,7 @@ export async function load(read,assets,options={}){
     }
     const video=graphics({imports,alloc,get,put,view,guest,handles,wideStr,release,gpu:options.gpu,recordShader:(event,blob)=>sources.push([event,blob])})
     const events=messages(),translated=new Map()
-    const input=directInput({object:video.object,objects:video.objects,guest,put,get,alloc,release,callback})
+    const input=directInput({now:()=>performance.now()-start,object:video.object,objects:video.objects,guest,put,get,alloc,release,callback})
     const continuations=[],effects=[],sources=[]
     function callback(pc,args,done,cdecl=false){
         const saved=r.slice()
@@ -166,6 +191,13 @@ export async function load(read,assets,options={}){
         r[8]=pc
     }
     const sockets=offline({guest,view,get,put,str,handles,alloc,teb,next:()=>serial++})
+    // Import addresses remain bound for this VM. Defer formatting until
+    // diagnostics are consumed, rather than allocating two strings per call.
+    const keys=new Map()
+    function recent(){
+        return trace.map(([last,ret,...args])=>typeof last==='number'
+            ?[hex(last),hex(ret),...args]:[last,ret,...args])
+    }
     function host(){
         if(r[8]===0xfff0010){
             const {saved,done,cleanup}=continuations.pop(),hr=r[0]
@@ -176,6 +208,8 @@ export async function load(read,assets,options={}){
             const {lib,base,sp,ret,args,requested,cleanup}=attaching.pop()
             if(r[4]!==sp||!r[0])throw Error('attach failed '+lib)
             attached.add(lib)
+            references.set(lib,1)
+            moduleEvents.push(['attach',lib])
             r.set(args)
             if(lib!==requested)return attach(requested,requested,cleanup)
             r[0]=base;r[4]=sp+cleanup;r[8]=ret
@@ -184,12 +218,20 @@ export async function load(read,assets,options={}){
         const [dll,s]=imports.get(r[8])??[]
         if(!s)throw Error('unbound import '+hex(r[8]))
         const sp=r[4],ret=get(sp),arg=i=>get(sp+4*(i+1))
-        const [a,b,c,d]=[0,1,2,3].map(arg)
+        const a=get(sp+4),b=get(sp+8),c=get(sp+12),d=get(sp+16)
         if(s==="Direct3DCreate9"&&options.save)saveRoot()
-        const key=dll+'!'+s
-        trace.push([hex(w.last()),hex(ret),key]);if(trace.length>12)trace.shift()
+        let key=keys.get(r[8])
+        if(!key){key=dll+'!'+s;keys.set(r[8],key)}
+        const entry=trace.length===12?trace.shift():[]
+        entry.length=3
+        entry[0]=w.last();entry[1]=ret;entry[2]=key
+        trace.push(entry)
         calls[key]=(calls[key]||0)+1
         let value=0,n=0
+        if(dll==='bf2openal.dll'){
+            r[0]=sound.invoke(s,arg);r[4]=sp+4;r[8]=ret
+            return
+        }
         if(/^ws(2_32|ock32)[.]dll$/i.test(dll)){
             const result=sockets(s,arg)
             delay=result.delay
@@ -627,7 +669,10 @@ export async function load(read,assets,options={}){
         }
         case 'DestroyWindow':value=+handles.delete(a);if(focus===a)focus=0;n=1;break
         case 'SetFocus':value=focus;focus=a;n=1;break
-        case 'SetForegroundWindow':focus=a;n=1;value=1;break
+        case 'SetForegroundWindow':
+            focus=a;n=1;value=+handles.has(a)
+            if(value)events.receive(a,{type:'focus'})
+            break
         case 'UpdateWindow':value=+handles.has(a);n=1;break
         case 'PeekMessageA':{
             n=5
@@ -717,7 +762,15 @@ export async function load(read,assets,options={}){
         case '_errno':value=teb+0x400;break
         case 2:
             if(dll.toLowerCase()!=='dsound.dll')throw Error(key)
-            // DirectSoundEnumerateA, no audio device in this startup probe.
+            if(sound){
+                const done=()=>{r[0]=0;r[4]=sp+12;r[8]=ret}
+                callback(a,[0,device.primary,device.empty,b],more=>{
+                    if(more)callback(a,[device.guid,device.name,device.driver,b],done)
+                    else done()
+                })
+                return
+            }
+            // No device when the optional Web Audio endpoint is disabled.
             n=2;value=0x88780078;break
         case 'GetCurrentDirectoryW':{
             const path='D:'+String.fromCharCode(92)+'BF2'
@@ -837,9 +890,47 @@ export async function load(read,assets,options={}){
             const y=w.pop_float(),x=w.pop_float()
             w.push_float(s==='_CIpow'?x**y:x%y);break
         }
-        case 'floor':case 'ceil':case 'fabs':
+        case 'atan2':case 'pow':case 'fmod':{
+            const x=view.getFloat64(sp+4,true),y=view.getFloat64(sp+12,true)
+            w.push_float(s==='fmod'?x%y:Math[s](x,y));break
+        }
+        case 'acos':case 'asin':case 'atan':case 'cos':case 'sin':case 'tan':
+        case 'exp':case 'log':case 'sqrt':case 'floor':case 'ceil':case 'fabs':
             w.push_float(Math[s==='fabs'?'abs':s](view.getFloat64(sp+4,true)));break
         case 'atof':w.push_float(parseFloat(str(a))||0);break
+        // The local single-player server constructs two 32-byte voice
+        // objects even with voice disabled. Voice chat is unavailable offline.
+        case '??0CBF2VoipServer@BF2VoipServer@@QAE@XZ':
+            guest.fill(0,r[1],r[1]+32);value=r[1];break
+        case '??1CBF2VoipServer@BF2VoipServer@@QAE@XZ':
+        case '?Shutdown@CBF2VoipServer@BF2VoipServer@@QAE?AW4VRESULT@VOIP@@XZ':
+            put(r[1],0);break
+        case '?Initialize@CBF2VoipServer@BF2VoipServer@@QAE?AW4VRESULT@VOIP@@_N@Z':
+            n=1;value=-1;break
+        case '?CreateInstance@CBF2VoipServer@BF2VoipServer@@QAE?AW4VRESULT@VOIP@@IV?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@AAH@Z':
+            // thiscall, port + by-value MSVC 7.1 string + output reference
+            if(arg(7)>=16)release(arg(2))
+            put(arg(8),-1);n=9;value=-1;break
+        case '?Update@CBF2VoipServer@BF2VoipServer@@QAE?AW4VRESULT@VOIP@@XZ':
+            value=-1;break
+        case 7: // DirectSoundCaptureEnumerateA, no capture devices
+            if(dll.toLowerCase()!=='dsound.dll')throw Error(key)
+            n=2;break
+        case 9:{ // GetDeviceID
+            if(dll.toLowerCase()!=='dsound.dll')throw Error(key)
+            n=2
+            if(!a||!b){value=0x80070057;break}
+            const id=get(a)
+            if(id===0xdef00001||id===0xdef00003||!sound){
+                guest.fill(0,b,b+16);value=0x88780078;break
+            }
+            const source=id===0xdef00000||id===0xdef00002?device.guid:a
+            guest.copyWithin(b,source,source+16);break
+        }
+        case 1:case 6: // No native DirectSound or capture driver
+            if(dll.toLowerCase()!=='dsound.dll')throw Error(key)
+            n=3;if(b)put(b,0);value=0x88780078;break
+        case '_fpclass':value=fpclass(a,b);break
         case '_finite':value=+Number.isFinite(view.getFloat64(sp+4,true));break
         case 'memchr':{const i=guest.subarray(a,a+c).indexOf(b&255);value=i<0?0:a+i;break}
         case '_strlwr':{
@@ -896,6 +987,17 @@ export async function load(read,assets,options={}){
             }
             break
         }
+        case '__crtGetStringTypeW':case 'GetStringTypeW':{
+            n=s==='GetStringTypeW'?4:0
+            if(a!==1||!b||!c||!d)break
+            let length=c
+            if(c===0xffffffff){
+                length=0
+                while(view.getUint16(b+2*length++,true)){}
+            }
+            for(let i=0;i<length;i++)view.setUint16(d+2*i,ctype1(view.getUint16(b+2*i,true)),true)
+            value=1;break
+        }
         case 'wcstombs':case 'mbstowcs':{
             const wide=s==='wcstombs'
             for(let i=0;i<c||!a;i++){
@@ -916,6 +1018,7 @@ export async function load(read,assets,options={}){
                 if(s==='LoadLibraryExA'&&c)throw Error('unsupported load flags '+hex(c))
                 attach(lib,lib,s==='LoadLibraryA'?8:16);return
             }
+            if(value&&references.has(lib))references.set(lib,references.get(lib)+1)
             if(!value&&[...symbols.keys()].some(k=>k.startsWith(lib+'!'))){
                 if(!libs.has(lib))libs.set(lib,0xe000000+libs.size*65536)
                 value=libs.get(lib)
@@ -936,7 +1039,27 @@ export async function load(read,assets,options={}){
             if(!value)put(teb+52,127)
             n=2;break
         }
-        case 'FreeLibrary':value=+[...libs.values()].includes(a);n=1;break
+        case 'FreeLibrary':{
+            n=1
+            const lib=[...lookup].find(([,base])=>base===a)?.[0]
+            if(!lib||!attached.has(lib)){
+                value=+[...libs.values()].includes(a)
+                if(!value)put(teb+52,6)
+                break
+            }
+            const count=references.get(lib)
+            if(count>1){references.set(lib,count-1);value=1;break}
+            const image=unloadedImages.get(lib)
+            if(!image)throw Error('unmodelled DLL unload '+lib)
+            const m=Object.values(modules).find(x=>x.base===a)
+            callback(a+m.entry,[a,0,0],()=>{
+                attached.delete(lib);references.delete(lib)
+                guest.set(image,a)
+                moduleEvents.push(['detach',lib])
+                r[0]=1;r[4]=sp+8;r[8]=ret
+            })
+            return
+        }
         case 'GetProcessMemoryInfo':case 'GetPerformanceInfo':{
             // Report committed guest address space, never host process data.
             const process=s==='GetProcessMemoryInfo',out=process?b:a
@@ -1045,9 +1168,21 @@ export async function load(read,assets,options={}){
             n=1;break
         }
         case 'setlocale':value=!b||str(b)==='C'?text('C'):0;break
-        case 'sprintf':case 'vsprintf':case '_snprintf':case '_vsnprintf':{
+        case 'sprintf':case 'vsprintf':case '_snprintf':case '_vsnprintf':case '_vsnwprintf':{
+            const wide=s==='_vsnwprintf'
+            function string(ptr,utf16=wide){
+                if(!ptr)return '(null)'
+                if(!utf16)return str(ptr)
+                let out=''
+                for(let i=0;i<65536;i++){
+                    const ch=view.getUint16(ptr+2*i,true)
+                    if(!ch)return out
+                    out+=String.fromCharCode(ch)
+                }
+                throw Error('unterminated wide string')
+            }
             const limit=s.startsWith('_')?b:0x100000
-            const format=str(s.startsWith('_')?c:b)
+            const format=string(s.startsWith('_')?c:b)
             let pos=sp+(s.startsWith('_')?16:12)
             if(s.includes('v'))pos=get(pos)
             const result=format.replace(/%([0-9]*)(?:[.]([0-9]+|[*]))?l?(.)/g,(_,width,prec,t)=>{
@@ -1062,12 +1197,21 @@ export async function load(read,assets,options={}){
                 const v=get(pos);pos+=4
                 let part
                 if(t==='p')part=v.toString(16).toUpperCase().padStart(8,'0')
-                else if(t==='s')part=str(v)
+                else if(t==='s'||t==='S'){
+                    part=string(v,t==='s'?wide:!wide)
+                    if(prec!==undefined)part=part.slice(0,+prec)
+                }
                 else if(t==='c')part=String.fromCharCode(v)
                 else if('iduXx'.includes(t))part='id'.includes(t)?String(v|0):v.toString(t==='u'?10:16)
                 else throw Error('format '+format)
                 return (t==='X'?part.toUpperCase():part).padStart(+width,width[0]==='0'?'0':' ')
             })
+            if(wide){
+                for(let i=0;i<Math.min(limit,result.length);i++)view.setUint16(a+2*i,result.charCodeAt(i),true)
+                if(result.length<limit)view.setUint16(a+2*result.length,0,true)
+                value=result.length>limit?-1:result.length
+                break
+            }
             const bytes=new TextEncoder().encode(result)
             guest.set(bytes.slice(0,limit),a);value=bytes.length
             if(value<limit)guest[a+value]=0;else if(value>limit)value=-1
@@ -1083,6 +1227,7 @@ export async function load(read,assets,options={}){
             const idx=(str(a)+String.fromCharCode(0))[s==='strchr'?'indexOf':'lastIndexOf'](String.fromCharCode(b&255))
             value=idx<0?0:a+idx;break
         }
+        case 'strtok':value=strtok(threads.id,a,b);break
         case 'strstr':{const idx=str(a).indexOf(str(b));value=idx<0?0:a+idx;break}
         case 'GetACP':value=1252;break
         case 'GetOEMCP':value=437;break
@@ -1101,11 +1246,9 @@ export async function load(read,assets,options={}){
             if(len>end-b+1)guest.fill(0,a+end-b+1,a+len)
             value=a;break
         }
-        case 'strcmp':case '_stricmp':case 'strncmp':case '_strnicmp':{
-            let l=str(a),h=str(b)
-            if(s.includes('n')){l=l.slice(0,c);h=h.slice(0,c)}
-            if(s.startsWith('_')){l=l.toLowerCase();h=h.toLowerCase()}
-            value=l<h?-1:l>h?1:0;break
+        case 'strcmp':case '_strcmpi':case '_stricmp':case 'strncmp':case '_strnicmp':{
+            value=compareBytes(guest,a,b,s.includes('n')?c:Infinity,s.startsWith('_'))
+            break
         }
         case '??_U@YAPAXI@Z':value=alloc(a);break
         case '??_V@YAXPAX@Z':release(a);break
@@ -1163,7 +1306,12 @@ export async function load(read,assets,options={}){
             }
             break
         }
-        case 'GetModuleHandleA':value=a?(lookup.get(str(a).toLowerCase())||0):0x400000;n=1;break
+        case 'GetModuleHandleA':{
+            const lib=a?str(a).split(String.fromCharCode(92)).pop().toLowerCase():'bf2.exe'
+            value=lib==='bf2.exe'||attached.has(lib)||attaching.some(m=>m.lib===lib)?lookup.get(lib):libs.get(lib)
+            if(!value)put(teb+52,126)
+            n=1;break
+        }
         case 'GetCommandLineA':value=cmd;break
         case 'GetCurrentThreadId':value=threads.id;break
         case 'GetCurrentProcessId':value=1;break
@@ -1207,9 +1355,9 @@ export async function load(read,assets,options={}){
         let reason
         let checkpoint=1000000
         try{
-            while(w.count()<(options.d3dx?12000000000:400000000)){
+            while(w.count()<(options.d3dx?(options.longRun?120000000000:12000000000):400000000)){
                 const status=w.run(10000)
-                if(globalThis.BF2_TRACE && w.count()>=checkpoint){console.error(w.count(),hex(w.last()),trace.at(-1),[...fs.used].at(-1));checkpoint+=1000000}
+                if(globalThis.BF2_TRACE && w.count()>=checkpoint){console.error(w.count(),hex(w.last()),recent().at(-1),[...fs.used].at(-1));checkpoint+=1000000}
                 if(status===1){
                     host()
                     if(saving){await saving;saving=null}
@@ -1240,15 +1388,30 @@ export async function load(read,assets,options={}){
                 }
             }
         }catch(e){reason=e.message}
-        const rec={name,reason:reason||'budget',steps:w.count(),last:hex(w.last()),regs:Array.from(r,hex),tail:trace.slice()}
+        const rec={name,reason:reason||'budget',steps:w.count(),last:hex(w.last()),regs:Array.from(r,hex),tail:recent()}
+        if(reason==='guest fault 6'){
+            // Keep only candidate return addresses in translated modules.
+            // Exclude arbitrary stack contents and profile data from reports.
+            rec.callers=[]
+            for(let i=0;i<64&&r[4]+4*i+4<=guest.length;i++){
+                const addr=get(r[4]+4*i)
+                if(Object.values(modules).some(m=>addr>=m.base&&addr<m.base+m.size))
+                    rec.callers.push([i,hex(addr)])
+            }
+        }
         if(reason==='returned'&&r[0])attached.add(name.toLowerCase())
         for(const [item,bytes] of sources){
             const hash=await crypto.subtle.digest('SHA-256',bytes)
             item.sha256=Array.from(new Uint8Array(hash),n=>n.toString(16).padStart(2,'0')).join('')
         }
+        if(sound)rec.audio={...sound.stats}
+        rec.input=structuredClone(input.stats)
+        rec.wasmBytes=w.memory.buffer.byteLength
+        rec.moduleEvents=moduleEvents.slice()
         rec.thread=threads.id;rec.threadCount=threads.count
         rec.profileAccess=[...fs.profileAccess]
         rec.profiles=[...fs.used].filter(k=>k.includes('/battlefield 2/profiles/'))
+        rec.omanFiles=[...fs.used].filter(k=>k.startsWith('d:/bf2/mods/bf2/levels/gulf_of_oman/'))
         rec.effects=effects.slice()
         rec.graphics=video.events.slice();rec.heapBytes=heap-0x9000000-(heap>=0x10000000?0x2000000:0);rec.files=[...fs.used].slice(-12);rec.attached=[...attached]
         records.push(rec)
@@ -1262,5 +1425,5 @@ export async function load(read,assets,options={}){
         events.receive(focus,e)
         input.receive(e)
     }
-    return {receive,resume,execute,records,calls,imports:imports.size,elapsed:()=>Math.round(performance.now()-start)}
+    return {receive,resume,execute,records,calls,heapBytes:()=>heap-0x9000000-(heap>=0x10000000?0x2000000:0),imports:imports.size,elapsed:()=>Math.round(performance.now()-start)}
 }

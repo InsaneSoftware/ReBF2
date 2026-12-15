@@ -1,0 +1,135 @@
+{
+  "stage": "client verification sample",
+  "sample": {
+    "sha256": "bef27e51cb4d12d08ed6b91b54c4de66e7a346d6eff62ddce6516568683d3999",
+    "bar": 0
+  },
+  "clicks": [
+    [
+      27,
+      320,
+      185
+    ],
+    [
+      82,
+      530,
+      414
+    ],
+    [
+      197,
+      335,
+      14
+    ],
+    [
+      252,
+      84,
+      343
+    ],
+    [
+      307,
+      726,
+      584
+    ]
+  ],
+  "opened": [
+    "d:/bf2/mods/bf2/levels/gulf_of_oman/archive.md5",
+    "d:/bf2/mods/bf2/levels/gulf_of_oman/info/gulf_of_oman.desc",
+    "d:/bf2/mods/bf2/levels/gulf_of_oman/info/sp1_16_menumap.png",
+    "d:/bf2/mods/bf2/levels/gulf_of_oman/server.zip",
+    "d:/bf2/mods/bf2/levels/gulf_of_oman/client.zip",
+    "d:/bf2/mods/bf2/levels/gulf_of_oman/info/loadmap.png"
+  ],
+  "attached": [
+    "msvcp71.dll",
+    "memory.dll",
+    "dice_py.dll",
+    "bf2audio.dll",
+    "d3dx9_25.dll",
+    "textureatlasbuilder.dll",
+    "pcregexp.dll",
+    "renddx9.dll",
+    "d3dx9_24.dll",
+    "aidll.dll",
+    "swiffplayer.dll"
+  ],
+  "elapsed": 962774,
+  "memory": {
+    "peakTreeRSSKiB": 2253968,
+    "samples": 964,
+    "intervalMs": 1000
+  },
+  "steps": 11869192947,
+  "thread": 1,
+  "threadCount": 4,
+  "heapBytes": 727582352,
+  "audio": {
+    "uploads": 18855,
+    "bytes": 191348526,
+    "plays": 14,
+    "errors": 0,
+    "signalBuffers": 18855,
+    "listenerGain": 1,
+    "maxPlayingGain": 0.699999988079071
+  },
+  "offlineAudio": {
+    "peak": 0.32827770709991455,
+    "nonzero": 959998,
+    "rate": 48000,
+    "frames": 480000
+  },
+  "moduleEvents": [
+    [
+      "attach",
+      "bf2audio.dll"
+    ],
+    [
+      "attach",
+      "d3dx9_25.dll"
+    ],
+    [
+      "attach",
+      "textureatlasbuilder.dll"
+    ],
+    [
+      "attach",
+      "pcregexp.dll"
+    ],
+    [
+      "attach",
+      "renddx9.dll"
+    ],
+    [
+      "attach",
+      "swiffplayer.dll"
+    ],
+    [
+      "detach",
+      "swiffplayer.dll"
+    ],
+    [
+      "attach",
+      "d3dx9_24.dll"
+    ],
+    [
+      "attach",
+      "aidll.dll"
+    ],
+    [
+      "attach",
+      "swiffplayer.dll"
+    ]
+  ],
+  "graphics": {
+    "shadersTranslated": 1189,
+    "shaderTranslationFailures": 0,
+    "drawCalls": 97907,
+    "indexedDrawCalls": 0,
+    "presents": 1271
+  },
+  "errors": [],
+  "stop": {
+    "reason": "unimplemented BF2VoipServer.dll!??0CBF2VoipServer@BF2VoipServer@@QAE@XZ args 0x0 0x1bb1e404 0x5b3e4d 0x11384b3c",
+    "last": "0x828d24",
+    "next": "0xff013a0"
+  }
+}

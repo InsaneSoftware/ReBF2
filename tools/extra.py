@@ -1,4 +1,5 @@
 """Static follow-up for callbacks passed as relocated immediate arguments."""
+from math_lanes import packed
 from common import BASE, MODULES, module
 from lift import translator, emit, kit
 import json, re, os, subprocess
@@ -23,7 +24,7 @@ def extra(name):
     for f in path.glob('*.cpp'):
         for site,value in re.findall(r'/\* ([0-9a-f]{8}) MOV [^,]+,0x([0-9a-f]+) \*/',f.read_text()):
             addr=int(value,16)
-            if name=='BF2.exe' and image.is_exec(addr) and addr not in known and addr-base not in (0x34c0b0,0x34d0b0,0x34daf0):
+            if name in ('BF2.exe','BF2Audio.dll') and image.is_exec(addr) and addr not in known and addr-base not in (0x34c0b0,0x34d0b0,0x34daf0):
                 pending.append(addr)
         if name in ('RendDX9.dll','SwiffPlayer.dll'):
             # Renderer factory callbacks are also assembled in local records,
@@ -34,18 +35,22 @@ def extra(name):
     for site in sorted(tr.slots):
         if image.data[site-1] in (104,*range(184,192)) and base+site-1 in known:
             addr=image.rd32(base+site)
+            if name=="d3dx9_24.dll" and not 0x8829025<=addr<0x89f5000:continue
             if name=="d3dx9_25.dll":
                 # Only scan compiler code. The module
                 # also contains constants within executable sections.
                 if not 0x8429005<=addr<0x8600000:continue
             if image.is_exec(addr) and addr not in known:pending.append(addr)
-    if name=='d3dx9_25.dll':
+    if name in ('d3dx9_24.dll','d3dx9_25.dll'):
+        old=name=='d3dx9_24.dll'
+        lo,hi=(0xdddd2,0xdde5c) if old else (0xde0da,0xde1f1)
+        math_sites=range(0x1ee5e8,0x1ee691) if old else range(0x20823a,0x208428)
         # Conversion function pairs stored at +8c/+90 and called at 084de7e8.
         for site in sorted(tr.slots):
-            if 0xde0da<=site<=0xde1f1 and image.rd32(base+site-4) in (0x8c,0x90):
+            if lo<=site<=hi and image.rd32(base+site-4) in (0x8c,0x90):
                 pending.append(image.rd32(base+site))
             # CPU-specific D3DX math dispatch table, e.g. 0843f020.
-            if site in (0x208389,0x208393):
+            if site in math_sites:
                 pending.append(image.rd32(base+site))
     # Additional observed callbacks use the same locked VA layout.
     if name=='SwiffPlayer.dll':
@@ -57,7 +62,7 @@ def extra(name):
             if image.is_exec(dest) and not dest%16 and (site>=0xc8000 or 0xc7 in image.data[site-6:site-1]):
                 pending.append(dest)
     if name=='BF2.exe':pending.append(0x7f2ed0)
-    if name=="RendDX9.dll":pending.extend((0x3051940,0x30272c0))  # observed at BF2.exe 0x44eb48
+    if name=="RendDX9.dll":pending.extend((0x3051940,0x30272c0,0x3046660,0x3170ce0,0x3171a00))  # renderer factory and draw callbacks
     if name=="d3dx9_25.dll":pending.extend((0x851d23e,0x856f2cc,0x850a861,0x850a7c4))  # sort callback at 0x8429d47
     seen=set()
     targets=set()
@@ -79,15 +84,29 @@ def extra(name):
         if name in ('SwiffPlayer.dll','RendDX9.dll') and op=='mov' and size>=5 and off+size-4 in tr.slots:
             addr=image.rd32(pc+size-4)
             if image.is_exec(addr) and addr%16==0:pending.append(addr)
+        # BF2 factories discovered in this pass install additional callbacks
+        # through register immediates, e.g. 007719f5 -> 006d8810.
+        if name in ('BF2.exe','BF2Audio.dll') and op=='mov' and size>=5:
+            addr=image.rd32(pc+size-4)
+            if (args.endswith(', '+hex(addr)) and not addr%16 and image.is_exec(addr)
+                    and addr-base not in (0x34c0b0,0x34d0b0,0x34daf0)):
+                pending.append(addr)
         body=emit(tr,[[off,size]])
         # Packed float interleave is a lane shuffle, including for NaNs.
         regs=re.fullmatch(r'xmm([0-7]), xmm([0-7])',args)
-        if op in ('unpcklps','unpckhps') and regs:
-            dst,src=regs.groups()
+        mem=re.fullmatch(r'xmm([0-7]), xmmword ptr \[ebp - (0x[0-9a-f]+)\]',args)
+        if op in ('unpcklps','unpckhps') and (regs or mem):
+            dst,src=(regs or mem).groups()
             k=0 if op=='unpcklps' else 2
-            lanes=','.join(f'c->xmm[{reg}][{lane}]' for lane in (k,k+1) for reg in (dst,src))
+            def source(i):
+                if mem:return f'rd32(c->r[R_EBP]-{src}u+{4*i}u)'
+                return f'c->xmm[{src}][{i}]'
+            lanes=','.join(f'c->xmm[{dst}][{i}],{source(i)}' for i in (k,k+1))
             stmt=f'    uint32_t lanes[4]={{{lanes}}}; __builtin_memcpy(c->xmm[{dst}],lanes,16);'
             body=[stmt if 'recomp_unmodelled(' in line else line for line in body]
+        if any('recomp_unmodelled(' in line for line in body):
+            stmt=packed(op,args)
+            if stmt:body=[stmt if 'recomp_unmodelled(' in line else line for line in body]
         lines.extend(body)
         for t in re.findall(r'recomp_(?:call|jump)\(c,\s*(0x[0-9a-f]+)u\)',' '.join(body)):
             pending.append(int(t,16))
@@ -96,12 +115,27 @@ def extra(name):
     print(name,len(seen),flush=True)
     return lines,sorted(seen),targets & known
 
-def write_table(all_entries):
+def packed_entries(chunk,bodies,owners):
+    # Group only D3DX instructions. A single invocation still retires one
+    # instruction and returns to the scheduler at the original boundary.
+    for start in range(0,len(chunk),32):
+        group=chunk[start:start+32]
+        owner=group[0]
+        yield f'void fn_{owner:08x}(X86 *RECOMP_CTX c) {{ switch(c->eip) {{'
+        for pc in group:
+            owners[pc]=owner
+            body=bodies[pc].split('{',1)[1].rstrip()
+            assert body.endswith('}')
+            yield f'case 0x{pc:x}u: {{'+body[:-1]+'return; }'
+        yield 'default: __builtin_trap(); } }'
+
+
+def write_table(all_entries,owners):
     with (folder/'table.cpp').open('w') as f:
         print('#include "x86.h"\nusing Block=void(*)(X86*);',file=f)
-        for a in sorted(all_entries):print(f'void fn_{a:08x}(X86*);',file=f)
+        for a in sorted(set(owners.values())):print(f'void fn_{a:08x}(X86*);',file=f)
         print('static const struct Entry {unsigned pc;Block fn;} entries[]={',file=f)
-        for a in sorted(all_entries):print(f'{{0x{a:x},fn_{a:08x}}},',file=f)
+        for a in sorted(all_entries):print(f'{{0x{a:x},fn_{owners[a]:08x}}},',file=f)
         print('''};
 Block extra_lookup(unsigned pc){
     unsigned l=0,h=sizeof(entries)/sizeof(Entry);
@@ -117,6 +151,7 @@ if __name__=='__main__':
     with ProcessPoolExecutor(5) as pool:
         parts=list(pool.map(extra,MODULES))
     all_entries=set()
+    owners={}
     sources=["table.cpp"]
     for i,(lines,entries,refs) in enumerate(parts):
         if not entries:continue
@@ -127,8 +162,12 @@ if __name__=='__main__':
             # Each generated instruction has a standalone entry.
             if not j:
                 bodies={int(x[:8],16):'void fn_'+x for x in '\n'.join(lines).split('void fn_')[1:]}
-            code.extend(bodies[a] for a in chunk)
+            if MODULES[i] in ('d3dx9_24.dll','d3dx9_25.dll'):
+                code.extend(packed_entries(chunk,bodies,owners))
+            else:
+                owners.update((a,a) for a in chunk)
+                code.extend(bodies[a] for a in chunk)
             sources.append(f'unit{i}_{j}.cpp')
             (folder/sources[-1]).write_text('\n'.join(code))
-    write_table(all_entries)
+    write_table(all_entries,owners)
     (folder/'sources.txt').write_text('\n'.join(sources)+'\n')

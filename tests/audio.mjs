@@ -1,0 +1,56 @@
+import {audio,output,functions} from '../web/audio.mjs'
+import assert from 'node:assert/strict'
+const guest=new Uint8Array(65536),view=new DataView(guest.buffer)
+const get=i=>view.getUint32(i,true),put=(i,v)=>view.setUint32(i,v,true)
+let t=0
+const events=[],sink=output()
+const vm=audio({guest,get,put,view,send:m=>{events.push(m);sink.receive(m)},now:()=>t})
+function call(name,...args){
+    assert(functions.includes(name))
+    return vm.invoke(name,i=>args[i]??0)
+}
+const started=[]
+const ctx={
+    currentTime:1,createGain:()=>({gain:{},connect(){}}),
+    createBuffer(n,count,rate){
+        const channels=Array.from({length:n},()=>new Float32Array(count))
+        return {duration:count/rate,getChannelData:i=>channels[i]}
+    },
+    createBufferSource(){
+        return {playbackRate:{},connect(){},stop(){},start(when){started.push([when,this.buffer])}}
+    }
+}
+sink.unlock(ctx)
+call('alGenSources',1,4);call('alGenBuffers',2,8)
+const src=get(4),a=get(8),b=get(12)
+guest.set([0,128,255,127],64)
+call('alBufferData',a,0x1103,64,4,8000)
+guest.set([0,128,255,128],64)
+call('alBufferData',b,0x1100,64,4,8000)
+call('alSourceQueueBuffers',src,2,8)
+call('alSourcePlay',src)
+assert.equal(started.length,2)
+assert.equal(started[1][0],1+1/8000)
+assert.equal(started[0][1].getChannelData(0)[0],-1)
+assert.equal(started[0][1].getChannelData(1)[0],32767/32768)
+assert.deepEqual([...started[1][1].getChannelData(0)],[-1,0,127/128,0])
+function prop(id){call('alGetSourcei',src,id,32);return get(32)}
+assert.equal(prop(0x1010),0x1012)
+t=.25
+assert.equal(prop(0x1016),1)
+call('alSourceUnqueueBuffers',src,1,40)
+assert.equal(get(40),a)
+assert.equal(prop(0x1015),1)
+t=1
+assert.equal(prop(0x1010),0x1014)
+call('alSourceUnqueueBuffers',src,2,40)
+assert.equal(call('alGetError'),0xa003)
+assert.equal(call('alGetError'),0)
+call('alSourcei',src,0x1009,b)
+call('alSourcei',src,0x1007,1)
+call('alSourcePlay',src)
+t=500
+assert.equal(prop(0x1010),0x1012)
+call('alSourceStop',src)
+assert.equal(prop(0x1010),0x1014)
+assert.equal(vm.stats.plays,2)

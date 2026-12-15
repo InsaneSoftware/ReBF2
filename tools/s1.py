@@ -22,12 +22,13 @@ def scan(name):
     if pe.OPTIONAL_HEADER.DATA_DIRECTORY[9].Size:
         raise ValueError('review TLS callbacks in '+name)
     for target,source in sorted(image.relocated_pointers().items()):
-        # The locked D3DX 25 image combines constants, GUIDs and vtables
-        # with code in .text. The first code follows padding at RVA 29005.
+        # Each locked D3DX image combines constants, GUIDs and vtables
+        # with code in .text. Use the first export after the data padding.
         # Keep direct control-flow discovery independent from this seed filter.
-        if name=='d3dx9_25.dll':
-            if target<base+0x29005:continue
-            if source<base+0x29005 and image.is_exec(target):
+        if name in ('d3dx9_24.dll','d3dx9_25.dll'):
+            code=base+(0x29025 if name=='d3dx9_24.dll' else 0x29005)
+            if target<code:continue
+            if source<code and image.is_exec(target):
                 seeds.setdefault(target,'reloc-vtable')
         if image.is_exec(target) and not image.is_exec(source):
             seeds.setdefault(target,'reloc-data')

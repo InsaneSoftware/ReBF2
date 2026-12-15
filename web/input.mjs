@@ -21,8 +21,10 @@ row(184,'AltRight')
 row(199,'Home ArrowUp PageUp')
 row(203,'ArrowLeft Clear ArrowRight')
 row(207,'End ArrowDown PageDown Insert Delete')
-export function directInput({object,objects,guest,put,get,alloc,release,callback}){
+export function directInput({object,objects,guest,put,get,alloc,release,callback,now=()=>performance.now()}){
     const listeners=new Set()
+    const counters=()=>({queued:0,read:0,dropped:0,polls:0})
+    const stats={mouse:counters(),keyboard:counters()}
     let focused=true,sequence=0
     const guid=p=>Array.from(guest.subarray(p,p+16),b=>b.toString(16).padStart(2,'0')).join('')
     const string=(p,s)=>guest.set(new TextEncoder().encode(s+'\0'),p)
@@ -38,13 +40,15 @@ export function directInput({object,objects,guest,put,get,alloc,release,callback
     }
     function make(key,out){
         const kb=key===keyboard,state=new Uint8Array(kb?256:20)
+        const counts=kb?stats.keyboard:stats.mouse
         const axes=new Int32Array(state.buffer,0,3),queue=[]
         let active=false,capacity=0,size=state.length,overflow=false
         function clear(){active=false;state.fill(0);queue.length=0;overflow=false}
         function record(offset,value){
             if(!capacity)return
-            if(queue.length===capacity){queue.shift();overflow=true}
-            queue.push({offset,value,time:performance.now()>>>0,seq:++sequence})
+            if(queue.length===capacity){queue.shift();overflow=true;counts.dropped++}
+            counts.queued++
+            queue.push({offset,value,time:now()>>>0,seq:++sequence})
         }
         function receive(e){
             if(!focused){clear();return}
@@ -114,7 +118,8 @@ export function directInput({object,objects,guest,put,get,alloc,release,callback
                     if(a===20)put(p+16,0xffffffff)
                 }
                 const status=+overflow
-                if(!(d&1)){queue.splice(0,count);overflow=false}
+                counts.polls++
+                if(!(d&1)){counts.read+=count;queue.splice(0,count);overflow=false}
                 return status
             }
             }
@@ -144,7 +149,7 @@ export function directInput({object,objects,guest,put,get,alloc,release,callback
         })
         put(out,ptr);return 0
     }
-    return {create,receive(e){
+    return {create,stats,receive(e){
         if(e.type==='blur')focused=false
         if(e.type==='focus')focused=true
         for(const listener of listeners)listener(e)
@@ -167,10 +172,12 @@ export function messages(){
     function receive(hwnd,e){
         if(Number.isFinite(e.x)&&Number.isFinite(e.y)){x=e.x;y=e.y}
         switch(e.type){
-        case 'focus':post(hwnd,7,0,0);break
+        case 'focus':
+            // WM_ACTIVATEAPP, WM_ACTIVATE (WA_ACTIVE), WM_SETFOCUS
+            post(hwnd,28,1,0);post(hwnd,6,1,0);post(hwnd,7,0,0);break
         case 'blur':
             keys.fill(0);pressed.fill(0);buttons=0;queue.length=0
-            post(hwnd,8,0,0);break
+            post(hwnd,8,0,0);post(hwnd,6,0,0);post(hwnd,28,0,0);break
         case 'keydown':case 'keyup':{
             const v=e.keyCode,scan=scans.get(e.code)
             if(!scan||!v||v>255)return

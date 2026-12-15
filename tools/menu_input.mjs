@@ -5,6 +5,32 @@ export function menuInput(canvas,targets){
     const actions=[]
     function frame({number,cursor}){
         if(index>=targets.length||number<next)return
+        const op=targets[index]
+        if(!Array.isArray(op)){
+            const {code,dx,dy,frames=1}=op
+            if(!Number.isInteger(frames)||frames<1||frames>3600)throw Error('invalid duration')
+            const opts={bubbles:true,cancelable:true}
+            if(code){
+                const [key,keyCode]=({Escape:['Escape',27],Enter:['Enter',13],Space:[' ',32]})[code]||
+                    (/^Key[A-Z]$/.test(code)?[code[3].toLowerCase(),code.charCodeAt(3)]:[])
+                if(!keyCode)throw Error('unsupported key')
+                const type=phase==='release'?'keyup':'keydown'
+                canvas.dispatchEvent(new KeyboardEvent(type,{...opts,code,key,keyCode}))
+                actions.push({number,type,code})
+                if(type==='keydown'){phase='release';next=number+frames;return}
+                phase='move'
+            }else if(op.focus===true||op.focus===false){
+                const type=op.focus?'focus':'blur'
+                window.dispatchEvent(new FocusEvent(type))
+                actions.push({number,type})
+            }else{
+                if(![dx,dy].every(Number.isInteger))throw Error('invalid mouse delta')
+                canvas.dispatchEvent(new MouseEvent('mousemove',{...opts,movementX:dx,movementY:dy}))
+                actions.push({number,type:'mousemove',dx,dy})
+            }
+            index++;next=number+(code?1:frames)
+            return
+        }
         position??=[canvas.width/2,canvas.height/2]
         const [x,y]=cursor||position,[tx,ty]=targets[index]
         const delta=d=>!cursor?d:Math.sign(d)*Math.min(24,Math.ceil(Math.abs(d)*0.4))

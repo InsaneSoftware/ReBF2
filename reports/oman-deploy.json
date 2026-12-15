@@ -1,0 +1,192 @@
+{
+  "stage": "deployment",
+  "sample": {
+    "sha256": "3bca394f2406c05a03c280a75aab883632788d5e5acb66b220574f18a2ad0a5b",
+    "bar": 0
+  },
+  "clicks": [
+    [
+      27,
+      320,
+      185
+    ],
+    [
+      82,
+      530,
+      414
+    ],
+    [
+      197,
+      335,
+      14
+    ],
+    [
+      252,
+      84,
+      343
+    ],
+    [
+      307,
+      726,
+      584
+    ],
+    [
+      1472,
+      504,
+      425
+    ],
+    [
+      1527,
+      725,
+      546
+    ]
+  ],
+  "keys": [
+    {
+      "number": 1335,
+      "type": "keydown",
+      "code": "Escape"
+    },
+    {
+      "number": 1340,
+      "type": "keyup",
+      "code": "Escape"
+    },
+    {
+      "number": 1950,
+      "type": "keydown",
+      "code": "Enter"
+    },
+    {
+      "number": 1954,
+      "type": "keyup",
+      "code": "Enter"
+    },
+    {
+      "number": 2160,
+      "type": "blur"
+    },
+    {
+      "number": 2168,
+      "type": "focus"
+    }
+  ],
+  "controls": {
+    "size": 0,
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "opened": [
+    "d:/bf2/mods/bf2/levels/gulf_of_oman/archive.md5",
+    "d:/bf2/mods/bf2/levels/gulf_of_oman/info/gulf_of_oman.desc",
+    "d:/bf2/mods/bf2/levels/gulf_of_oman/info/sp1_16_menumap.png",
+    "d:/bf2/mods/bf2/levels/gulf_of_oman/server.zip",
+    "d:/bf2/mods/bf2/levels/gulf_of_oman/client.zip",
+    "d:/bf2/mods/bf2/levels/gulf_of_oman/info/loadmap.png"
+  ],
+  "attached": [
+    "msvcp71.dll",
+    "memory.dll",
+    "dice_py.dll",
+    "bf2audio.dll",
+    "d3dx9_25.dll",
+    "textureatlasbuilder.dll",
+    "pcregexp.dll",
+    "renddx9.dll",
+    "d3dx9_24.dll",
+    "aidll.dll"
+  ],
+  "elapsed": 1180426,
+  "memory": {
+    "peakTreeRSSKiB": 2096128,
+    "samples": 1183,
+    "intervalMs": 1000
+  },
+  "steps": 13439263871,
+  "thread": 1,
+  "threadCount": 4,
+  "heapBytes": 770620048,
+  "wasmBytes": 1090519040,
+  "timing": {
+    "presents": 2490,
+    "firstPresentMs": 92361,
+    "intervals": 2489,
+    "p50Ms": 163.80000000447035,
+    "p95Ms": 940.2999999970198,
+    "p99Ms": 2152.0999999940395
+  },
+  "browser": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.0.0 Safari/537.36",
+  "audio": {
+    "uploads": 22317,
+    "bytes": 208509502,
+    "plays": 535,
+    "errors": 0,
+    "signalBuffers": 22310,
+    "listenerGain": 1,
+    "maxPlayingGain": 1
+  },
+  "offlineAudio": {
+    "peak": 0.32827770709991455,
+    "nonzero": 959998,
+    "rate": 48000,
+    "frames": 480000
+  },
+  "moduleEvents": [
+    [
+      "attach",
+      "bf2audio.dll"
+    ],
+    [
+      "attach",
+      "d3dx9_25.dll"
+    ],
+    [
+      "attach",
+      "textureatlasbuilder.dll"
+    ],
+    [
+      "attach",
+      "pcregexp.dll"
+    ],
+    [
+      "attach",
+      "renddx9.dll"
+    ],
+    [
+      "attach",
+      "swiffplayer.dll"
+    ],
+    [
+      "detach",
+      "swiffplayer.dll"
+    ],
+    [
+      "attach",
+      "d3dx9_24.dll"
+    ],
+    [
+      "attach",
+      "aidll.dll"
+    ],
+    [
+      "attach",
+      "swiffplayer.dll"
+    ],
+    [
+      "detach",
+      "swiffplayer.dll"
+    ]
+  ],
+  "graphics": {
+    "shadersTranslated": 1189,
+    "shaderTranslationFailures": 0,
+    "drawCalls": 173647,
+    "indexedDrawCalls": 243766,
+    "presents": 2490
+  },
+  "errors": [],
+  "stop": {
+    "reason": "frame limit",
+    "last": "0x3005b21",
+    "next": "0x3005b49"
+  }
+}

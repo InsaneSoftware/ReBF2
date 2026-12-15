@@ -56,3 +56,8 @@ assert.equal(await localAccount(cache),false)
 fresh.restoreProfiles(cache.entries)
 const local=profile.replace('Default','1')
 assert.match(new TextDecoder().decode(fresh.read(fresh.open(local,3),1024)),/LocalProfile.setNick "LocalPlayer"/)
+const controls=new Uint8Array([42,43])
+const bound={...cache,entries:[]}
+assert(await localAccount(bound,controls))
+assert.equal(await localAccount(bound,new Uint8Array([9])),false)
+assert.deepEqual(bound.entries.find(([k])=>k.endsWith('/1/controls.con'))[1],controls)

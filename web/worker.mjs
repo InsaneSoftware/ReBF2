@@ -1,8 +1,10 @@
+import {timing} from './timing.mjs'
 import {profiles,localAccount} from './profiles.mjs'
 import {load} from './boot.mjs'
 import {initialize} from './gpu.mjs'
-self.onmessage=async ({data:{canvas,smoke,replayMode,d3dx,frameLimit,account,beforeReload,oman,control}})=>{
+self.onmessage=async ({data:{canvas,smoke,replayMode,d3dx,frameLimit,account,beforeReload,oman,control,longRun,audioEnabled}})=>{
 try {
+    const times=timing(performance.now())
     const gpu=await initialize(canvas)
     if(replayMode){
         const {replay}=await import('./replay.mjs')
@@ -48,18 +50,20 @@ try {
     const frame=control?async ex=>{
         const number=ex.stats.presents
         if(number===presented)return false
+        times.present(performance.now())
         presented=number
         let clicks=[]
         if(number%15===0){
             const {pixels}=await import('./replay.mjs')
             const body=await pixels(ex.device,ex.backBufferTexture)
-            clicks=await (await fetch('./snapshot',{method:'POST',body})).json()
+            clicks=await (await fetch('./snapshot',{method:'POST',headers:{'X-Frame':String(number),'X-Heap':String(vm.heapBytes()),'X-Draws':String(ex.stats.indexedDrawCalls)},body})).json()
             if(clicks==='stop')return true
         }
         postMessage({frame:{number,cursor,clicks}})
         return false
     }:frameLimit?async ex=>{
         if(ex.stats.presents<=frames.length)return false
+        times.present(performance.now())
         if(ex.stats.presents!==frames.length+1)throw Error('missed presentation')
         const {pixels}=await import('./replay.mjs')
         const target=ex.backBufferTexture
@@ -73,7 +77,15 @@ try {
         return frames.length>=frameLimit
     }:null
     const store=await profiles()
-    if(account)await localAccount(store)
+    const list=await (await fetch("./index")).json()
+    if(account){
+        const i=list.findIndex(f=>f.path.toLowerCase()==='mods/bf2/settings/controls.con')
+        if(i<0)throw Error('missing BF2 control bindings')
+        const res=await fetch('./asset-'+i+'-0-'+list[i].size)
+        const bytes=new Uint8Array(await res.arrayBuffer())
+        if(!res.ok||!bytes.length||bytes.length!==list[i].size)throw Error('invalid BF2 control bindings')
+        await localAccount(store,bytes)
+    }
     async function settings(){
         const result={}
         for(const [name,bytes] of await store.read()){
@@ -89,13 +101,13 @@ try {
         const response=await fetch('./'+path)
         if(!response.ok)throw Error(path+' '+response.status)
         return new Uint8Array(await response.arrayBuffer())
-    },{list:await (await fetch("./index")).json(),read(i,start,n){
+    },{list,read(i,start,n){
         const req=new XMLHttpRequest()
         req.open("GET","asset-"+i+"-"+start+"-"+n,false)
         req.responseType="arraybuffer";req.send()
         if(req.status!==200)throw Error("asset "+i)
         return new Uint8Array(req.response)
-    }},{gpu,d3dx,frame,oman,profiles:store})
+    }},{gpu,d3dx,frame,oman,longRun,profiles:store,audio:audioEnabled?sound=>postMessage({sound}):null})
     let audioRate=0
     self.onmessage=({data})=>{
         if(data.type==='audioReady')audioRate=data.sampleRate
@@ -107,6 +119,6 @@ try {
     }
     const saved=await settings()
     store.close()
-    postMessage({gpu:await gpu.verify(),frames,initial,saved,audioRate,calls:vm.calls,records:vm.records,imports:vm.imports,elapsed:vm.elapsed()})
+    postMessage({gpu:await gpu.verify(),timing:frame?times.report():undefined,browser:navigator.userAgent,frames,initial,saved,audioRate,calls:vm.calls,records:vm.records,imports:vm.imports,elapsed:vm.elapsed()})
 } catch(e){postMessage({error:String(e),stack:e.stack})}
 }

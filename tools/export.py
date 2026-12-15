@@ -40,11 +40,29 @@ for name in MODULES:
         funcs=[(int(line[8:16],16),idx) for idx,line in enumerate(text.splitlines(),1) if line.startswith('void fn_')]
         fn=f'{funcs[0][0]-base:08x}.cpp'
         rows.extend([a-base,fn,line] for a,line in funcs)
+        # V8 limits one module to a million functions. Share a static
+        # entry point across 32 blocks without moving source lines.
+        owners={a:a for a,_ in funcs}
+        if name=='d3dx9_24.dll':
+            lines=text.splitlines(keepends=True)
+            # Bound V8 locals for long straight-line runs as well.
+            first=0
+            for i,(a,line) in enumerate(funcs):
+                start=funcs[first][0]
+                owners[a]=start
+                prefix='void fn_%08x(X86 *RECOMP_CTX c) { switch(c->eip){ '%start if a==start else 'return; '
+                lines[line-1]=prefix+f'case 0x{a:x}: {{\n'
+                if (i-first==31 or i+1==len(funcs) or
+                    (funcs[i+2][1] if i+2<len(funcs) else len(lines)+1)-funcs[first][1]>4200):
+                    first=i+1
+                    end=funcs[i+1][1]-2 if i+1<len(funcs) else len(lines)-1
+                    lines[end]=lines[end].rstrip()+' return; default: __builtin_trap(); }}\n'
+            text=''.join(lines)
         with (dst/fn).open('w') as w:
             w.write(text)
             w.write('using Block = void(*)(X86*);\n')
             w.write(f'Block lookup_{funcs[0][0]:08x}(unsigned pc) {{switch(pc){{\n')
-            for a,_ in funcs:w.write(f'case 0x{a:x}: return fn_{a:08x};\n')
+            for a,_ in funcs:w.write(f'case 0x{a:x}: return fn_{owners[a]:08x};\n')
             w.write('default: return nullptr;}}\n')
     maps[name]=rows
     cfg=json.loads((src/'cfg.json').read_bytes())
