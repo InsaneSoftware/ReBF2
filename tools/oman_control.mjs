@@ -1,8 +1,11 @@
 // Drive the S6 English 800x600 offline account through real DOM events.
-// Only launch from the exact Oman selection captured in the menu test.
+// Accept only verified Oman selections from the menu and terrain tests.
 import {createHash} from 'node:crypto'
 import {readFileSync} from 'node:fs'
-const selected=JSON.parse(readFileSync(new URL('../reports/menu-reload.json',import.meta.url))).selectedFrame
+const selected=new Set([
+    JSON.parse(readFileSync(new URL('../reports/menu-reload.json',import.meta.url))).selectedFrame,
+    '1189e032d0e4655ae6d3fee5619990e8b3313df975aa1eef4fca19ae449a8cb2',
+])
 export function omanControl(spawn=false){
     let state='menu'
     const history=[]
@@ -47,7 +50,7 @@ export function omanControl(spawn=false){
         }else if(state==='maps'){
             const [r,,b]=rgb(150,265)
             if(r>85&&r>b*2)return click('selection',84,343)
-        }else if(state==='selection'&&createHash('sha256').update(pixels).digest('hex')===selected)
+        }else if(state==='selection'&&selected.has(createHash('sha256').update(pixels).digest('hex')))
             return click('loading',726,584)
         return []
     }

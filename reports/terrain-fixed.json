@@ -1,0 +1,29 @@
+{
+  "reference": "7193b501ae40ea28cea3d0cfd8c2c7e82e47d0e50dc58524a9f2a11d51f3e2f0",
+  "before": {
+    "sha256": "6d3f4e51988616be49e0c8255ae10ac365cc636bc6ff4743f17ef387e5f82f51",
+    "full": {
+      "pixels": 480000,
+      "within16": 121239,
+      "meanMaxError": 84.776
+    },
+    "road": {
+      "pixels": 96000,
+      "within16": 6246,
+      "meanMaxError": 104.169
+    }
+  },
+  "after": {
+    "sha256": "a5552cb04d858e9cdbff139799a344afe4b9552173d0a998e240fc58b1b6df33",
+    "full": {
+      "pixels": 480000,
+      "within16": 479766,
+      "meanMaxError": 0.055
+    },
+    "road": {
+      "pixels": 96000,
+      "within16": 95997,
+      "meanMaxError": 0.002
+    }
+  }
+}

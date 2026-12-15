@@ -12,7 +12,7 @@ python3 tools/terrain_baseline.py build/reference/run-TsdjOV build/worker-oman-d
 
 ## Compare the command streams
 
-Run the Oman test with `node tools/browser.mjs --scene-capture`. This optional
+Run the Oman test with `BF2_D3DX=1 BF2_FRAMES=0 node tools/browser.mjs --scene-capture`. This optional
 capture omits menu draws and presents but retains setup and upload commands.
 Keep the compressed payloads local. For the aligned second scene frame use
 
@@ -37,3 +37,20 @@ of GPU state, render target contents or every shader constant.
 Worker 直接调用处理函数，绕过了批处理路径在非绘制命令前执行的 advanceDrawState。寄存器数组虽已更新，同一着色器的下一次绘制仍可复用上次上传的常量。只恢复这一步，原回放的道路、坡地、建筑与起重机即出现。保留连续无状态变化绘制的缓存复用。
 
 用 `node tests/gpu_draw_state.mjs` 验证同一着色器连续更新 c9.w 的情形。测试使用本地 v86 的常量处理函数与缓存版本逻辑。
+
+## 4. Wasm 冷启动验证
+
+在 Chrome 中重新启动 Wasm 客户端，采集前四个含索引绘制的场景帧。选图页左侧难度区域的像素变化导致旧哈希未命中，本次通过本地控制输入点击 Start Singleplayer 并在加载完成后按 Esc。已将核对过的新选图哈希加入自动控制测试，旧、新快照及改动字节的反例均已验证。未重跑完整对局。
+
+以 XP 第 1005 帧和修改前后各自的 scene-1 对齐。按每个像素 RGB 三个通道的最大绝对差统计，忽略 alpha。原始图像及命令流不入库。
+
+```sh
+python3 tools/check_terrain.py "$XP/live/001005.rgba" "$BEFORE/scene-1.rgba" "$AFTER/scene-1.rgba"
+```
+
+| 区域 | 修复前误差 ≤ 16 | 修复后误差 ≤ 16 | 平均最大通道误差变化 |
+| --- | ---: | ---: | ---: |
+| 全帧 480,000 像素 | 121,239 | 479,766 | 84.776 → 0.055 |
+| 道路及边坡 x=250..549, y=280..599 | 6,246 | 95,997 | 104.169 → 0.002 |
+
+[帧摘要和统计](terrain-fixed.json)。两组共 54 次地形绘制通过对照。其余绘制仍报告着色器和布局差异，独立于地形断言。此次 235–238 为深度清除之后的非索引绘制，像素着色器与 XP 不同，237 的图元数也有变化。未确定这些差异与具体像素的因果关系。共翻译 1,189 个着色器，翻译失败和 GPU 错误均为 0。
