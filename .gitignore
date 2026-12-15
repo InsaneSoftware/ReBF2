@@ -1,0 +1,9 @@
+.DS_Store
+/build/
+/generated/
+/analysis/
+__pycache__/
+*.img
+*.dll
+*.exe
+*.zip

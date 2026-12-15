@@ -1,0 +1,53 @@
+{
+  "host_candidates": [
+    "advapi32.dll",
+    "avifil32.dll",
+    "bf2voipserver.dll",
+    "binkw32.dll",
+    "crypt32.dll",
+    "d3d9.dll",
+    "d3dx9_25.dll",
+    "dbghelp.dll",
+    "dinput8.dll",
+    "dsound.dll",
+    "gdi32.dll",
+    "kernel32.dll",
+    "msvcp71.dll",
+    "msvcr71.dll",
+    "novinthfx.dll",
+    "ole32.dll",
+    "oleaut32.dll",
+    "psapi.dll",
+    "shell32.dll",
+    "user32.dll",
+    "winmm.dll",
+    "ws2_32.dll",
+    "wsock32.dll",
+    "zlib122.dll"
+  ],
+  "outside": [
+    "BF2Hub",
+    "hudfix.asi",
+    "dedicated server",
+    "multiplayer"
+  ],
+  "translate": [
+    "BF2.exe",
+    "Memory.dll",
+    "dice_py.dll",
+    "RendDX9.dll",
+    "AIDLL.dll",
+    "BF2Audio.dll",
+    "SwiffPlayer.dll",
+    "TextureAtlasBuilder.dll",
+    "PCRegExp.dll"
+  ],
+  "unclassified": "trace before inclusion",
+  "verify_load_path": [
+    "dinput8.dll",
+    "dbghelp.dll",
+    "BF2OpenAL.dll",
+    "msvcr71.dll",
+    "msvcp71.dll"
+  ]
+}

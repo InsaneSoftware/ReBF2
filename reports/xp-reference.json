@@ -1,0 +1,15 @@
+{
+  "v64": "b16a7398783f2b922a9720c494e6bea20cd03833",
+  "probe": "d3d9_shader_binding_xp.mjs",
+  "result": "failed after first simulated readback",
+  "guest": {
+    "SBIND9.TXT": "SBIND FRAME step=0 color=FFB02010 readback=1\r\nFAIL FVF retained declaration\r\n"
+  },
+  "BF2": "not run",
+  "pixels": "not tested",
+  "disk": "RAM overlay",
+  "sha256": {
+    "build/xp/d3d9.dll": "e9471d8a56731e4ac1fbbf8d6aea6d0d7eece780bd33f307edda32c79578e014",
+    "../retro-gaming-site/glbridge/v86gl_driver/v86gl.sys": "d241f9517f4811933b89b361a5e0329cc2e80226b474c6d55e9ab9140b8ee7b9"
+  }
+}
