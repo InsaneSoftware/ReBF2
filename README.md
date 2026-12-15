@@ -82,3 +82,7 @@ node tools/browser.mjs >build/browser.json
 `python3 tools/oman.py` 按 ServerArchives.con、ClientArchives.con 和两份地图归档建立 build/oman.json。记录 12 个挂载、22,153 个路径和 9,143 个多来源路径。保留候选次序供运行轨迹核对，不擅自覆盖同名条目。检查覆盖 sp1/16 的 GamePlayObjects.con、StrategicAreas.ai、地形和 AI 路径数据。
 
 当前 Gulf_of_Oman.desc 仅声明 gpm_cq 和 gpm_coop 的 16 人 AI 模式。归档含 sp1/16，菜单如何选中这一目录仍待客户端实测。该工具独立于客户端，尚未执行地图脚本或渲染场景。
+
+### S8 回归入口
+
+参见 [回归基线](reports/regression.md)。

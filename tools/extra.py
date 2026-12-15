@@ -31,6 +31,7 @@ def extra(name):
             if image.is_exec(addr) and addr not in known:pending.append(addr)
     # Additional observed callbacks use the same locked VA layout.
     if name=='BF2.exe':pending.append(0x7f2ed0)
+    if name=="RendDX9.dll":pending.append(0x3051940)  # observed at BF2.exe 0x44eb48
     seen=set()
     targets=set()
     lines=['#include "x86.h"','#include "intrinsics.h"']

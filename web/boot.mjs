@@ -88,23 +88,33 @@ export async function load(read,assets){
     }
     const norm=p=>p.toLowerCase().replaceAll(String.fromCharCode(92),'/').replace(/[/]+/g,'/').replace(/[/]$/,'')
     const callbacks=[],attached=new Set(),attaching=[]
-    function attach(lib){
+    function attach(lib,requested=lib,cleanup=8){
+        if(attaching.some(item=>item.lib===lib))throw Error('recursive attach '+lib)
         if(attached.has(lib))return
         const base=lookup.get(lib),sp=r[4]
         const m=Object.values(modules).find(x=>x.base===base)
-        attaching.push({lib,base,sp,ret:get(sp),args:[...r]})
+        for(const [,name] of m.imports){
+            const dep=name.toLowerCase()
+            if(lookup.has(dep)&&!attached.has(dep)&&dep!=='bf2.exe')
+                return attach(dep,requested,cleanup)
+        }
+        attaching.push({lib,base,sp,ret:get(sp),args:[...r],requested,cleanup})
         put(sp-16,0xfff0000);put(sp-12,base);put(sp-8,1);put(sp-4,0)
         r[4]=sp-16;r[8]=base+m.entry
     }
+    const classes=new Map()
+    let focus=0,cursor=0,cursorCount=0
     const handles=new Map(),locale=alloc(128),ctype=alloc(514)+2
     let seed=1,active=alloc(4),serial=0x200
     for(let i=0;i<128;i++)view.setUint16(ctype+i*2,(i>=65&&i<=90?1:0)|(i>=97&&i<=122?2:0)|(i>=48&&i<=57?4:0)|(i===32||i>=9&&i<=13?8:0)|(i<32||i===127?32:0)|(i===32?64:0)|(/[0-9A-Fa-f]/.test(String.fromCharCode(i))?128:0)|(/[!-/:-@[-`{-~]/.test(String.fromCharCode(i))?16:0),true)
     function host(){
         if(r[8]===0xfff0000){
-            const {lib,base,sp,ret,args}=attaching.pop()
+            const {lib,base,sp,ret,args,requested,cleanup}=attaching.pop()
             if(r[4]!==sp||!r[0])throw Error('attach failed '+lib)
             attached.add(lib)
-            r.set(args);r[0]=base;r[4]=sp+8;r[8]=ret
+            r.set(args)
+            if(lib!==requested)return attach(requested,requested,cleanup)
+            r[0]=base;r[4]=sp+cleanup;r[8]=ret
             return
         }
         const [dll,s]=imports.get(r[8])??[]
@@ -116,6 +126,69 @@ export async function load(read,assets){
         calls[key]=(calls[key]||0)+1
         let value=0,n=0
         switch(s){
+        case 'CreateSolidBrush':n=1;value=serial++;handles.set(value,{color:a});break
+        case 'SetWindowLongA':{
+            const win=handles.get(a)
+            const prop=({[-4]:'proc',[-16]:'style',[-20]:'exstyle',[-21]:'userdata'})[b|0]
+            if(!prop)throw Error('window index '+(b|0))
+            value=win[prop]||0;win[prop]=c;n=3;break
+        }
+        case 'SetWindowPos':{
+            const win=handles.get(a),flags=arg(6)
+            if(!(flags&1)){win.width=arg(4);win.height=arg(5)}
+            if(!(flags&2)){win.x=c;win.y=d}
+            if(flags&64)win.visible=true
+            if(flags&128)win.visible=false
+            value=1;n=7;break
+        }
+        case 'GetKeyboardLayout':n=1;value=0x4090409;break
+        case 'mixerOpen':n=5;value=6;break
+        case 'mixerGetDevCapsA':n=3;value=2;break
+        case 'isalpha':case 'isalnum':case 'isupper':case 'islower':case 'isxdigit':{
+            const flags={isalpha:3,isalnum:7,isupper:1,islower:2,isxdigit:128}
+            value=a<128?view.getUint16(ctype+2*a,true)&flags[s]:0;break
+        }
+        case 'rewind':handles.get(a).pos=0;handles.get(a).eof=false;break
+        case 'realloc':{
+            if(a&&!live.has(a))throw Error('unknown realloc')
+            if(b){
+                value=alloc(b)
+                if(a)guest.copyWithin(value,a,a+Math.min(live.get(a),b))
+            }
+            release(a);break
+        }
+        case 'difftime':w.push_float((a|0)-(b|0));break
+        case 'modf':{
+            const number=view.getFloat64(sp+4,true)
+            view.setFloat64(c,Math.trunc(number),true);w.push_float(number-Math.trunc(number));break
+        }
+        case 'GetDesktopWindow':value=0x10001;break
+        case 'GetFocus':case 'GetForegroundWindow':value=focus;break
+        case 'LoadIconA':case 'LoadCursorA':n=2;value=serial++;break
+        case 'RegisterClassExA':{
+            const name=str(get(a+40))
+            classes.set(name,get(a+8));n=1;value=classes.size;break
+        }
+        case 'CreateWindowExA':{
+            const proc=b<65536?[...classes.values()][b-1]:classes.get(str(b))
+            if(!proc)throw Error('unknown window class')
+            n=12;value=serial++;handles.set(value,{proc,width:arg(6),height:arg(7),visible:false})
+            focus=value;break
+        }
+        case 'ShowWindow':{
+            const win=handles.get(a)
+            n=2;value=+win.visible;win.visible=!!b;break
+        }
+        case 'DestroyWindow':value=+handles.delete(a);if(focus===a)focus=0;n=1;break
+        case 'SetFocus':value=focus;focus=a;n=1;break
+        case 'SetForegroundWindow':focus=a;n=1;value=1;break
+        case 'UpdateWindow':value=+handles.has(a);n=1;break
+        case 'PeekMessageA':n=5;break
+        case 'SetCursor':n=1;value=cursor;cursor=a;break
+        case 'ShowCursor':n=1;cursorCount+=a?1:-1;value=cursorCount;break
+        case 'GetAsyncKeyState':case 'GetKeyState':n=1;break
+        case 'GetKeyboardState':guest.fill(0,a,a+256);n=1;value=1;break
+        case 'MessageBoxA':throw Error('MessageBox '+str(b).slice(0,180))
         case '_wcsicmp':case 'wcscmp':case '_wcsnicmp':case 'wcsncmp':{
             let x=wideStr(a),y=wideStr(b)
             if(s.includes('n')){x=x.slice(0,c);y=y.slice(0,c)}
@@ -368,8 +441,8 @@ export async function load(read,assets){
             trace.at(-1).push(lib)
             value=lookup.get(lib)
             if(value&&lib!=='bf2.exe'&&!attached.has(lib)){
-                if(s!=='LoadLibraryA')throw Error('attach ex '+lib)
-                attach(lib);return
+                if(s==='LoadLibraryExA'&&c)throw Error('unsupported load flags '+hex(c))
+                attach(lib,lib,s==='LoadLibraryA'?8:16);return
             }
             if(!value&&[...symbols.keys()].some(k=>k.startsWith(lib+'!'))){
                 if(!libs.has(lib))libs.set(lib,0xe000000+libs.size*65536)

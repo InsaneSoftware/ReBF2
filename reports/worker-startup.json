@@ -1,0 +1,456 @@
+{
+  "calls": {
+    "MSVCR71.dll!malloc": 303171,
+    "MSVCR71.dll!__dllonexit": 621,
+    "MSVCR71.dll!_initterm": 9,
+    "KERNEL32.dll!GetSystemTimeAsFileTime": 6,
+    "KERNEL32.dll!GetCurrentProcessId": 7,
+    "KERNEL32.dll!GetCurrentThreadId": 61129,
+    "KERNEL32.dll!GetTickCount": 6,
+    "KERNEL32.dll!QueryPerformanceCounter": 487152,
+    "KERNEL32.dll!InterlockedIncrement": 35,
+    "KERNEL32.dll!InitializeCriticalSection": 487,
+    "MSVCR71.dll!__iob_func": 12,
+    "KERNEL32.dll!EnterCriticalSection": 8565,
+    "MSVCR71.dll!strlen": 60487,
+    "MSVCR71.dll!memcpy": 308758,
+    "KERNEL32.dll!LeaveCriticalSection": 8565,
+    "MSVCR71.dll!setlocale": 21,
+    "MSVCR71.dll!___unguarded_readlc_active_add_func": 42,
+    "MSVCR71.dll!___setlc_active_func": 21,
+    "MSVCR71.dll!___lc_handle_func": 13,
+    "MSVCR71.dll!___lc_codepage_func": 13,
+    "MSVCR71.dll!__pctype_func": 4,
+    "KERNEL32.dll!InterlockedDecrement": 21,
+    "KERNEL32.dll!DisableThreadLibraryCalls": 2,
+    "KERNEL32.dll!GetModuleHandleA": 4,
+    "MSVCR71.dll!__set_app_type": 1,
+    "MSVCR71.dll!__p__fmode": 1,
+    "MSVCR71.dll!__p__commode": 1,
+    "MSVCR71.dll!_controlfp": 1,
+    "MSVCR71.dll!_onexit": 3164,
+    "MSVCR71.dll!__getmainargs": 1,
+    "MSVCR71.dll!??3@YAXPAX@Z": 228768,
+    "MSVCR71.dll!tolower": 2006259,
+    "MSVCR71.dll!memcmp": 656316,
+    "MSVCR71.dll!_stricmp": 125141,
+    "MSVCR71.dll!sprintf": 181,
+    "KERNEL32.dll!CreateMutexA": 2,
+    "MSVCR71.dll!strrchr": 171,
+    "MSVCR71.dll!_ismbblead": 7,
+    "KERNEL32.dll!GetStartupInfoA": 1,
+    "KERNEL32.dll!GetCurrentProcess": 5,
+    "KERNEL32.dll!SetProcessWorkingSetSize": 4,
+    "USER32.dll!SystemParametersInfoA": 9,
+    "MSVCR71.dll!strstr": 4,
+    "KERNEL32.dll!LoadLibraryExA": 1,
+    "KERNEL32.dll!GetProcAddress": 4,
+    "ADVAPI32.dll!RegOpenKeyExA": 8,
+    "SHELL32.dll!SHGetFolderPathW": 1,
+    "MSVCR71.dll!wcslen": 9594,
+    "KERNEL32.dll!CreateDirectoryW": 42,
+    "MSVCR71.dll!mbstowcs": 2,
+    "KERNEL32.dll!GetLastError": 1,
+    "MSVCR71.dll!memmove": 5049,
+    "MSVCR71.dll!time": 36,
+    "MSVCR71.dll!_vsnprintf": 273,
+    "MSVCR71.dll!memchr": 7650,
+    "MSVCR71.dll!isspace": 11205,
+    "MSVCR71.dll!strncpy": 3,
+    "MSVCR71.dll!atoi": 137,
+    "MSVCR71.dll!_CIsinh": 1,
+    "MSVCR71.dll!free": 1117,
+    "KERNEL32.dll!QueryPerformanceFrequency": 2,
+    "KERNEL32.dll!GlobalMemoryStatus": 4,
+    "KERNEL32.dll!GetCurrentThread": 1,
+    "KERNEL32.dll!GetThreadTimes": 1,
+    "MSVCR71.dll!_strnicmp": 869,
+    "MSVCR71.dll!localeconv": 16,
+    "MSVCR71.dll!__uncaught_exception": 268,
+    "KERNEL32.dll!DeleteCriticalSection": 462,
+    "KERNEL32.dll!LoadLibraryA": 2,
+    "MSVCR71.dll!toupper": 109690,
+    "MSVCR71.dll!memset": 13842,
+    "KERNEL32.dll!MultiByteToWideChar": 182,
+    "MSVCR71.dll!wcstombs": 9560,
+    "KERNEL32.dll!CreateFileW": 71,
+    "KERNEL32.dll!GetFileSize": 37,
+    "KERNEL32.dll!ReadFile": 44,
+    "KERNEL32.dll!FindFirstFileW": 20,
+    "KERNEL32.dll!FindClose": 13,
+    "KERNEL32.dll!WideCharToMultiByte": 122,
+    "MSVCR71.dll!fopen": 10,
+    "MSVCR71.dll!fseek": 61840,
+    "MSVCR71.dll!ftell": 10,
+    "MSVCR71.dll!fread": 2874390,
+    "KERNEL32.dll!CloseHandle": 71,
+    "ADVAPI32.dll!RegOpenKeyA": 1,
+    "KERNEL32.dll!GetCurrentDirectoryW": 3,
+    "KERNEL32.dll!FindNextFileW": 30,
+    "KERNEL32.dll!SetFilePointer": 2,
+    "DSOUND.dll!2": 2,
+    "MSVCR71.dll!_errno": 150,
+    "MSVCR71.dll!strtoul": 23,
+    "MSVCR71.dll!strtol": 37,
+    "MSVCR71.dll!strtod": 15,
+    "MSVCR71.dll!_wcsicmp": 4,
+    "KERNEL32.dll!WriteFile": 4,
+    "MSVCR71.dll!isalpha": 823,
+    "MSVCR71.dll!isalnum": 3557,
+    "USER32.dll!LoadIconA": 1,
+    "USER32.dll!LoadCursorA": 1,
+    "GDI32.dll!CreateSolidBrush": 1,
+    "USER32.dll!RegisterClassExA": 1,
+    "USER32.dll!GetSystemMetrics": 3,
+    "USER32.dll!CreateWindowExA": 1,
+    "USER32.dll!ShowWindow": 1,
+    "USER32.dll!SetForegroundWindow": 1,
+    "USER32.dll!UpdateWindow": 1,
+    "d3d9.dll!Direct3DCreate9": 1
+  },
+  "records": [
+    {
+      "name": "msvcp71.dll",
+      "reason": "returned",
+      "steps": 4064,
+      "last": "0xc01926",
+      "regs": [
+        "0x1",
+        "0xc02e91",
+        "0xc74f68",
+        "0x0",
+        "0xeffff10",
+        "0x0",
+        "0x0",
+        "0x0",
+        "0xfdfff00"
+      ],
+      "tail": [
+        [
+          "0xc2d200",
+          "0xc2d20a",
+          "KERNEL32.dll!EnterCriticalSection"
+        ],
+        [
+          "0xc2d20b",
+          "0xc2d215",
+          "KERNEL32.dll!LeaveCriticalSection"
+        ],
+        [
+          "0xc0161b",
+          "0xc01623",
+          "MSVCR71.dll!___unguarded_readlc_active_add_func"
+        ],
+        [
+          "0xc01623",
+          "0xc0162a",
+          "KERNEL32.dll!InterlockedIncrement"
+        ],
+        [
+          "0xc0162a",
+          "0xc01630",
+          "MSVCR71.dll!___setlc_active_func"
+        ],
+        [
+          "0xc0292b",
+          "0xc02931",
+          "MSVCR71.dll!___unguarded_readlc_active_add_func"
+        ],
+        [
+          "0xc02931",
+          "0xc02938",
+          "KERNEL32.dll!InterlockedDecrement"
+        ],
+        [
+          "0xc2d9b5",
+          "0xc2d8a3",
+          "MSVCR71.dll!__dllonexit"
+        ],
+        [
+          "0xc2a661",
+          "0xc2a66f",
+          "KERNEL32.dll!InterlockedIncrement"
+        ],
+        [
+          "0xc2d9b5",
+          "0xc2d8a3",
+          "MSVCR71.dll!__dllonexit"
+        ],
+        [
+          "0xc2d9b5",
+          "0xc2d8a3",
+          "MSVCR71.dll!__dllonexit"
+        ],
+        [
+          "0xc2d9d7",
+          "0xc2d9e1",
+          "KERNEL32.dll!DisableThreadLibraryCalls"
+        ]
+      ],
+      "heapBytes": 8032,
+      "attached": [
+        "msvcp71.dll"
+      ]
+    },
+    {
+      "name": "Memory.dll",
+      "reason": "returned",
+      "steps": 330,
+      "last": "0x100409c",
+      "regs": [
+        "0x1",
+        "0x100409c",
+        "0x9002080",
+        "0x0",
+        "0xeffff10",
+        "0x0",
+        "0x0",
+        "0x0",
+        "0xfdfff00"
+      ],
+      "tail": [
+        [
+          "0x1001c30",
+          "0x1001c46",
+          "MSVCR71.dll!malloc"
+        ],
+        [
+          "0x1001c30",
+          "0x1001c46",
+          "MSVCR71.dll!malloc"
+        ],
+        [
+          "0x1001c30",
+          "0x1001c46",
+          "MSVCR71.dll!malloc"
+        ],
+        [
+          "0x1001c30",
+          "0x1001c46",
+          "MSVCR71.dll!malloc"
+        ],
+        [
+          "0x1001c30",
+          "0x1001c46",
+          "MSVCR71.dll!malloc"
+        ],
+        [
+          "0x1001c30",
+          "0x1001c46",
+          "MSVCR71.dll!malloc"
+        ],
+        [
+          "0x1001c30",
+          "0x1001c46",
+          "MSVCR71.dll!malloc"
+        ],
+        [
+          "0x1001c30",
+          "0x1001c46",
+          "MSVCR71.dll!malloc"
+        ],
+        [
+          "0x1001c30",
+          "0x1001c46",
+          "MSVCR71.dll!malloc"
+        ],
+        [
+          "0x1001c30",
+          "0x1001c46",
+          "MSVCR71.dll!malloc"
+        ],
+        [
+          "0x1001c30",
+          "0x1001c46",
+          "MSVCR71.dll!malloc"
+        ],
+        [
+          "0x1001e05",
+          "0x1001e0b",
+          "KERNEL32.dll!GetCurrentThreadId"
+        ]
+      ],
+      "heapBytes": 44464,
+      "attached": [
+        "msvcp71.dll",
+        "memory.dll"
+      ]
+    },
+    {
+      "name": "dice_py.dll",
+      "reason": "returned",
+      "steps": 46,
+      "last": "0x20c7759",
+      "regs": [
+        "0x1",
+        "0x20c7759",
+        "0x0",
+        "0x0",
+        "0xeffff10",
+        "0x0",
+        "0x0",
+        "0x0",
+        "0xfdfff00"
+      ],
+      "tail": [
+        [
+          "0x1001c30",
+          "0x1001c46",
+          "MSVCR71.dll!malloc"
+        ],
+        [
+          "0x1001c30",
+          "0x1001c46",
+          "MSVCR71.dll!malloc"
+        ],
+        [
+          "0x1001c30",
+          "0x1001c46",
+          "MSVCR71.dll!malloc"
+        ],
+        [
+          "0x1001c30",
+          "0x1001c46",
+          "MSVCR71.dll!malloc"
+        ],
+        [
+          "0x1001c30",
+          "0x1001c46",
+          "MSVCR71.dll!malloc"
+        ],
+        [
+          "0x1001c30",
+          "0x1001c46",
+          "MSVCR71.dll!malloc"
+        ],
+        [
+          "0x1001c30",
+          "0x1001c46",
+          "MSVCR71.dll!malloc"
+        ],
+        [
+          "0x1001e05",
+          "0x1001e0b",
+          "KERNEL32.dll!GetCurrentThreadId"
+        ],
+        [
+          "0x20c75e3",
+          "0x20c75ee",
+          "MSVCR71.dll!malloc"
+        ],
+        [
+          "0x20c789a",
+          "0x20c7784",
+          "MSVCR71.dll!__dllonexit"
+        ],
+        [
+          "0x20c775c",
+          "0x20c7629",
+          "MSVCR71.dll!_initterm"
+        ],
+        [
+          "0x20c7838",
+          "0x20c7842",
+          "KERNEL32.dll!DisableThreadLibraryCalls"
+        ]
+      ],
+      "heapBytes": 44608,
+      "attached": [
+        "msvcp71.dll",
+        "memory.dll",
+        "dice_py.dll"
+      ]
+    },
+    {
+      "name": "BF2.exe",
+      "reason": "unimplemented d3d9.dll!Direct3DCreate9 args 0x20 0xcaa31 0xa9635f4 0x2",
+      "steps": 143827731,
+      "last": "0x305f37a",
+      "regs": [
+        "0x0",
+        "0xefff3b0",
+        "0x963bd88",
+        "0x0",
+        "0xefff398",
+        "0xefff3cc",
+        "0xa9635f4",
+        "0x1",
+        "0xff01a30"
+      ],
+      "tail": [
+        [
+          "0xc2ad56",
+          "0xc2ad59",
+          "MSVCR71.dll!malloc"
+        ],
+        [
+          "0xc2d6ec",
+          "0xc055ea",
+          "MSVCR71.dll!memcpy"
+        ],
+        [
+          "0xc2d755",
+          "0xc01ccf",
+          "MSVCR71.dll!??3@YAXPAX@Z"
+        ],
+        [
+          "0xc2ad56",
+          "0xc2ad59",
+          "MSVCR71.dll!malloc"
+        ],
+        [
+          "0xc2d6ec",
+          "0xc055ea",
+          "MSVCR71.dll!memcpy"
+        ],
+        [
+          "0x1001f87",
+          "0x1001f98",
+          "KERNEL32.dll!GetCurrentThreadId"
+        ],
+        [
+          "0xc2ad56",
+          "0xc2ad59",
+          "MSVCR71.dll!malloc"
+        ],
+        [
+          "0xc2d6ec",
+          "0xc055ea",
+          "MSVCR71.dll!memcpy"
+        ],
+        [
+          "0xc2d755",
+          "0xc01ccf",
+          "MSVCR71.dll!??3@YAXPAX@Z"
+        ],
+        [
+          "0xc2d755",
+          "0xc01ccf",
+          "MSVCR71.dll!??3@YAXPAX@Z"
+        ],
+        [
+          "0xc2d755",
+          "0xc01ccf",
+          "MSVCR71.dll!??3@YAXPAX@Z"
+        ],
+        [
+          "0x305f37a",
+          "0x300bb3e",
+          "d3d9.dll!Direct3DCreate9"
+        ]
+      ],
+      "heapBytes": 26623712,
+      "attached": [
+        "msvcp71.dll",
+        "memory.dll",
+        "dice_py.dll",
+        "bf2audio.dll",
+        "textureatlasbuilder.dll",
+        "pcregexp.dll",
+        "renddx9.dll"
+      ]
+    }
+  ],
+  "imports": 664,
+  "elapsed": 68924
+}

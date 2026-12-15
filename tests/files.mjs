@@ -25,3 +25,18 @@ const fresh=mount({list:[]})
 fresh.restoreProfiles(fs.saveProfiles())
 assert.deepEqual(fresh.read(fresh.open(profile,3),100),payload)
 assert.throws(()=>fresh.restoreProfiles([['d:/bf2/mods/bf2/file.con',payload]]))
+const reads=[]
+const streaming=mount({list:[{path:'stream.zip',size:100000}],
+    read(i,p,n){reads.push(p);return new Uint8Array(n).fill(p?2:1)}})
+const stream=streaming.open('stream.zip',3)
+assert.equal(streaming.read(stream,1)[0],1)
+assert.equal(streaming.read(stream,1)[0],1)
+stream.pos=65536
+assert.equal(streaming.read(stream,1)[0],2)
+stream.pos=0
+assert.equal(streaming.read(stream,1)[0],1)
+assert.deepEqual(reads,[0,65536,0])
+assert.equal(fs.find('mods/bf2/missing.zip').length,0)
+assert.equal(fs.find('mods/bf2/*.zip')[0].name,'test.zip')
+assert.equal(fs.open('PROFILE.con',1),null)
+assert.equal(fs.open('unknown',5),null)
