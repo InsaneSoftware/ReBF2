@@ -20,6 +20,8 @@ const reloadTest=process.argv.includes('--reload')
 const profileTest=process.argv.includes('--profile-test')
 const replay=process.argv.includes('--replay')
 const catalogue=replay||profileTest?{list:[]}:assets()
+const webRoot=process.env.BF2_WEB_ROOT||'build/web'
+const dataRoot=process.env.BF2_DATA_ROOT||(existsSync('generated/client/data/manifest.json')?'generated/client/data':null)
 const trace=process.env.BF2_TRACE_FILE||'build/controls/graphics.bin'
 const afterClicks=JSON.parse(process.env.BF2_RELOAD_CLICKS||'[]')
 const clicks=omanTest?[[320,185],[530,414]]:JSON.parse(process.env.BF2_CLICKS||'[]')
@@ -216,9 +218,9 @@ const server=createServer(async(req,res)=>{
         if(range){try{return res.end(catalogue.read(...range.slice(1).map(Number)))}catch{return res.writeHead(416).end()}}
         const gpu=scripts.find(name=>path==='gpu/'+name+'.js')
         const file=profileTest&&path==='profile-worker.mjs'?'tests/profile-worker.mjs':gpu?'../v86/src/browser/glbridge/'+(gpu==='webgpu_host'?'':'d3d9-webgpu/')+gpu+'.js':['scene_capture.mjs','timing.mjs','audio.mjs','strings.mjs','codec.mjs','threads.mjs','offline.mjs','profiles.mjs','input.mjs','replay.mjs','gpu.mjs','d3d9.mjs',"files.mjs",'boot.mjs','worker.mjs'].includes(path)?'web/'+path:
-          ['codec.wasm','bf2.wasm','bf2fx.wasm'].includes(path)?'build/web/'+path:
+          ['codec.wasm','bf2.wasm','bf2fx.wasm'].includes(path)?webRoot+'/'+path:
           /^((?:stl|d3dx|d3dx24)\/)?memory\/([\w.]+\.bin|layout\.json)$/.test(path)?
-          (path.startsWith('d3dx24/')?'build/d3dx24/snapshot/'+path.slice(7):path.startsWith('d3dx/')?'build/d3dx/snapshot/'+path.slice(5):path.startsWith('stl/')?'build/stl/snapshot/'+path.slice(4):'generated/bf2-150/'+path):null
+          dataRoot?dataRoot+'/'+path:(path.startsWith('d3dx24/')?'build/d3dx24/snapshot/'+path.slice(7):path.startsWith('d3dx/')?'build/d3dx/snapshot/'+path.slice(5):path.startsWith('stl/')?'build/stl/snapshot/'+path.slice(4):'generated/bf2-150/'+path):null
         if(!file){res.writeHead(404).end();return}
         res.setHeader('Content-Type',path.endsWith('js')?'text/javascript':'application/octet-stream')
         if(replay&&gpu==='d9wg_frame_replayer')return res.end(instrument(file))

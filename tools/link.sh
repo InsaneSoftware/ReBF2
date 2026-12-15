@@ -21,9 +21,11 @@ if [ "${BF2_D3DX:-0}" = 1 ]; then
         test -s "$fxobj/compile.json" || { echo "compile D3DX first" >&2; exit 1; }
         em++ -std=c++20 -I"$snap/include" -Dbf2_lookup=${support}_lookup -c build/$support/snapshot/dispatch.cpp -o build/${support}_dispatch.o
         set -- "$@" build/${support}_dispatch.o
-        vendor=$(PYTHONPATH=tools python3 -c "from common import VENDOR;print(VENDOR)")
-        cp tools/extra.py tools/math_lanes.py build/$support/tools/
-        (cd build/$support && BF2_VENDOR="$vendor" python3 tools/extra.py >extra.log)
+        # Callback extraction belongs to the translation stage.
+        test -s "build/$support/build/extra/sources.txt" || {
+            echo "Missing $support callbacks. Run tools/prepare_callbacks.sh at extraction time." >&2
+            exit 1
+        }
         while IFS= read -r name; do
             src="build/$support/build/extra/$name"
             em++ -std=c++20 -I"$snap/include" -Dextra_lookup=${support}_extra_lookup -c "$src" -o "$src.o"

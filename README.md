@@ -2,6 +2,36 @@
 
 [工程计划](docs/plan/Battlefield-2-1.50-static-recompilation-plan.md)
 
+## 日常构建
+
+本机已有 `generated/client/src`。把 emsdk 的 em++、emcc 和 wasm-ld 加入 PATH，在项目根运行
+
+```sh
+./build.sh wasm
+```
+
+需要 Python 3.9+ 和 emsdk。可用 JOBS=3 限制并发。构建只读取本项目的
+`runtime/driver.cpp`、构建脚本及 `generated/client/src` 中的 C/C++、头文件和清单。
+它会校验源码快照，从空对象目录编译，写入 `build/web/bf2fx.wasm` 和
+`build/web/codec.wasm`，退出时清理临时对象。无需 EXE、DLL、PE 镜像、旧对象、
+安装目录或相邻 MapleStory 工程。无需运行下面的 S0–S2。
+
+浏览器另需 `generated/client/data` 的模块布局和初始化内存镜像、web 运行时、
+同级 v86 的图形后端、Chrome、Node 及 BF2_GAME 指向的游戏资源目录。
+资源目录可不含 EXE 和 DLL。用 `BF2_D3DX=1 node tools/browser.mjs --interactive --account --control` 启动。
+BF2_WEB_ROOT 和 BF2_DATA_ROOT 可分别指定其他 Wasm 和初始化数据目录。
+
+**备份整个 generated/client 目录**。这是本地导出的私有输入，未放入 Git。
+单独克隆仓库没有游戏源码。清理 build/ 不影响这个快照。保留原版文件可供重新提取。
+
+### 仅在更新翻译时
+
+需要原版模块。生成主程序、STL 和两版 D3DX 快照后，运行
+`bash tools/prepare_callbacks.sh`，再运行 `python3 tools/export_client.py generated/client-next`。
+导出工具还需 BF2_ZLIB 指向 zlib 1.3.1 源码，默认使用同级 MapleStory 工程中的版本。
+输出目录必须不存在。先用 `python3 tools/build_client.py --src generated/client-next/src --out build/next`
+验证，再成对更新 src 和 data。下文的 tools/link.sh 是复用旧对象的开发路径。
+
 ## S0
 
 在项目根执行 `python3 tools/s0.py`。默认读取 Downloads 内的两份输入，环境变量 BF2_EXE 可指向匹配锁文件的原版，BF2_GAME 指向含 mods 的安装目录。仅写 build/input 和清单，不运行下载目录内的工具。锁定范围为主程序、根目录 DLL、基础版主要 ZIP、Gulf of Oman 和挂载配置。其他松散资源仍需运行轨迹确认。
