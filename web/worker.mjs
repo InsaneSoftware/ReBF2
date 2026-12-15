@@ -4,9 +4,23 @@ import {load} from './boot.mjs'
 import {initialize} from './gpu.mjs'
 self.onmessage=async ({data:{canvas,sceneCapture,continueAfterCapture,smoke,replayMode,d3dx,frameLimit,account,beforeReload,oman,control,longRun,audioEnabled}})=>{
 try {
-    const times=timing(performance.now())
+    const started=performance.now()
+    const times=timing(started)
+    const startup={}
+    async function compile(){
+        if(smoke||replayMode||!WebAssembly.compileStreaming)return
+        const response=await fetch(d3dx?'./bf2fx.wasm':'./bf2.wasm')
+        if(!response.ok)throw Error('Wasm HTTP '+response.status)
+        const module=response.headers.get('content-type')?.split(';')[0]==='application/wasm'
+            ?await WebAssembly.compileStreaming(response):await WebAssembly.compile(await response.arrayBuffer())
+        startup.compileMs=performance.now()-started
+        return module
+    }
     let capture
-    const gpu=await initialize(canvas,sceneCapture?{record(name,data){capture?.record(name,data)}}:null)
+    const [gpu,compiled]=await Promise.all([
+        initialize(canvas,sceneCapture?{record(name,data){capture?.record(name,data)}}:null),
+        compile()
+    ])
     if(sceneCapture){
         const module=await import('./scene_capture.mjs')
         capture=module.sceneCapture(data=>{
@@ -76,7 +90,7 @@ try {
         if(number%15===0){
             const {pixels}=await import('./replay.mjs')
             const body=await pixels(ex.device,ex.backBufferTexture)
-            clicks=await (await fetch('./snapshot',{method:'POST',headers:{'X-Frame':String(number),'X-Heap':String(vm.heapBytes()),'X-Draws':String(ex.stats.indexedDrawCalls)},body})).json()
+            clicks=await (await fetch('./snapshot',{method:'POST',headers:{'X-Elapsed':String(performance.now()-started),'X-Frame':String(number),'X-Heap':String(vm.heapBytes()),'X-Draws':String(ex.stats.indexedDrawCalls)},body})).json()
             if(clicks==='stop')return true
         }
         postMessage({frame:{number,cursor,clicks}})
@@ -127,18 +141,19 @@ try {
         req.responseType="arraybuffer";req.send()
         if(req.status!==200)throw Error("asset "+i)
         return new Uint8Array(req.response)
-    }},{gpu,d3dx,frame,oman,longRun,profiles:store,audio:audioEnabled?sound=>postMessage({sound}):null})
+    }},{gpu,compiled,d3dx,frame,oman,longRun,profiles:store,audio:audioEnabled?sound=>postMessage({sound}):null})
     let audioRate=0
     self.onmessage=({data})=>{
         if(data.type==='audioReady')audioRate=data.sampleRate
         else vm.receive(data)
     }
+    startup.readyMs=performance.now()-started
     postMessage({inputReady:true})
     for(const n of ['msvcp71.dll','Memory.dll','dice_py.dll','BF2.exe']){
         if(!await vm.execute(n))break
     }
     const saved=await settings()
     store.close()
-    postMessage({gpu:await gpu.verify(),timing:frame?times.report():undefined,browser:navigator.userAgent,frames,initial,saved,audioRate,calls:vm.calls,records:vm.records,imports:vm.imports,elapsed:vm.elapsed()})
+    postMessage({gpu:await gpu.verify(),startup,timing:frame?times.report():undefined,browser:navigator.userAgent,frames,initial,saved,audioRate,calls:vm.calls,records:vm.records,imports:vm.imports,elapsed:vm.elapsed()})
 } catch(e){postMessage({error:String(e),stack:e.stack})}
 }

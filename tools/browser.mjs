@@ -187,7 +187,7 @@ const server=createServer(async(req,res)=>{
             const pixels=Buffer.concat(data)
             writeFileSync(frames+'/latest.tmp',pixels)
             renameSync(frames+'/latest.tmp',frames+'/latest.rgba')
-            writeFileSync(frames+'/progress.json',JSON.stringify({frame:Number(req.headers['x-frame']),
+            writeFileSync(frames+'/progress.json',JSON.stringify({frame:Number(req.headers['x-frame']),elapsedMs:Number(req.headers['x-elapsed']),
                 heapBytes:Number(req.headers['x-heap']),indexedDrawCalls:Number(req.headers['x-draws'])}))
             const input=frames+'/input.json'
             if(!existsSync(input)){
@@ -223,7 +223,7 @@ const server=createServer(async(req,res)=>{
           /^((?:stl|d3dx|d3dx24)\/)?memory\/([\w.]+\.bin|layout\.json)$/.test(path)?
           dataRoot?dataRoot+'/'+path:(path.startsWith('d3dx24/')?'build/d3dx24/snapshot/'+path.slice(7):path.startsWith('d3dx/')?'build/d3dx/snapshot/'+path.slice(5):path.startsWith('stl/')?'build/stl/snapshot/'+path.slice(4):'generated/bf2-150/'+path):null
         if(!file){res.writeHead(404).end();return}
-        res.setHeader('Content-Type',path.endsWith('js')?'text/javascript':'application/octet-stream')
+        res.setHeader('Content-Type',path.endsWith('js')?'text/javascript':path.endsWith('.wasm')?'application/wasm':'application/octet-stream')
         if(replay&&gpu==='d9wg_frame_replayer')return res.end(instrument(file))
         createReadStream(file).on('error',()=>res.writeHead(404).end()).pipe(res)
     }

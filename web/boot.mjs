@@ -34,22 +34,27 @@ export async function load(read,assets,options={}){
     }
     const start=performance.now()
     const env=Object.assign(Object.create(Math),{ticks:()=>performance.now()*2000000,nextafterf,ldexp:(x,n)=>x*2**n})
-    const {instance}=await WebAssembly.instantiate(await read(options.d3dx?'bf2fx.wasm':'bf2.wasm'),{env})
+    const instance=options.compiled?await WebAssembly.instantiate(options.compiled,{env}):
+        (await WebAssembly.instantiate(await read(options.d3dx?'bf2fx.wasm':'bf2.wasm'),{env})).instance
     const w=instance.exports
     const dec=new TextDecoder()
-    const modules=JSON.parse(dec.decode(await read('memory/layout.json')))
-    Object.assign(modules,JSON.parse(dec.decode(await read('stl/memory/layout.json'))))
-    if(options.d3dx)Object.assign(modules,JSON.parse(dec.decode(await read('d3dx/memory/layout.json'))))
-    if(w.fx24?.())Object.assign(modules,JSON.parse(dec.decode(await read('d3dx24/memory/layout.json'))))
+    const roots=['','stl/']
+    if(options.d3dx)roots.push('d3dx/')
+    if(w.fx24?.())roots.push('d3dx24/')
+    const groups=await Promise.all(roots.map(async prefix=>{
+        const layout=JSON.parse(dec.decode(await read(prefix+'memory/layout.json')))
+        return Promise.all(Object.entries(layout).map(async ([name,m])=>
+            [name,m,await read(prefix+'memory/'+name+'.bin')]))
+    }))
+    const images=groups.flat()
+    const modules=Object.fromEntries(images)
     const guest=new Uint8Array(w.memory.buffer,w.guest(),w.capacity?.()??0x10000000)
     const strtok=tokenizer(guest)
     const view=new DataView(guest.buffer,guest.byteOffset,guest.length)
     const get=a=>view.getUint32(a,true), put=(a,v)=>view.setUint32(a,v,true)
     const r=new Uint32Array(w.memory.buffer,w.regs(),9)
     const symbols=new Map(),imports=new Map(),lookup=new Map()
-    for(const [name,m] of Object.entries(modules)){
-        const prefix={'msvcp71.dll':'stl/','d3dx9_25.dll':'d3dx/','d3dx9_24.dll':'d3dx24/'}[name]??''
-        const data=await read(prefix+'memory/'+name+'.bin')
+    for(const [name,m,data] of images){
         if(data.length!==m.size||m.base+m.size>0x9000000)throw Error(name)
         guest.set(data,m.base)
         lookup.set(name.toLowerCase(),m.base)
