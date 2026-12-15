@@ -1,0 +1,16 @@
+{
+  "trace": "79ce72d7dcf94aaa83b0867746f660df6e57efef3213b029fb598088aaffc030",
+  "firstIndexedFrame": 1004,
+  "xpDeployment": {
+    "sha256": "f2abb1ab7094fc98370c6b55cbdadabc355bc9d616a8fabf76cce06047f9b8e4",
+    "pixels": 20406,
+    "cool": 0,
+    "warm": 20406
+  },
+  "workerDeployment": {
+    "sha256": "3bca394f2406c05a03c280a75aab883632788d5e5acb66b220574f18a2ad0a5b",
+    "pixels": 20406,
+    "cool": 15438,
+    "warm": 4896
+  }
+}
