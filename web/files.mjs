@@ -1,21 +1,32 @@
 export function mount({list,read}){
-    const files=new Map(),dirs=new Set(),used=new Set()
+    const spelling=new Map(),files=new Map(),dirs=new Set(),used=new Set()
     const norm=p=>{
         if(p.startsWith(String.raw`\\?`+String.fromCharCode(92)))p=p.slice(4)
         const name=p.toLowerCase().replaceAll('\\','/').replace(/\/+/g,'/').replace(/\/$/,'')
         return (name[1]===':'?name:'d:/bf2/'+name).replaceAll('/./','/')
     }
+    function parents(k){
+        for(let j=k.indexOf('/');j>=0;j=k.indexOf('/',j+1))dirs.add(k.slice(0,j))
+    }
     list.forEach(({path,size},i)=>{
         const k=norm(path)
-        files.set(k,{size,i})
-        for(let j=k.indexOf('/');j>=0;j=k.indexOf('/',j+1))dirs.add(k.slice(0,j))
+        files.set(k,{size,i});parents(k)
+        // Windows lookup is case-insensitive, enumeration preserves spelling.
+        let parent=k
+        for(const name of path.split(/[\\/]/).reverse()){
+            spelling.set(parent,name);parent=parent.slice(0,parent.lastIndexOf('/'))
+        }
     })
     // Export profile data separately from game files for reload tests.
     const profiles='c:/documents and settings/player/my documents/battlefield 2/profiles/'
     function profilePath(k){
         return k.startsWith(profiles)&&k.endsWith('.con')&&!k.includes('..')
     }
-    return {used,
+    const profileAccess=new Set()
+    function record(op,k){
+        if(k.startsWith(profiles)&&profileAccess.size<128)profileAccess.add(op+' '+k.slice(profiles.length))
+    }
+    return {used,profileAccess,
         saveProfiles(){
             return [...files].filter(([k,f])=>profilePath(k)&&f.data).map(([k,f])=>[k,f.data.slice()])
         },
@@ -24,23 +35,26 @@ export function mount({list,read}){
                 if(norm(k)!==k||!profilePath(k)||!(data instanceof Uint8Array)||data.length>16777216)
                     throw Error('invalid profile')
             }
-            for(const [k,data] of entries)files.set(k,{size:data.length,data:data.slice()})
+            for(const [k,data] of entries){parents(k);files.set(k,{size:data.length,data:data.slice()})}
         },
         stat:p=>files.get(norm(p)),dir:p=>dirs.has(norm(p)),
         find(p){
             const k=norm(p),j=k.lastIndexOf('/')+1,base=k.slice(0,j),mask=k.slice(j)
+            record('find',k)
             const pattern=new RegExp('^'+Array.from(mask==='*.*'?'*':mask,
                 c=>c==='*'?'.*':c==='?'?'.':'\\u'+c.charCodeAt(0).toString(16).padStart(4,'0')).join('')+'$')
             return [...dirs,...files.keys()].filter(x=>x.startsWith(base)&&x.lastIndexOf('/')===j-1&&pattern.test(x.slice(j)))
-                .map(x=>({name:x.slice(j),attr:dirs.has(x)?16:32,size:files.get(x)?.size||0}))
+                .map(x=>({name:spelling.get(x)??x.slice(j),attr:dirs.has(x)?16:32,size:files.get(x)?.size||0}))
         },
         open(p,mode){
             const k=norm(p)
             let f=files.get(k)
+            record('open'+mode+(f?'+':'-'),k)
             if(mode===1&&f||!f&&(mode===3||mode===5))return null
             if(!f||mode===2||mode===5){f={size:0,data:new Uint8Array()};files.set(k,f)}
             used.add(k)
-            return {f,pos:0}
+            if(profilePath(k))parents(k)
+            return {f,pos:0,profile:profilePath(k),dirty:mode===2||mode===5}
         },
         read(h,n){
             const {f,pos}=h
@@ -68,6 +82,6 @@ export function mount({list,read}){
             if(pos+data.length>f.size){
                 const next=new Uint8Array(pos+data.length);next.set(f.data);f.data=next;f.size=next.length
             }
-            f.data.set(data,pos);h.pos+=data.length
+            f.data.set(data,pos);h.pos+=data.length;h.dirty=true
         }}
 }

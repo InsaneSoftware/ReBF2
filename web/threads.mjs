@@ -1,0 +1,78 @@
+// Cooperative guest execution at static block boundaries. All threads share the
+// guest address space, with distinct stacks, CPU images and TEB contents.
+export function scheduler({cpu,blank,guest,teb,get,put,now=()=>performance.now()}){
+    const area=guest.subarray(teb,teb+0x4000)
+    const main={id:1,top:0xf000000,bottom:0xee00000,kind:'thread'}
+    const tasks=[main]
+    let next=2,current=main
+    function create(entry,arg,size,suspended){
+        if(size>0x100000)throw Error('guest stack too large')
+        let top=main.bottom
+        while(tasks.some(t=>t.top===top))top-=0x100000
+        if(top<=0xe800000)throw Error('guest stack limit')
+        const bottom=top-0x100000,id=next++,saved=blank.slice(),local=new Uint8Array(area.length)
+        const r=new Uint32Array(saved.buffer,saved.byteOffset,9),words=new Uint32Array(local.buffer)
+        words[0]=0xffffffff;words[1]=top;words[2]=bottom;words[6]=teb;words[8]=1;words[9]=id
+        guest.fill(0,bottom,top)
+        r[4]=top-8;r[8]=entry;put(top-8,0xfdfff00);put(top-4,arg)
+        const task={kind:'thread',entry,id,top,bottom,saved,local,suspended:+suspended}
+        tasks.push(task)
+        return task
+    }
+    function block(test,timeout=0xffffffff,timedOut=258){
+        current.wait={test,deadline:timeout===0xffffffff?Infinity:now()+timeout,timedOut}
+    }
+    function ready(t){
+        if(t.done||t.suspended)return false
+        if(!t.wait)return true
+        const value=t.wait.test(t.id)
+        if(value===undefined&&now()<t.wait.deadline)return false
+        const result=value??t.wait.timedOut
+        if(result!==null)new DataView(t.saved.buffer,t.saved.byteOffset).setUint32(0,result,true)
+        t.wait=null
+        return true
+    }
+    function schedule(){
+        if(!current.done){
+            current.saved=cpu.slice()
+            current.local=area.slice()
+        }
+        const start=tasks.indexOf(current)
+        for(let i=1;i<=tasks.length;i++){
+            const t=tasks[(start+i)%tasks.length]
+            if(!ready(t))continue
+            current=t
+            cpu.set(t.saved);area.set(t.local)
+            const sp=new DataView(cpu.buffer,cpu.byteOffset).getUint32(16,true)
+            if(sp<t.bottom||sp>t.top)throw Error('stack overflow thread '+t.id)
+            for(let k=tasks.length-1;k>0;k--)if(tasks[k].done)tasks.splice(k,1)
+            return true
+        }
+        if(!tasks.some(t=>!t.done&&!t.suspended&&Number.isFinite(t.wait?.deadline)))
+            throw Error('no runnable guest threads')
+        return false
+    }
+    function signal(h,id){
+        if(h.kind==='thread')return h.done?0:undefined
+        if(h.kind==='CreateEventA'){
+            if(!h.signaled)return
+            if(!h.manual)h.signaled=false
+            return 0
+        }
+        if(h.kind==='CreateMutexA'){
+            if(h.locked&&h.owner!==id)return
+            h.owner=id;h.locked++;return 0
+        }
+        throw Error('unexpected wait object')
+    }
+    return {get id(){return current.id},get count(){return tasks.length},
+        get blocked(){return !!(current.wait||current.done)},block,create,schedule,
+        finish(code){current.done=true;current.code=code},
+        wait(h,timeout){
+            const value=signal(h,current.id)
+            if(value!==undefined)return value
+            if(!timeout)return 258
+            block(id=>signal(h,id),timeout)
+            return 0
+        }}
+}

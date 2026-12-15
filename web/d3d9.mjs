@@ -1,6 +1,8 @@
 // Win32 stdcall: counts include the COM receiver. Returned addresses are
 // guest trampoline PCs, never JavaScript or Wasm function pointers.
 const interfaces={
+    IDirectInput8A:['308079bf3a48a24daa995d64ed369700','IUnknown'],
+    IDirectInputDevice8A:['8010d45415dc3348a41b748f73a38179','IUnknown'],
     IUnknown:['0000000000000000c000000000000046',null],
     IDirect3D9:['cacbbd81d4646d42ae8dad0147f4275c','IUnknown'],
     IDirect3DVolume9:['e616f424671fa74ab88ed33f6f3128a1','IUnknown'],
@@ -365,11 +367,17 @@ export function graphics({imports,alloc,get,put,view,guest,handles,wideStr,relea
                 objects.get(ptr).surface={tex,level,face,format,usage,pool,size:size(level),addr:()=>data.get(key),lock,unlock}
                 surfaces.set(key,ptr);put(out,ptr);return 0
             }
+            let priority=0,lod=0
             const tex=object(cube?'IDirect3DCubeTexture9':'IDirect3DTexture9',
                 'QueryInterface AddRef Release GetDevice SetPrivateData GetPrivateData FreePrivateData SetPriority GetPriority PreLoad GetType SetLOD GetLOD GetLevelCount SetAutoGenFilterType GetAutoGenFilterType GenerateMipSubLevels GetLevelDesc GetSurfaceLevel LockRect UnlockRect AddDirtyRect'.replace('GetSurfaceLevel',cube?'GetCubeMapSurface':'GetSurfaceLevel').split(' '),
                 [3,1,1,2,5,4,2,2,1,1,1,2,1,1,2,1,1,3,cube?4:3,cube?6:5,cube?3:2,cube?3:2],(i,a,b,c,d,e)=>{
                     if(i===3)return reference(id,a)
+                    if(i===7){const old=priority;priority=a;return old}
+                    if(i===8)return priority
+                    if(i===9)return 0
                     if(i===10)return cube?5:3
+                    if(i===11){const old=lod;if(pool===1)lod=Math.min(count-1,a);return old}
+                    if(i===12)return lod
                     if(i===13)return count
                     if(i===17)return desc(a,b)
                     if(cube){
@@ -438,6 +446,8 @@ export function graphics({imports,alloc,get,put,view,guest,handles,wideStr,relea
                 depth_level:surf?.level||0,width:surf?.size[0]||width,height:surf?.size[1]||height})
             else submit('SetRenderTarget',{target_index:slot,color_texture_handle:surf?.tex||0,
                 color_level:surf?.level||0,color_face:surf?.face||0})
+            if(slot===0)current.set('SetViewport/////',{name:'SetViewport',fields:{
+                x:0,y:0,width:surf?.size[0]||width,height:surf?.size[1]||height,min_z:0,max_z:1}})
             const old=bound.get(slot)
             if(implicit)bound.delete(slot)
             else{
@@ -680,6 +690,13 @@ export function graphics({imports,alloc,get,put,view,guest,handles,wideStr,relea
             case 'SetTexture':
                 if(b&&!['IDirect3DTexture9','IDirect3DCubeTexture9'].includes(objects.get(b)?.type))return invalid
                 return send({stage:a,texture_handle:b})
+            case 'GetViewport':{
+                if(!a)return invalid
+                const v=current.get('SetViewport/////')?.fields??{x:0,y:0,width,height,min_z:0,max_z:1}
+                words(a,v.x,v.y,v.width,v.height)
+                view.setFloat32(a+16,v.min_z,true);view.setFloat32(a+20,v.max_z,true)
+                return 0
+            }
             case 'SetViewport':return send({x:get(a),y:get(a+4),width:get(a+8),height:get(a+12),
                 min_z:view.getFloat32(a+16,true),max_z:view.getFloat32(a+20,true)})
             case 'SetScissorRect':return send({left:get(a),top:get(a+4),right:get(a+8),bottom:get(a+12)})
@@ -780,5 +797,5 @@ export function graphics({imports,alloc,get,put,view,guest,handles,wideStr,relea
             return to.unlock(to.level,to.face)
         }finally{release(locked)}
     }
-    return {invoke,create,events,coCreate,modes,copySurface,shouldYield(){const v=poll;poll=false;return v}}
+    return {object,objects,invoke,create,events,coCreate,modes,copySurface,shouldYield(){const v=poll;poll=false;return v}}
 }

@@ -1,0 +1,154 @@
+{
+  "elapsed": 83448,
+  "memory": {
+    "peakTreeRSSKiB": 1883856,
+    "samples": 86,
+    "intervalMs": 1000
+  },
+  "reason": "frame limit",
+  "steps": 1687259048,
+  "heapBytes": 105711072,
+  "attached": [
+    "msvcp71.dll",
+    "memory.dll",
+    "dice_py.dll",
+    "bf2audio.dll",
+    "d3dx9_25.dll",
+    "textureatlasbuilder.dll",
+    "pcregexp.dll",
+    "renddx9.dll",
+    "swiffplayer.dll"
+  ],
+  "profiles": [
+    "c:/documents and settings/player/my documents/battlefield 2/profiles/default/profile.con",
+    "c:/documents and settings/player/my documents/battlefield 2/profiles/global.con",
+    "c:/documents and settings/player/my documents/battlefield 2/profiles/default/audio.con",
+    "c:/documents and settings/player/my documents/battlefield 2/profiles/default/video.con"
+  ],
+  "files": [
+    "d:/bf2/mods/bf2/levels/operationsmokescreen/info/operationsmokescreen.desc",
+    "d:/bf2/mods/bf2/levels/road_to_jalalabad/info/road_to_jalalabad.desc",
+    "d:/bf2/mods/bf2/levels/sharqi_peninsula/info/sharqi_peninsula.desc",
+    "d:/bf2/mods/bf2/levels/songhua_stalemate/info/songhua_stalemate.desc",
+    "d:/bf2/mods/bf2/levels/strike_at_karkand/info/strike_at_karkand.desc",
+    "d:/bf2/mods/bf2/levels/taraba_quarry/info/taraba_quarry.desc",
+    "d:/bf2/mods/bf2/levels/wake_island_2007/info/wake_island_2007.desc",
+    "d:/bf2/mods/bf2/levels/zatar_wetlands/info/zatar_wetlands.desc",
+    "d:/bf2/mods/bf2/settings/controls.con",
+    "d:/bf2/mods/bf2/settings/sound.con",
+    "d:/bf2/mods/bf2/init.con",
+    "d:/bf2/mods/bf2/movies/menu.bik"
+  ],
+  "media": [
+    {
+      "op": "MediaUnavailable",
+      "path": "D:/BF2\\mods/bf2/Movies\\EA.bik",
+      "reason": "Bink decoder unavailable"
+    },
+    {
+      "op": "MediaUnavailable",
+      "path": "D:/BF2\\Movies\\EA.bik",
+      "reason": "Bink decoder unavailable"
+    },
+    {
+      "op": "MediaUnavailable",
+      "path": "D:/BF2\\mods/bf2/Movies\\dice.bik",
+      "reason": "Bink decoder unavailable"
+    },
+    {
+      "op": "MediaUnavailable",
+      "path": "D:/BF2\\Movies\\dice.bik",
+      "reason": "Bink decoder unavailable"
+    },
+    {
+      "op": "MediaUnavailable",
+      "path": "D:/BF2\\mods/bf2/Movies\\legal.bik",
+      "reason": "Bink decoder unavailable"
+    },
+    {
+      "op": "MediaUnavailable",
+      "path": "D:/BF2\\Movies\\legal.bik",
+      "reason": "Bink decoder unavailable"
+    },
+    {
+      "op": "MediaUnavailable",
+      "path": "D:/BF2\\mods/bf2/Movies\\intro.bik",
+      "reason": "Bink decoder unavailable"
+    },
+    {
+      "op": "MediaUnavailable",
+      "path": "D:/BF2\\Movies\\intro.bik",
+      "reason": "Bink decoder unavailable"
+    },
+    {
+      "op": "MediaUnavailable",
+      "path": "D:/BF2\\mods/bf2/Movies\\welcome.bik",
+      "reason": "Bink decoder unavailable"
+    },
+    {
+      "op": "MediaUnavailable",
+      "path": "D:/BF2\\Movies\\welcome.bik",
+      "reason": "Bink decoder unavailable"
+    },
+    {
+      "op": "MediaUnavailable",
+      "path": "D:/BF2\\mods/bf2/mods/bf2/Movies/menu.bik",
+      "reason": "Bink decoder unavailable"
+    },
+    {
+      "op": "MediaUnavailable",
+      "path": "D:/BF2\\mods/bf2/Movies/menu.bik",
+      "reason": "Bink decoder unavailable"
+    }
+  ],
+  "gpu": {
+    "shadersTranslated": 301,
+    "shaderTranslationFailures": 0,
+    "drawCalls": 1442,
+    "indexedDrawCalls": 0,
+    "presents": 60
+  },
+  "errors": [],
+  "audioRate": 0,
+  "observed": {
+    "IDirectInput8A!CreateDevice": 2,
+    "IDirectInputDevice8A!GetCapabilities": 1,
+    "IDirectInputDevice8A!SetDataFormat": 2,
+    "IDirectInputDevice8A!SetProperty": 2,
+    "IDirectInputDevice8A!SetCooperativeLevel": 2,
+    "IDirectInput8A!EnumDevices": 2,
+    "USER32.dll!PeekMessageA": 61,
+    "USER32.dll!GetAsyncKeyState": 23,
+    "IDirect3DSwapChain9!Present": 60
+  },
+  "shaderComparison": {
+    "reference": "79ce72d7dcf94aaa83b0867746f660df6e57efef3213b029fb598088aaffc030",
+    "created": 301,
+    "unique": 162,
+    "unmatched": [
+      "33f5706df763b18ae429c7af3501a8605922e7fb874ad66ccb50a1b4481878af"
+    ]
+  },
+  "readback": {
+    "count": 60,
+    "unique": 4,
+    "first": {
+      "width": 800,
+      "height": 600,
+      "elapsed": 82228,
+      "sha256": "09ed36378a98a3a3d5fa27efa671b7761bb07bdfc495e44fd4424f5c8a1a7981"
+    },
+    "last": {
+      "width": 800,
+      "height": 600,
+      "elapsed": 83445,
+      "sha256": "ab36636dd83888a1762ff67c0d051fb6592afb9d829bc7eb361ef8104bc16747"
+    },
+    "hashOfFrameHashes": "c3996511bb6bea89728b8f29bd4ae2e96ebb57964c38e47cbb18154c5a4ff9ea",
+    "intervalMsIncludingReadback": {
+      "p50": 20,
+      "p95": 34,
+      "p99": 41
+    }
+  }
+}

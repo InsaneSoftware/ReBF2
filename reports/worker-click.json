@@ -1,0 +1,247 @@
+{
+  "elapsed": 86279,
+  "memory": {
+    "peakTreeRSSKiB": 2195424,
+    "samples": 88,
+    "intervalMs": 1000
+  },
+  "reason": "unimplemented KERNEL32.dll!CreateThread args 0x0 0x0 0x434390 0x10ba490c",
+  "steps": 1698009309,
+  "heapBytes": 106259984,
+  "attached": [
+    "msvcp71.dll",
+    "memory.dll",
+    "dice_py.dll",
+    "bf2audio.dll",
+    "d3dx9_25.dll",
+    "textureatlasbuilder.dll",
+    "pcregexp.dll",
+    "renddx9.dll",
+    "swiffplayer.dll"
+  ],
+  "profiles": [
+    "c:/documents and settings/player/my documents/battlefield 2/profiles/default/profile.con",
+    "c:/documents and settings/player/my documents/battlefield 2/profiles/global.con",
+    "c:/documents and settings/player/my documents/battlefield 2/profiles/default/audio.con",
+    "c:/documents and settings/player/my documents/battlefield 2/profiles/default/video.con",
+    "c:/documents and settings/player/my documents/battlefield 2/profiles/1/maplist.con",
+    "c:/documents and settings/player/my documents/battlefield 2/profiles/default/serversettings.con",
+    "c:/documents and settings/player/my documents/battlefield 2/profiles/1/profile.con",
+    "c:/documents and settings/player/my documents/battlefield 2/profiles/1/general.con",
+    "c:/documents and settings/player/my documents/battlefield 2/profiles/1/serversettings.con",
+    "c:/documents and settings/player/my documents/battlefield 2/profiles/1/audio.con",
+    "c:/documents and settings/player/my documents/battlefield 2/profiles/1/video.con",
+    "c:/documents and settings/player/my documents/battlefield 2/profiles/1/haptic.con",
+    "c:/documents and settings/player/my documents/battlefield 2/profiles/1/controls.con"
+  ],
+  "files": [
+    "d:/bf2/mods/bf2/init.con",
+    "d:/bf2/mods/bf2/movies/menu.bik",
+    "c:/documents and settings/player/my documents/battlefield 2/profiles/1/maplist.con",
+    "c:/documents and settings/player/my documents/battlefield 2/profiles/default/serversettings.con",
+    "c:/documents and settings/player/my documents/battlefield 2/profiles/1/profile.con",
+    "c:/documents and settings/player/my documents/battlefield 2/profiles/1/general.con",
+    "c:/documents and settings/player/my documents/battlefield 2/profiles/1/serversettings.con",
+    "c:/documents and settings/player/my documents/battlefield 2/profiles/1/audio.con",
+    "c:/documents and settings/player/my documents/battlefield 2/profiles/1/video.con",
+    "c:/documents and settings/player/my documents/battlefield 2/profiles/1/haptic.con",
+    "c:/documents and settings/player/my documents/battlefield 2/profiles/1/controls.con",
+    "d:/bf2/mods/bf2/settings/reservedslots.con"
+  ],
+  "media": [
+    {
+      "op": "MediaUnavailable",
+      "path": "D:/BF2\\mods/bf2/Movies\\EA.bik",
+      "reason": "Bink decoder unavailable"
+    },
+    {
+      "op": "MediaUnavailable",
+      "path": "D:/BF2\\Movies\\EA.bik",
+      "reason": "Bink decoder unavailable"
+    },
+    {
+      "op": "MediaUnavailable",
+      "path": "D:/BF2\\mods/bf2/Movies\\dice.bik",
+      "reason": "Bink decoder unavailable"
+    },
+    {
+      "op": "MediaUnavailable",
+      "path": "D:/BF2\\Movies\\dice.bik",
+      "reason": "Bink decoder unavailable"
+    },
+    {
+      "op": "MediaUnavailable",
+      "path": "D:/BF2\\mods/bf2/Movies\\legal.bik",
+      "reason": "Bink decoder unavailable"
+    },
+    {
+      "op": "MediaUnavailable",
+      "path": "D:/BF2\\Movies\\legal.bik",
+      "reason": "Bink decoder unavailable"
+    },
+    {
+      "op": "MediaUnavailable",
+      "path": "D:/BF2\\mods/bf2/Movies\\intro.bik",
+      "reason": "Bink decoder unavailable"
+    },
+    {
+      "op": "MediaUnavailable",
+      "path": "D:/BF2\\Movies\\intro.bik",
+      "reason": "Bink decoder unavailable"
+    },
+    {
+      "op": "MediaUnavailable",
+      "path": "D:/BF2\\mods/bf2/Movies\\welcome.bik",
+      "reason": "Bink decoder unavailable"
+    },
+    {
+      "op": "MediaUnavailable",
+      "path": "D:/BF2\\Movies\\welcome.bik",
+      "reason": "Bink decoder unavailable"
+    },
+    {
+      "op": "MediaUnavailable",
+      "path": "D:/BF2\\mods/bf2/mods/bf2/Movies/menu.bik",
+      "reason": "Bink decoder unavailable"
+    },
+    {
+      "op": "MediaUnavailable",
+      "path": "D:/BF2\\mods/bf2/Movies/menu.bik",
+      "reason": "Bink decoder unavailable"
+    }
+  ],
+  "gpu": {
+    "shadersTranslated": 301,
+    "shaderTranslationFailures": 0,
+    "drawCalls": 1061,
+    "indexedDrawCalls": 0,
+    "presents": 44
+  },
+  "errors": [],
+  "audioRate": 0,
+  "actions": [
+    {
+      "number": 25,
+      "type": "mousemove",
+      "position": [
+        400,
+        276
+      ],
+      "dx": 0,
+      "dy": -24
+    },
+    {
+      "number": 27,
+      "type": "mousemove",
+      "position": [
+        400,
+        252
+      ],
+      "dx": 0,
+      "dy": -24
+    },
+    {
+      "number": 29,
+      "type": "mousemove",
+      "position": [
+        400,
+        236
+      ],
+      "dx": 0,
+      "dy": -16
+    },
+    {
+      "number": 31,
+      "type": "mousemove",
+      "position": [
+        400,
+        227
+      ],
+      "dx": 0,
+      "dy": -9
+    },
+    {
+      "number": 33,
+      "type": "mousemove",
+      "position": [
+        400,
+        221
+      ],
+      "dx": 0,
+      "dy": -6
+    },
+    {
+      "number": 35,
+      "type": "mousemove",
+      "position": [
+        400,
+        218
+      ],
+      "dx": 0,
+      "dy": -3
+    },
+    {
+      "number": 37,
+      "type": "mousedown",
+      "position": [
+        400,
+        218
+      ],
+      "dx": 0,
+      "dy": -2
+    },
+    {
+      "number": 40,
+      "type": "mouseup",
+      "position": [
+        400,
+        218
+      ],
+      "dx": 0,
+      "dy": -2
+    }
+  ],
+  "observed": {
+    "IDirectInput8A!CreateDevice": 2,
+    "IDirectInputDevice8A!GetCapabilities": 1,
+    "IDirectInputDevice8A!SetDataFormat": 2,
+    "IDirectInputDevice8A!SetProperty": 2,
+    "IDirectInputDevice8A!SetCooperativeLevel": 2,
+    "IDirectInput8A!EnumDevices": 2,
+    "USER32.dll!PeekMessageA": 53,
+    "USER32.dll!GetAsyncKeyState": 19,
+    "IDirect3DSwapChain9!Present": 44,
+    "USER32.dll!DispatchMessageA": 8,
+    "IDirectInputDevice8A!Acquire": 1
+  },
+  "shaderComparison": {
+    "reference": "79ce72d7dcf94aaa83b0867746f660df6e57efef3213b029fb598088aaffc030",
+    "created": 301,
+    "unique": 162,
+    "unmatched": [
+      "33f5706df763b18ae429c7af3501a8605922e7fb874ad66ccb50a1b4481878af"
+    ]
+  },
+  "readback": {
+    "count": 44,
+    "unique": 5,
+    "first": {
+      "width": 800,
+      "height": 600,
+      "elapsed": 83169,
+      "sha256": "09ed36378a98a3a3d5fa27efa671b7761bb07bdfc495e44fd4424f5c8a1a7981"
+    },
+    "last": {
+      "width": 800,
+      "height": 600,
+      "elapsed": 86065,
+      "sha256": "061556f9c20d916cb7ecda4e951f3274366b9a7321ca0dbb7dcbf10a1996a6ec"
+    },
+    "hashOfFrameHashes": "0d804fa84c4f1c7d24790a6b5041d6af2bd0cf8e0f987b4888d7879217a9c368",
+    "intervalMsIncludingReadback": {
+      "p50": 19,
+      "p95": 61,
+      "p99": 1834
+    }
+  }
+}

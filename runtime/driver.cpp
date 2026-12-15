@@ -9,12 +9,13 @@ Block fx_extra_lookup(unsigned);
 #endif
 Block extra_lookup(unsigned);
 static X86 cpu;
-alignas(16) static uint8_t arena[GUEST_SIZE];
+alignas(16) static uint8_t arena[GUEST_SIZE + (BF2_D3DX_ENABLED ? 0x10000000u : 0u)];
 uint8_t *g_mem = arena;
 uint32_t g_watch_len, g_watch_base, g_dirty_count, recomp_frame_watch;
 RecompDirty g_dirty[RECOMP_DIRTY_SLOTS];
 const int recomp_resumable_stacks = 1;
-static unsigned pending, fault, last_pc, steps;
+static unsigned pending, fault, last_pc;
+static uint64_t steps;
 static bool called;
 
 // Cache only successful lookups in the immutable, statically linked tables.
@@ -73,17 +74,18 @@ void recomp_cpuid(X86*c){
     case 0x80000000: c->r[R_EAX]=leaf; break;
     }
 }
-void recomp_backedge_poll(){if(++steps>(BF2_D3DX_ENABLED?1200000000u:400000000u))__builtin_trap();}
+void recomp_backedge_poll(){if(++steps>(BF2_D3DX_ENABLED?12000000000ULL:400000000u))__builtin_trap();}
 int recomp_rep_bulk(X86*,unsigned,int){return 0;} // use inline scalar path
 void recomp_watch_hit(unsigned,unsigned,uint64_t){__builtin_trap();}
 
 extern "C" {
+unsigned capacity(){return sizeof(arena);}
 unsigned guest(){return (unsigned)arena;}
 unsigned regs(){return (unsigned)&cpu;}
 unsigned cpu_bytes(){return sizeof(cpu);}
 unsigned control_addr(){return (unsigned)&cpu.fpu_cw;}
 unsigned last(){return last_pc;}
-unsigned count(){return steps;}
+double count(){return steps;}
 void enter(unsigned pc,unsigned sp) {
     cpu={}; fault=steps=last_pc=0;
     cpu.eip=pc; cpu.r[R_ESP]=sp; cpu.fs_base=GUEST_TEB_BASE;

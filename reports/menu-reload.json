@@ -1,0 +1,299 @@
+{
+  "before": {
+    "stats": {
+      "shadersTranslated": 301,
+      "shaderTranslationFailures": 0,
+      "drawCalls": 274584,
+      "indexedDrawCalls": 0,
+      "presents": 4305
+    },
+    "mouseDown": [
+      [
+        27,
+        320,
+        185
+      ],
+      [
+        82,
+        530,
+        414
+      ],
+      [
+        137,
+        600,
+        14
+      ],
+      [
+        192,
+        17,
+        135
+      ],
+      [
+        2042,
+        600,
+        14
+      ],
+      [
+        2177,
+        17,
+        135
+      ],
+      [
+        2987,
+        62,
+        584
+      ]
+    ],
+    "messages": 21,
+    "steps": 2583846989,
+    "elapsed": 192141,
+    "profiles": [
+      "find *.*",
+      "find 1/profile.con",
+      "find 1/general.con",
+      "find 1/serversettings.con",
+      "find 1/audio.con",
+      "open3+ 1/profile.con",
+      "find battlecommodefaultusersettings.con",
+      "open2- default/profile.con",
+      "open2+ global.con",
+      "open2- default/audio.con",
+      "open2- default/video.con",
+      "open3+ global.con",
+      "open3+ default/profile.con",
+      "open3+ default/audio.con",
+      "open3+ default/video.con",
+      "find global.con",
+      "find default/profile.con",
+      "find default/general.con",
+      "open3+ 1/general.con",
+      "open3+ 1/serversettings.con",
+      "open3+ 1/audio.con",
+      "open3+ 1/video.con",
+      "open3+ 1/haptic.con",
+      "open3+ 1/controls.con",
+      "find 1/demobookmarks.con",
+      "open2+ 1/maplist.con",
+      "find default/demos/*.*",
+      "open2- default/serversettings.con",
+      "open2+ 1/profile.con",
+      "open2+ 1/general.con",
+      "open2+ 1/serversettings.con",
+      "open2+ 1/audio.con",
+      "open2+ default/audio.con",
+      "open2+ 1/video.con",
+      "open2+ default/video.con",
+      "open2+ 1/haptic.con",
+      "open2+ 1/controls.con"
+    ],
+    "heapBytes": 114950912
+  },
+  "after": {
+    "stats": {
+      "shadersTranslated": 301,
+      "shaderTranslationFailures": 0,
+      "drawCalls": 254813,
+      "indexedDrawCalls": 0,
+      "presents": 6090
+    },
+    "mouseDown": [
+      [
+        27,
+        320,
+        185
+      ],
+      [
+        82,
+        530,
+        414
+      ],
+      [
+        137,
+        600,
+        14
+      ],
+      [
+        5880,
+        600,
+        14
+      ]
+    ],
+    "messages": 11,
+    "steps": 2439044349,
+    "elapsed": 185162,
+    "profiles": [
+      "find *.*",
+      "find 1/profile.con",
+      "find 1/general.con",
+      "find 1/serversettings.con",
+      "find 1/audio.con",
+      "open3+ 1/profile.con",
+      "find default/profile.con",
+      "find default/general.con",
+      "find battlecommodefaultusersettings.con",
+      "open2+ default/profile.con",
+      "open2+ global.con",
+      "open2+ default/audio.con",
+      "open2+ default/video.con",
+      "open3+ global.con",
+      "open3+ default/profile.con",
+      "open3+ default/audio.con",
+      "open3+ default/video.con",
+      "find global.con",
+      "open3+ 1/general.con",
+      "open3+ 1/serversettings.con",
+      "open3+ 1/audio.con",
+      "open3+ 1/video.con",
+      "open3+ 1/haptic.con",
+      "open3+ 1/controls.con",
+      "find 1/demobookmarks.con",
+      "open2+ 1/maplist.con",
+      "find default/demos/*.*",
+      "open2+ default/serversettings.con"
+    ],
+    "heapBytes": 113444352
+  },
+  "selection": {
+    "stats": {
+      "shadersTranslated": 301,
+      "shaderTranslationFailures": 0,
+      "drawCalls": 634041,
+      "indexedDrawCalls": 0,
+      "presents": 5685
+    },
+    "mouseDown": [
+      [
+        41,
+        320,
+        188
+      ],
+      [
+        92,
+        527,
+        410
+      ],
+      [
+        503,
+        600,
+        18
+      ],
+      [
+        585,
+        600,
+        18
+      ],
+      [
+        620,
+        600,
+        44
+      ],
+      [
+        2243,
+        600,
+        17
+      ],
+      [
+        2484,
+        19,
+        241
+      ],
+      [
+        2865,
+        19,
+        241
+      ],
+      [
+        3188,
+        49,
+        241
+      ],
+      [
+        3223,
+        17,
+        242
+      ],
+      [
+        3589,
+        347,
+        13
+      ],
+      [
+        4024,
+        84,
+        343
+      ],
+      [
+        4383,
+        594,
+        14
+      ],
+      [
+        4621,
+        433,
+        486
+      ],
+      [
+        5110,
+        17,
+        133
+      ]
+    ],
+    "messages": 213,
+    "steps": 3820468672,
+    "elapsed": 296797,
+    "profiles": [
+      "find *.*",
+      "find 1/profile.con",
+      "find 1/general.con",
+      "find 1/serversettings.con",
+      "find 1/audio.con",
+      "open3+ 1/profile.con",
+      "find battlecommodefaultusersettings.con",
+      "open2- default/profile.con",
+      "open2+ global.con",
+      "open2- default/audio.con",
+      "open2- default/video.con",
+      "open3+ global.con",
+      "open3+ default/profile.con",
+      "open3+ default/audio.con",
+      "open3+ default/video.con",
+      "find global.con",
+      "find default/profile.con",
+      "find default/general.con",
+      "open3+ 1/general.con",
+      "open3+ 1/serversettings.con",
+      "open3+ 1/audio.con",
+      "open3+ 1/video.con",
+      "open3+ 1/haptic.con",
+      "open3+ 1/controls.con",
+      "find 1/demobookmarks.con",
+      "open2+ 1/maplist.con",
+      "find default/demos/*.*",
+      "open2- default/serversettings.con"
+    ],
+    "heapBytes": 118567776
+  },
+  "settings": {
+    "written": {
+      "size": 1084,
+      "sha256": "8557cd86ef895d6447d37c7b8bf1193e3df2650487ef5db6e46b94dd069ab3e8"
+    },
+    "read": {
+      "size": 1084,
+      "sha256": "8557cd86ef895d6447d37c7b8bf1193e3df2650487ef5db6e46b94dd069ab3e8"
+    },
+    "original": {
+      "sha256": "00591537c37f21d851e41b4c5285fb38d4318670df3f9fb398e8f736a8b0f558",
+      "mark": 22
+    },
+    "edited": {
+      "sha256": "dd9bba1676f8b7bc85e46f2eeeef317d93455ba601fd647f673f8929a76426c8",
+      "mark": 0
+    },
+    "again": {
+      "sha256": "dd9bba1676f8b7bc85e46f2eeeef317d93455ba601fd647f673f8929a76426c8",
+      "mark": 0
+    }
+  },
+  "selectedFrame": "a2eac1935cacea844fd0eaf56425f655d044182502a5f636f65d7fb5e2452a97"
+}

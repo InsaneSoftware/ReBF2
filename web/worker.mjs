@@ -1,6 +1,7 @@
+import {profiles,localAccount} from './profiles.mjs'
 import {load} from './boot.mjs'
 import {initialize} from './gpu.mjs'
-self.onmessage=async ({data:{canvas,smoke,replayMode,d3dx}})=>{
+self.onmessage=async ({data:{canvas,smoke,replayMode,d3dx,frameLimit,account,beforeReload,oman,control}})=>{
 try {
     const gpu=await initialize(canvas)
     if(replayMode){
@@ -34,6 +35,56 @@ try {
         postMessage({gpu:await gpu.verify()})
         return
     }
+    const frames=[]
+    let cursor
+    if(frameLimit||control){
+        const command=gpu.command
+        gpu.command=(name,fields,meta)=>{
+            if(name==='SetCursorPosition')cursor=[fields.x,fields.y]
+            return command(name,fields,meta)
+        }
+    }
+    let presented=0
+    const frame=control?async ex=>{
+        const number=ex.stats.presents
+        if(number===presented)return false
+        presented=number
+        let clicks=[]
+        if(number%15===0){
+            const {pixels}=await import('./replay.mjs')
+            const body=await pixels(ex.device,ex.backBufferTexture)
+            clicks=await (await fetch('./snapshot',{method:'POST',body})).json()
+            if(clicks==='stop')return true
+        }
+        postMessage({frame:{number,cursor,clicks}})
+        return false
+    }:frameLimit?async ex=>{
+        if(ex.stats.presents<=frames.length)return false
+        if(ex.stats.presents!==frames.length+1)throw Error('missed presentation')
+        const {pixels}=await import('./replay.mjs')
+        const target=ex.backBufferTexture
+        const data=await pixels(ex.device,target)
+        const res=await fetch((beforeReload?'./before-frame-':'./frame-')+frames.length,{method:'POST',body:data})
+        if(!res.ok)throw Error('frame capture failed')
+        const sha=await crypto.subtle.digest('SHA-256',data)
+        frames.push({width:target.width,height:target.height,cursor,elapsed:vm.elapsed(),
+            sha256:Array.from(new Uint8Array(sha),n=>n.toString(16).padStart(2,'0')).join('')})
+        postMessage({frame:{number:frames.length,cursor}})
+        return frames.length>=frameLimit
+    }:null
+    const store=await profiles()
+    if(account)await localAccount(store)
+    async function settings(){
+        const result={}
+        for(const [name,bytes] of await store.read()){
+            const path=name.split('/profiles/')[1]
+            if(!/^[0-9]+\/(general|audio|video|controls)\.con$/.test(path))continue
+            const hash=await crypto.subtle.digest('SHA-256',bytes)
+            result[path]={size:bytes.length,sha256:Array.from(new Uint8Array(hash),n=>n.toString(16).padStart(2,'0')).join('')}
+        }
+        return result
+    }
+    const initial=await settings()
     const vm=await load(async path=>{
         const response=await fetch('./'+path)
         if(!response.ok)throw Error(path+' '+response.status)
@@ -44,10 +95,18 @@ try {
         req.responseType="arraybuffer";req.send()
         if(req.status!==200)throw Error("asset "+i)
         return new Uint8Array(req.response)
-    }},{gpu,d3dx})
+    }},{gpu,d3dx,frame,oman,profiles:store})
+    let audioRate=0
+    self.onmessage=({data})=>{
+        if(data.type==='audioReady')audioRate=data.sampleRate
+        else vm.receive(data)
+    }
+    postMessage({inputReady:true})
     for(const n of ['msvcp71.dll','Memory.dll','dice_py.dll','BF2.exe']){
         if(!await vm.execute(n))break
     }
-    postMessage({gpu:await gpu.verify(),calls:vm.calls,records:vm.records,imports:vm.imports,elapsed:vm.elapsed()})
+    const saved=await settings()
+    store.close()
+    postMessage({gpu:await gpu.verify(),frames,initial,saved,audioRate,calls:vm.calls,records:vm.records,imports:vm.imports,elapsed:vm.elapsed()})
 } catch(e){postMessage({error:String(e),stack:e.stack})}
 }

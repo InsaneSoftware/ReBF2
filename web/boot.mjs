@@ -1,3 +1,7 @@
+import {codec} from './codec.mjs'
+import {scheduler} from './threads.mjs'
+import {offline} from './offline.mjs'
+import {directInput,messages} from './input.mjs'
 import {graphics} from './d3d9.mjs'
 import {mount} from "./files.mjs"
 const hex=x=>'0x'+(x>>>0).toString(16)
@@ -10,6 +14,14 @@ function nextafterf(x,y){
 }
 export async function load(read,assets,options={}){
     const fs=mount(assets)
+    const codecBytes=options.d3dx?await read('codec.wasm'):null
+    if(options.profiles)fs.restoreProfiles(await options.profiles.read())
+    let saving
+    function closeHandle(id){
+        const file=handles.get(id)
+        if(options.profiles&&file?.profile&&file.dirty)saving=options.profiles.write(fs.saveProfiles())
+        return handles.delete(id)
+    }
     const start=performance.now()
     const env=Object.assign(Object.create(Math),{ticks:()=>performance.now()*2000000,nextafterf,ldexp:(x,n)=>x*2**n})
     const {instance}=await WebAssembly.instantiate(await read(options.d3dx?'bf2fx.wasm':'bf2.wasm'),{env})
@@ -18,7 +30,7 @@ export async function load(read,assets,options={}){
     const modules=JSON.parse(dec.decode(await read('memory/layout.json')))
     Object.assign(modules,JSON.parse(dec.decode(await read('stl/memory/layout.json'))))
     if(options.d3dx)Object.assign(modules,JSON.parse(dec.decode(await read('d3dx/memory/layout.json'))))
-    const guest=new Uint8Array(w.memory.buffer,w.guest(),0x10000000)
+    const guest=new Uint8Array(w.memory.buffer,w.guest(),w.capacity?.()??0x10000000)
     const view=new DataView(guest.buffer,guest.byteOffset,guest.length)
     const get=a=>view.getUint32(a,true), put=(a,v)=>view.setUint32(a,v,true)
     const r=new Uint32Array(w.memory.buffer,w.regs(),9)
@@ -46,7 +58,9 @@ export async function load(read,assets,options={}){
         n=Math.ceil(Math.max(1,n)/16)*16
         const reused=bins.get(n)?.pop()
         if(reused){live.set(reused,n);return reused}
-        if(n>0xe000000-heap)throw Error('heap exhausted')
+        // Preserve the original stack, synthetic DLLs, TEB and import page.
+        if(heap<0x10000000&&n>0xe000000-heap)heap=0x10000000
+        if(n>guest.length-heap)throw Error('heap exhausted '+n)
         const a=heap;heap+=n;live.set(a,n);return a
     }
     function text(s){
@@ -58,9 +72,12 @@ export async function load(read,assets,options={}){
         if(z<0||z-a>65535)throw Error('string '+hex(a))
         return dec.decode(guest.subarray(a,z))
     }
-    const cmd=text('BF2.exe +modPath mods/bf2 +fullscreen 0')
-    const argv=alloc(24),envp=alloc(4),fmode=alloc(4),commode=alloc(4)
-    str(cmd).split(' ').forEach((s,i)=>put(argv+4*i,text(s)))
+    const command='BF2.exe +modPath mods/bf2 +fullscreen 0'+(options.oman?
+        ' +szx 800 +szy 600 +restart 1 +hostServer 1 +playerName LocalPlayer +loadLevel Gulf_of_Oman +gameMode sp1 +maxPlayers 16':'')
+    const args=command.split(' '),cmd=text(command)
+    const argv=alloc(4*(args.length+1)),envp=alloc(4),fmode=alloc(4),commode=alloc(4)
+    args.forEach((s,i)=>put(argv+4*i,text(s)))
+    put(argv+4*args.length,0)
     const data={_acmdln:alloc(4),_adjust_fdiv:alloc(4),_iob:alloc(640)}
     put(data._acmdln,cmd)
     for(const m of Object.values(modules))for(const [off,dll,s] of m.imports){
@@ -112,6 +129,9 @@ export async function load(read,assets,options={}){
     // Node-only diagnostic checkpoint at the first root factory call. No Wasm
     // code, function table or host pointers are restored from the snapshot.
     const cpuBytes=new Uint8Array(w.memory.buffer,w.regs(),w.cpu_bytes())
+    w.enter(0,0)
+    const threads=scheduler({cpu:cpuBytes,blank:cpuBytes.slice(),guest,teb,get,put})
+    let quantum=0
     const collections={live,bins,handles,libs,classes,dirs,attached,used:fs.used}
     function saveRoot(){
         if(attaching.length)throw Error('busy loader')
@@ -135,6 +155,8 @@ export async function load(read,assets,options={}){
         return execute('BF2.exe',true)
     }
     const video=graphics({imports,alloc,get,put,view,guest,handles,wideStr,release,gpu:options.gpu,recordShader:(event,blob)=>sources.push([event,blob])})
+    const events=messages(),translated=new Map()
+    const input=directInput({object:video.object,objects:video.objects,guest,put,get,alloc,release,callback})
     const continuations=[],effects=[],sources=[]
     function callback(pc,args,done,cdecl=false){
         const saved=r.slice()
@@ -143,6 +165,7 @@ export async function load(read,assets,options={}){
         put(r[4]-=4,0xfff0010)
         r[8]=pc
     }
+    const sockets=offline({guest,view,get,put,str,handles,alloc,teb,next:()=>serial++})
     function host(){
         if(r[8]===0xfff0010){
             const {saved,done,cleanup}=continuations.pop(),hr=r[0]
@@ -167,9 +190,187 @@ export async function load(read,assets,options={}){
         trace.push([hex(w.last()),hex(ret),key]);if(trace.length>12)trace.shift()
         calls[key]=(calls[key]||0)+1
         let value=0,n=0
+        if(/^ws(2_32|ock32)[.]dll$/i.test(dll)){
+            const result=sockets(s,arg)
+            delay=result.delay
+            r[0]=result.value;r[4]+=4+result.n*4;r[8]=ret
+            return
+        }
         const com=video.invoke(r[8],arg)
-        if(com){if(video.shouldYield())delay=0;r[0]=com.value;r[4]+=4+4*com.n;r[8]=ret;return}
+        if(com){
+            if(video.shouldYield())delay=0
+            r[0]=com.value;r[4]+=4+4*com.n;r[8]=ret
+            if(typeof com.value==='function')com.value()
+            return
+        }
+        if(dll.toLowerCase()==='zlib122.dll'){
+            if(!options.codec)options.codec=codec(codecBytes,{guest,get,put})
+            r[0]=options.codec(s,arg);r[4]+=4;r[8]=ret
+            return
+        }
         switch(s){
+        case 'SetConsoleCtrlHandler':n=2;put(teb+52,6);break
+        case '_tzset':break // use browser local time, no TZ environment variable
+        case 'ldexp':w.push_float(view.getFloat64(sp+4,true)*2**(c|0));break
+        case 'frexp':{
+            let f=view.getFloat64(sp+4,true),e=0
+            if(f&&Number.isFinite(f)){
+                while(Math.abs(f)>=1){f*=0.5;e++}
+                while(Math.abs(f)<0.5){f*=2;e--}
+            }
+            put(c,e);w.push_float(f);break
+        }
+        case 'clearerr':if(handles.has(a))handles.get(a).eof=false;break
+        case 'ferror':value=+!!handles.get(a)?.error;break
+        case 'fputs':case 'fputc':case 'putc':{
+            const bytes=s==='fputs'?guest.subarray(a,guest.indexOf(0,a)):new Uint8Array([a])
+            if(b===data._iob+32||b===data._iob+64){
+                if(globalThis.BF2_TRACE)console.error('stdio',dec.decode(bytes).slice(0,384))
+            }else if(handles.get(b)?.f)fs.write(handles.get(b),bytes)
+            else{put(teb+0x400,9);value=-1;break}
+            value=s==='fputs'?0:a&255;break
+        }
+        case 'ungetc':{
+            const h=handles.get(b)
+            if(!h?.pos||a===0xffffffff){value=-1;break}
+            h.pos--
+            if(fs.read(h,1)[0]!== (a&255))throw Error('unsupported differing pushback')
+            h.pos--;h.eof=false;value=a&255;break
+        }
+        case '_fileno':
+            if(handles.get(a)?.f)value=a
+            else if(a>=data._iob&&a<data._iob+96)value=(a-data._iob)/32
+            else{value=-1;put(teb+0x400,9)}
+            break
+        case '_stat':case '_wstat':{
+            const path=s==='_stat'?str(a):wideStr(a),file=fs.stat(path)
+            trace.at(-1).push(path.slice(0,160))
+            const directory=fs.dir(path)||dirs.has(norm(path))
+            if(!directory&&!file){put(teb+0x400,2);value=-1;break}
+            guest.fill(0,b,b+36)
+            view.setUint16(b+6,directory?0x41c0:0x8100,true)
+            view.setUint16(b+8,1,true);put(b+20,file?.size||0)
+            break
+        }
+        case 'signal':{
+            if(![2,4,8,11,15,21,22].includes(a)){put(teb+0x400,22);value=-1;break}
+            const key='signal:'+a
+            value=handles.get(key)||0;handles.set(key,b);break
+        }
+        case '_getpid':value=1;break
+        case 'strcat':case 'strncat':{
+            const at=guest.indexOf(0,a),end=guest.indexOf(0,b)
+            if(at<0||end<0)throw Error('unterminated concat')
+            const size=s==='strncat'?Math.min(end-b,c):end-b
+            guest.copyWithin(at,b,b+size);guest[at+size]=0;value=a;break
+        }
+        case 'GetConsoleCP':case 'GetConsoleOutputCP':put(teb+52,6);break
+        case 'GetStdHandle':n=1;break
+        case 'GetConsoleMode':n=2;put(teb+52,6);break
+        case '_fstat':{
+            const h=handles.get(a)
+            if(a>2&&!h?.f){put(teb+0x400,9);value=-1;break}
+            guest.fill(0,b,b+36)
+            view.setUint16(b+6,(a<=2?0x2000:0x8000)|0x180,true)
+            view.setUint16(b+8,1,true);put(b+20,h?.f?.size||0)
+            break
+        }
+        case '_isatty':value=+(a<=2);break
+        case 'getenv':
+            // The guest sees the same empty environment as __getmainargs.
+            value=0;break
+        case '_gcvt':{
+            const number=view.getFloat64(sp+4,true),digits=Math.max(1,Math.min(17,c))
+            let result=number.toPrecision(digits).split('e')
+            if(Math.abs(number)>0&&Math.abs(number)<1e-4)result=number.toExponential(digits-1).split('e')
+            let mantissa=result[0]
+            if(mantissa.includes('.'))mantissa=mantissa.replace(/0+$/,'').replace(/[.]$/,'')
+            if(result[1])mantissa+='e'+result[1][0]+result[1].slice(1).padStart(3,'0')
+            guest.set(new TextEncoder().encode(mantissa+'\0'),d);value=d;break
+        }
+        case '??0Vect3@NovintHFX@@QAE@ABN00@Z':
+            value=r[1];n=3
+            ;[a,b,c].forEach((p,i)=>view.setFloat64(value+8*i,view.getFloat64(p,true),true))
+            break
+        case 'LoadImageA':{
+            const name=b<65536?b:str(b)
+            n=6;trace.at(-1).push(name)
+            if(c!==2){put(teb+52,50);break}
+            if(arg(5)&16?!fs.stat(name):!a){put(teb+52,1814);break}
+            value=serial++;handles.set(value,{cursor:name});break
+        }
+        case 'LoadCursorFromFileA':{
+            const path=str(a)
+            n=1;trace.at(-1).push(path)
+            if(!fs.stat(path)){put(teb+52,2);break}
+            value=serial++;handles.set(value,{cursor:path});break
+        }
+        case 'DestroyCursor':
+            n=1;if(handles.get(a)?.cursor)value=+handles.delete(a);break
+        case '_BinkClose@4':if(a)throw Error('unknown Bink handle');n=1;break
+        // No Bink decoder or DirectSound backend is installed in this Worker.
+        case '_BinkSetSoundSystem@8':n=2;break
+        case '_BinkOpen@8':
+            trace.at(-1).push(str(a).slice(0,200))
+            video.events.push({op:'MediaUnavailable',path:str(a).slice(0,200),reason:'Bink decoder unavailable'})
+            n=2;break
+        case '_BinkGetError@0':value=text('Bink decoder unavailable');break
+        case 'EnumProcesses':n=3;if(b>=4)put(a,1);put(c,b>=4?4:0);value=1;break
+        case 'OpenProcess':
+            n=3
+            if(c===1){value=serial++;handles.set(value,{process:1})}
+            else put(teb+52,87)
+            break
+        case 'EnumProcessModules':{
+            const images=Object.entries(modules).filter(([name])=>name==='BF2.exe'||attached.has(name.toLowerCase()))
+            images.sort(([x],[y])=>+(y==='BF2.exe')-+(x==='BF2.exe'))
+            images.forEach(([,m],i)=>{if(c>=4*(i+1))put(b+4*i,m.base)})
+            put(d,images.length*4);value=1;n=4;break
+        }
+        case 'EnumerateLoadedModules':{
+            const list=Object.entries(modules).filter(([name])=>name==='BF2.exe'||attached.has(name.toLowerCase()))
+            r[4]+=16;r[8]=ret
+            function next(){
+                if(!list.length){r[0]=1;return}
+                const [name,m]=list.shift(),p=text(name)
+                callback(b,[p,m.base,m.size,c],result=>{
+                    release(p)
+                    if(result)next()
+                    else r[0]=1
+                })
+            }
+            next();return
+        }
+        case 'VirtualLock':case 'VirtualUnlock':
+            n=2;put(teb+52,50);break
+        case '_getcwd':{
+            const bytes=new TextEncoder().encode('D:\\BF2\0')
+            if(a&&b<bytes.length){put(teb+0x400,34);break}
+            value=a||alloc(Math.max(b,bytes.length))
+            guest.set(bytes,value);break
+        }
+        case 'FindFirstChangeNotificationA':
+            // Static package assets have no change notification provider.
+            put(teb+52,50);value=0xffffffff;n=3;break
+        case '_splitpath':{
+            const file=str(a),drive=file[1]===':'?2:0
+            const end=Math.max(drive,file.lastIndexOf('/')+1,file.lastIndexOf('\\')+1)
+            const dot=file.lastIndexOf('.'),ext=dot<end?file.length:dot
+            for(const [ptr,start,stop] of [[b,0,drive],[c,drive,end],[d,end,ext],[arg(4),ext,file.length]]){
+                if(!ptr)continue
+                guest.copyWithin(ptr,a+start,a+stop);guest[ptr+stop-start]=0
+            }
+            break
+        }
+        // The browser host has no Novint haptic controller. Match the
+        // locked mouse_settings constructor (RVA 1190), then report no device.
+        case '??0mouse_settings@ApplicationData@NovintHFX@@QAE@XZ':
+            value=r[1];guest.set([0,1,0],value)
+            ;[14,0,0,1,1,1].forEach((v,i)=>put(value+4*i+4,v))
+            break
+        case '?AttachApplication@HapticsSystem@NovintHFX@@QAE_NAAUApplicationData@2@@Z':n=1;value=0;break
+        case '?RecountConnectedDevices@HapticsSystem@NovintHFX@@QAEXXZ':
+        case '?ConnectedDeviceCount@HapticsSystem@NovintHFX@@QBEHXZ':value=0;break
         case 'GetWindowRect':case 'GetClientRect':{
             const win=a===0x10001?{width:1024,height:768}:handles.get(a)
             if(win&&b){
@@ -369,6 +570,7 @@ export async function load(read,assets,options={}){
         case 'D3DXLoadSurfaceFromSurface':
             if(b||c||arg(4)||arg(5)||arg(7))throw Error('surface rect, palette or key')
             n=8;value=video.copySurface(a,d,arg(6));break
+        case 'DirectInput8Create':value=input.create(b,c,d,arg(4));n=5;break
         case 'Direct3DCreate9':value=video.create(a);n=1;break
         case 'CreateSolidBrush':n=1;value=serial++;handles.set(value,{color:a});break
         case 'SetWindowLongA':{
@@ -427,12 +629,34 @@ export async function load(read,assets,options={}){
         case 'SetFocus':value=focus;focus=a;n=1;break
         case 'SetForegroundWindow':focus=a;n=1;value=1;break
         case 'UpdateWindow':value=+handles.has(a);n=1;break
-        case 'PeekMessageA':n=5;break
+        case 'PeekMessageA':{
+            n=5
+            const m=events.peek(b,c,d,arg(4)&1)
+            if(m){
+                ;[m.hwnd,m.msg,m.w,m.l,m.time,m.x,m.y].forEach((v,i)=>put(a+i*4,v))
+                translated.set(a,m.char);value=1
+            }
+            break
+        }
+        case 'TranslateMessage':{
+            n=1;const char=translated.get(a)
+            if(get(a+4)===256&&char)events.post(get(a),258,char,get(a+12))
+            value=+[256,257,260,261].includes(get(a+4));break
+        }
+        case 'DispatchMessageA':{
+            const hwnd=get(a),proc=handles.get(hwnd)?.proc
+            n=1
+            if(!proc)break
+            r[4]+=8;r[8]=ret
+            callback(proc,[hwnd,get(a+4),get(a+8),get(a+12)],v=>{r[0]=v})
+            return
+        }
+        case 'DefWindowProcA':n=4;break
         case 'SetCursor':n=1;value=cursor;cursor=a;break
         case 'ShowCursor':n=1;cursorCount+=a?1:-1;value=cursorCount;break
-        case 'GetAsyncKeyState':case 'GetKeyState':n=1;break
-        case 'GetKeyboardState':guest.fill(0,a,a+256);n=1;value=1;break
-        case 'MessageBoxA':throw Error('MessageBox '+str(b).slice(0,180))
+        case 'GetAsyncKeyState':case 'GetKeyState':n=1;value=events.key(a,s==='GetAsyncKeyState');break
+        case 'GetKeyboardState':guest.set(events.keys,a);n=1;value=1;break
+        case 'MessageBoxA':throw Error('MessageBox '+str(b).slice(0,3000))
         case '_wcsicmp':case 'wcscmp':case '_wcsnicmp':case 'wcsncmp':{
             let x=wideStr(a),y=wideStr(b)
             if(s.includes('n')){x=x.slice(0,c);y=y.slice(0,c)}
@@ -446,8 +670,8 @@ export async function load(read,assets,options={}){
             if(!Number.isFinite(x))put(teb+0x400,34)
             w.push_float(x);break
         }
-        case 'fgetc':case 'fgets':{
-            const single=s==='fgetc',h=handles.get(single?a:c)
+        case 'getc':case 'fgetc':case 'fgets':{
+            const single=s!=='fgets',h=handles.get(single?a:c)
             let i=0
             while(i<(single?1:b-1)){
                 const data=fs.read(h,1)
@@ -468,7 +692,7 @@ export async function load(read,assets,options={}){
             if(mode.startsWith('a'))h.pos=h.f.size
             value=alloc(32);handles.set(value,h);break
         }
-        case 'fclose':value=handles.delete(a)?0:-1;break
+        case 'fclose':value=closeHandle(a)?0:-1;if(!value)release(a);break
         case 'ftell':value=handles.get(a).pos;break
         case 'fseek':{
             const h=handles.get(a),pos=(b|0)+[0,h.pos,h.f.size][c]
@@ -484,6 +708,9 @@ export async function load(read,assets,options={}){
                 const data=fs.read(h,b*c);guest.set(data,a)
                 if(data.length<b*c)h.eof=true
                 value=Math.floor(data.length/b)
+            }else if(d===data._iob+32||d===data._iob+64){
+                if(globalThis.BF2_TRACE)console.error('stdio',dec.decode(guest.subarray(a,a+Math.min(b*c,384))))
+                value=c
             }else{fs.write(h,guest.subarray(a,a+b*c));value=c}
             break
         }
@@ -591,13 +818,13 @@ export async function load(read,assets,options={}){
         case 'TlsGetValue':value=get(teb+0x1000+4*a);put(teb+52,0);n=1;break
         case 'TlsFree':put(teb+0x1000+4*a,0);n=1;value=1;break
         case 'GlobalMemoryStatus':{
-            const free=0xe000000-heap
-            ;[32,Math.floor(100*(1-free/0x5000000)),guest.length,free,guest.length,free,guest.length,free].forEach((x,i)=>put(a+i*4,x))
+            const free=guest.length-heap-(heap<0x10000000?0x2000000:0)
+            ;[32,Math.floor(100*(1-free/(guest.length-0xb000000))),guest.length,free,guest.length,free,guest.length,free].forEach((x,i)=>put(a+i*4,x))
             n=1;break
         }
         case 'GetSystemInfo':
             guest.fill(0,a,a+36)
-            ;[0,4096,0x10000,0xfffffff,1,1,586,65536,6].forEach((x,i)=>put(a+4*i,x))
+            ;[0,4096,0x10000,guest.length-1,1,1,586,65536,6].forEach((x,i)=>put(a+4*i,x))
             n=1;break
         case 'GetProcessAffinityMask':put(b,1);put(c,1);value=1;n=3;break
         case 'SetThreadAffinityMask':value=b===1?1:0;n=2;break
@@ -673,7 +900,8 @@ export async function load(read,assets,options={}){
             const wide=s==='wcstombs'
             for(let i=0;i<c||!a;i++){
                 const v=wide?view.getUint16(b+2*i,true):guest[b+i]
-                if(v>127)throw Error('non-ASCII CRT path')
+                // The CRT C locale widens bytes one at a time.
+                if(v===undefined||v>255){put(teb+0x400,42);value=-1;break}
                 if(a){if(wide)guest[a+i]=v;else view.setUint16(a+2*i,v,true)}
                 if(!v)break;value++
             }
@@ -699,11 +927,29 @@ export async function load(read,assets,options={}){
             const lib=[...libs,...lookup].find(([,base])=>base===a)?.[0]
             const sym=b<65536?b:str(b)
             trace.at(-1).push(lib,sym)
+            if(lib==='psapi.dll'&&['GetProcessMemoryInfo','GetPerformanceInfo'].includes(sym)&&!symbols.has(lib+'!'+sym)){
+                const pc=0xff00000+imports.size*16
+                if(pc>=0xfff0000)throw Error('import capacity')
+                symbols.set(lib+'!'+sym,pc);imports.set(pc,[lib,sym])
+            }
             value=symbols.get(lib+'!'+sym)||0
             if(!value)put(teb+52,127)
             n=2;break
         }
         case 'FreeLibrary':value=+[...libs.values()].includes(a);n=1;break
+        case 'GetProcessMemoryInfo':case 'GetPerformanceInfo':{
+            // Report committed guest address space, never host process data.
+            const process=s==='GetProcessMemoryInfo',out=process?b:a
+            n=process?3:2
+            const size=process?40:56
+            if(!out||(process?c:b)<size){put(teb+52,122);break}
+            const committed=heap-(heap>=0x10000000?0x2000000:0)
+            const pages=Math.ceil(committed/4096),limit=guest.length/4096
+            const fields=process?[40,0,committed,committed,0,0,0,0,committed,committed]:
+                [56,pages,limit,pages,limit,limit-pages,0,0,0,0,4096,handles.size,1,threads.count]
+            fields.forEach((v,i)=>put(out+4*i,v))
+            value=1;break
+        }
         case 'GetModuleFileNameExA':throw Error('module enumeration')
         case 'OutputDebugStringA':n=1;trace.at(-1).push(str(a).slice(0,200));break
         case 'SystemParametersInfoA':n=4;put(teb+52,50);break
@@ -718,7 +964,7 @@ export async function load(read,assets,options={}){
             const p=norm(s.endsWith('W')?wideStr(a):str(a))
             if(s.startsWith('Create')){
                 n=2
-                if(dirs.has(p))put(teb+52,183)
+                if(dirs.has(p)||fs.dir(p))put(teb+52,183)
                 else{dirs.add(p);value=1}
             }else{
                 n=1;value=dirs.has(p)||fs.dir(p)?16:fs.stat(p)?32:-1
@@ -752,18 +998,50 @@ export async function load(read,assets,options={}){
         case '___lc_codepage_func':case '___lc_collate_cp_func':case '___setlc_active_func':break
         case '___mb_cur_max_func':value=1;break
         case '__pctype_func':value=ctype;break
+        case 'CreateThread':{
+            const task=threads.create(c,d,b,!!(arg(4)&4))
+            n=6;value=serial++;handles.set(value,task)
+            if(arg(5))put(arg(5),task.id)
+            break
+        }
+        case 'ResumeThread':{
+            const task=handles.get(a)
+            n=1
+            if(task?.kind!=='thread'){put(teb+52,6);value=-1;break}
+            value=task.suspended
+            if(value)task.suspended--
+            break
+        }
+        case 'ExitThread':
+            if(threads.id===1)throw Error('main thread exit '+a)
+            threads.finish(a);n=1;break
+        case 'GetExitCodeThread':{
+            const task=handles.get(a)
+            n=2
+            if(task?.kind!=='thread'){put(teb+52,6);break}
+            put(b,task.done?task.code:259);value=1;break
+        }
         case 'CreateMutexA':case 'CreateEventA':
-            value=serial++;handles.set(value,{kind:s,name:s==='CreateMutexA'?c:d,locked:b})
+            value=serial++
+            handles.set(value,{kind:s,name:s==='CreateMutexA'?c:d,locked:+!!b,
+                owner:b?threads.id:0,manual:!!b,signaled:!!c})
             n=s==='CreateMutexA'?3:4;put(teb+52,0);break
-        case 'CloseHandle':value=+handles.delete(a);n=1;break
+        case 'SetEvent':case 'ResetEvent':{
+            n=1;const h=handles.get(a)
+            if(h?.kind!=='CreateEventA'){put(teb+52,6);break}
+            h.signaled=s==='SetEvent';value=1;break
+        }
+        case 'CloseHandle':value=+closeHandle(a);n=1;break
         case 'WaitForSingleObject':{
             const h=handles.get(a)
-            if(h?.kind!=='CreateMutexA')throw Error('wait '+a)
-            h.locked++;n=2;break
+            n=2
+            if(!h){value=-1;put(teb+52,6);break}
+            value=threads.wait(h,b);break
         }
         case 'ReleaseMutex':{
             const h=handles.get(a)
-            if(h?.locked){h.locked--;value=1}
+            if(h?.locked&&h.owner===threads.id){h.locked--;value=1}
+            else put(teb+52,288)
             n=1;break
         }
         case 'setlocale':value=!b||str(b)==='C'?text('C'):0;break
@@ -783,7 +1061,8 @@ export async function load(read,assets,options={}){
                 if(t==='%')return '%'
                 const v=get(pos);pos+=4
                 let part
-                if(t==='s')part=str(v)
+                if(t==='p')part=v.toString(16).toUpperCase().padStart(8,'0')
+                else if(t==='s')part=str(v)
                 else if(t==='c')part=String.fromCharCode(v)
                 else if('iduXx'.includes(t))part='id'.includes(t)?String(v|0):v.toString(t==='u'?10:16)
                 else throw Error('format '+format)
@@ -836,9 +1115,20 @@ export async function load(read,assets,options={}){
         case 'InitializeCriticalSection':
             guest.fill(0,a,a+24);put(a+4,-1);n=1;break
         case 'EnterCriticalSection':case 'TryEnterCriticalSection':
-            put(a+4,get(a+4)+1);put(a+8,get(a+8)+1);put(a+12,1);value=1;n=1;break
+            n=1
+            if(get(a+8)&&get(a+12)!==threads.id){
+                if(s==='EnterCriticalSection'){
+                    threads.block(id=>{
+                        if(get(a+8))return
+                        put(a+4,0);put(a+8,1);put(a+12,id)
+                        return 1
+                    })
+                }
+                break
+            }
+            put(a+4,get(a+4)+1);put(a+8,get(a+8)+1);put(a+12,threads.id);value=1;break
         case 'LeaveCriticalSection':
-            if(!get(a+8))throw Error('unbalanced critical section')
+            if(!get(a+8)||get(a+12)!==threads.id)throw Error('unbalanced critical section')
             put(a+4,get(a+4)-1);put(a+8,get(a+8)-1);if(!get(a+8))put(a+12,0)
             n=1;break
         case 'DeleteCriticalSection':n=1;break
@@ -875,7 +1165,8 @@ export async function load(read,assets,options={}){
         }
         case 'GetModuleHandleA':value=a?(lookup.get(str(a).toLowerCase())||0):0x400000;n=1;break
         case 'GetCommandLineA':value=cmd;break
-        case 'GetCurrentThreadId':case 'GetCurrentProcessId':value=1;break
+        case 'GetCurrentThreadId':value=threads.id;break
+        case 'GetCurrentProcessId':value=1;break
         case 'GetProcessHeap':value=0x100;break
         case 'DisableThreadLibraryCalls':value=1;n=1;break
         case 'GetLastError':value=get(teb+52);break
@@ -887,7 +1178,7 @@ export async function load(read,assets,options={}){
             n=1;value=1;break
         case '__p__fmode':value=fmode;break
         case '__p__commode':value=commode;break
-        case '__getmainargs':put(a,5);put(b,argv);put(c,envp);break
+        case '__getmainargs':put(a,args.length);put(b,argv);put(c,envp);break
         case '__set_app_type':case '__setusermatherr':case '_ismbblead':break
         case '_onexit':callbacks.push(a);value=a;break
         case 'malloc':case '??2@YAPAXI@Z':value=alloc(a);break
@@ -916,20 +1207,37 @@ export async function load(read,assets,options={}){
         let reason
         let checkpoint=1000000
         try{
-            while(w.count()<(options.d3dx?1200000000:400000000)){
+            while(w.count()<(options.d3dx?12000000000:400000000)){
                 const status=w.run(10000)
                 if(globalThis.BF2_TRACE && w.count()>=checkpoint){console.error(w.count(),hex(w.last()),trace.at(-1),[...fs.used].at(-1));checkpoint+=1000000}
                 if(status===1){
                     host()
+                    if(saving){await saving;saving=null}
                     const pending=options.gpu?.takePending?.()
-                    if(pending)await pending
+                    if(pending){
+                        await pending
+                        if(options.frame&&await options.frame(options.gpu.executor)){
+                            reason='frame limit';break
+                        }
+                    }
+                    if(delay!==null&&threads.count>1){
+                        threads.block(()=>undefined,delay,null);delay=null
+                    }
                     if(delay!==null){
                         await new Promise(resolve=>setTimeout(resolve,delay))
                         delay=null
                     }
                 }
-                else if(status===10){reason='returned';break}
+                else if(status===10){
+                    if(threads.id===1){reason='returned';break}
+                    threads.finish(r[0])
+                }
                 else if(status)throw Error('guest fault '+status)
+                if(threads.blocked||threads.count>1&&w.count()>=quantum&&!attaching.length&&!continuations.length){
+                    if(attaching.length||continuations.length)throw Error('blocked guest callback')
+                    while(!threads.schedule())await new Promise(done=>setTimeout(done,1))
+                    quantum=w.count()+50000
+                }
             }
         }catch(e){reason=e.message}
         const rec={name,reason:reason||'budget',steps:w.count(),last:hex(w.last()),regs:Array.from(r,hex),tail:trace.slice()}
@@ -938,10 +1246,21 @@ export async function load(read,assets,options={}){
             const hash=await crypto.subtle.digest('SHA-256',bytes)
             item.sha256=Array.from(new Uint8Array(hash),n=>n.toString(16).padStart(2,'0')).join('')
         }
+        rec.thread=threads.id;rec.threadCount=threads.count
+        rec.profileAccess=[...fs.profileAccess]
+        rec.profiles=[...fs.used].filter(k=>k.includes('/battlefield 2/profiles/'))
         rec.effects=effects.slice()
-        rec.graphics=video.events.slice();rec.heapBytes=heap-0x9000000;rec.files=[...fs.used].slice(-12);rec.attached=[...attached]
+        rec.graphics=video.events.slice();rec.heapBytes=heap-0x9000000-(heap>=0x10000000?0x2000000:0);rec.files=[...fs.used].slice(-12);rec.attached=[...attached]
         records.push(rec)
         return reason==='returned'&&r[0]!==0
     }
-    return {resume,execute,records,calls,imports:imports.size,elapsed:()=>Math.round(performance.now()-start)}
+    function receive(e){
+        const win=handles.get(focus)
+        if(win&&Number.isFinite(e.x)&&Number.isFinite(e.y)){
+            win.xpos=e.x;win.ypos=e.y
+        }
+        events.receive(focus,e)
+        input.receive(e)
+    }
+    return {receive,resume,execute,records,calls,imports:imports.size,elapsed:()=>Math.round(performance.now()-start)}
 }
