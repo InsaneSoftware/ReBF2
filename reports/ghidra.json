@@ -1,0 +1,38 @@
+{
+  "AIDLL.dll": {
+    "differences": [],
+    "sampled": 504
+  },
+  "BF2.exe": {
+    "differences": [],
+    "sampled": 502
+  },
+  "BF2Audio.dll": {
+    "differences": [],
+    "sampled": 505
+  },
+  "Memory.dll": {
+    "differences": [],
+    "sampled": 615
+  },
+  "PCRegExp.dll": {
+    "differences": [],
+    "sampled": 545
+  },
+  "RendDX9.dll": {
+    "differences": [],
+    "sampled": 504
+  },
+  "SwiffPlayer.dll": {
+    "differences": [],
+    "sampled": 504
+  },
+  "TextureAtlasBuilder.dll": {
+    "differences": [],
+    "sampled": 517
+  },
+  "dice_py.dll": {
+    "differences": [],
+    "sampled": 1192
+  }
+}

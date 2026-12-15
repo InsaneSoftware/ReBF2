@@ -5,10 +5,13 @@ from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 import os, json, pefile, translate as kit
 
+from lift import emit, translator
+
 def scan(name):
     base=BASE[name]
     path=module(name)
     image=kit.Image(path,base)
+    engine=translator(image)
     pe=pefile.PE(str(path),fast_load=True)
     pe.parse_data_directories(directories=[0,9])
     seeds={base+pe.OPTIONAL_HEADER.AddressOfEntryPoint:'entry'}
@@ -67,7 +70,17 @@ def scan(name):
                     edges.append([offset,m,t-base])
                     if image.is_exec(t):queue.append(t)
                     else:issues.append([offset,'external',t])
-                else:indirect.append([offset,m,op])
+                else:
+                    indirect.append([offset,m,op])
+                    if m=='jmp' and '[' in op and '0x' in op:
+                        # Recover switch cases even when a table resides in .text.
+                        for run in (block,block[-1:]):
+                            emit(engine,run)
+                            for target in engine.jumptables.get((base+run[0][0],base+offset),()):
+                                if image.is_exec(target) and target not in seeds:
+                                    seeds[target]='switch'
+                                    queue.append(target)
+                        image.md.detail=False
                 if m!='jmp' and not (m=='call' and op.startswith('0x') and throws(t)):queue.append(pc)
                 break
             if m=='int3' or m.startswith(('ret','iret')):break

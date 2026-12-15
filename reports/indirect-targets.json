@@ -1,6 +1,6 @@
 {
   "AIDLL.dll": {
-    "count": 14968,
+    "count": 15850,
     "sample": [
       [
         4210,
@@ -45,7 +45,7 @@
     ]
   },
   "BF2.exe": {
-    "count": 82494,
+    "count": 88736,
     "sample": [
       [
         11628,
@@ -90,7 +90,7 @@
     ]
   },
   "BF2Audio.dll": {
-    "count": 1114,
+    "count": 1115,
     "sample": [
       [
         16175,
@@ -180,7 +180,7 @@
     ]
   },
   "PCRegExp.dll": {
-    "count": 190,
+    "count": 218,
     "sample": [
       [
         37476,
@@ -225,7 +225,7 @@
     ]
   },
   "RendDX9.dll": {
-    "count": 22658,
+    "count": 22897,
     "sample": [
       [
         7708,
@@ -270,7 +270,7 @@
     ]
   },
   "SwiffPlayer.dll": {
-    "count": 3009,
+    "count": 3248,
     "sample": [
       [
         12943,
@@ -315,7 +315,7 @@
     ]
   },
   "TextureAtlasBuilder.dll": {
-    "count": 881,
+    "count": 917,
     "sample": [
       [
         8572,
@@ -360,7 +360,7 @@
     ]
   },
   "dice_py.dll": {
-    "count": 3476,
+    "count": 4054,
     "sample": [
       [
         115263,

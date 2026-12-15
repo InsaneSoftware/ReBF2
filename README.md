@@ -24,3 +24,34 @@ reports/coverage.json 的分母仅为当前发现集。未扫描区域、动态�
 ## S2
 
 激活 emsdk 后执行 `python3 tools/s2.py`。Unicorn 需要允许 JIT 内存映射的环境。测试只执行三组固定片段，在 Node 中校验 -O0 与 -O2 Wasm。比较通用寄存器、退出 PC、指定标志和写回。覆盖一次 Memory.dll 间接调用与返回、一次 PyInt_Type 数据地址加载、64 组 x87 三分量加法。尚未覆盖完整分配器、Python 对象生命周期、异常展开、x87 扩展精度或完整浏览器客户端。
+
+## S3
+
+[验收范围和剩余工作](reports/source-acceptance.md)。生成的源码及初始化映像包含游戏派生内容，只在本地保留。Git 记录生成配方和清单摘要。已有快照可直接从编译命令开始。使用空目录导出，以免覆盖以前的版本。
+
+~~~sh
+source ../emsdk/emsdk_env.sh
+python3 tools/export.py generated/bf2-150
+python3 tools/compile.py generated/bf2-150 build/verified
+LLVM_NM="$EMSDK/upstream/bin/llvm-nm" python3 tools/audit.py generated/bf2-150 build/verified
+~~~
+
+独立复验时在第二个空工作目录复制 tools 和 profiles，设置绝对 BF2_VENDOR，重新运行 S0、S1、export。然后在首个项目根目录运行以下命令。Ghidra 抽查使用 BF2_VENDOR 下的 ghidra_12.0.4_PUBLIC 与 JDK 21。
+
+~~~sh
+python3 tools/crosscheck.py
+python3 tools/verify_source.py generated/bf2-150 /path/to/second/snapshot
+~~~
+
+源码映射按模块存储 [RVA, 分片文件名, 入口行号]。文件名是该分片首个入口的 RVA，函数名中的地址是映射后的 Guest VA。查找示例：
+
+~~~sh
+python3 - <<'PY'
+import json
+from pathlib import Path
+root = Path('generated/bf2-150')
+entries = json.loads((root/'source-map.json').read_bytes())['BF2.exe']
+rva, file, line = next(row for row in entries if row[0] == 0x43d498)
+print(root/'src/BF2.exe'/file, line)
+PY
+~~~

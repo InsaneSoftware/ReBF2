@@ -1,0 +1,60 @@
+{
+  "identical_generations": 2,
+  "manifest_sha256": "19fe3f06af2441d1583edff9ebf916fb0c217fdb10c46b1e96197a6d41574163",
+  "modules": {
+    "AIDLL.dll": {
+      "blocks": 86667,
+      "direct_edges": 51701,
+      "indirect_sites": 15850,
+      "instructions": 387945
+    },
+    "BF2.exe": {
+      "blocks": 323413,
+      "direct_edges": 161418,
+      "indirect_sites": 88736,
+      "instructions": 1414585
+    },
+    "BF2Audio.dll": {
+      "blocks": 10118,
+      "direct_edges": 5958,
+      "indirect_sites": 1115,
+      "instructions": 50197
+    },
+    "Memory.dll": {
+      "blocks": 521,
+      "direct_edges": 257,
+      "indirect_sites": 90,
+      "instructions": 1781
+    },
+    "PCRegExp.dll": {
+      "blocks": 2884,
+      "direct_edges": 1946,
+      "indirect_sites": 218,
+      "instructions": 12255
+    },
+    "RendDX9.dll": {
+      "blocks": 114160,
+      "direct_edges": 65477,
+      "indirect_sites": 22897,
+      "instructions": 528013
+    },
+    "SwiffPlayer.dll": {
+      "blocks": 33225,
+      "direct_edges": 21712,
+      "indirect_sites": 3248,
+      "instructions": 130064
+    },
+    "TextureAtlasBuilder.dll": {
+      "blocks": 7512,
+      "direct_edges": 6042,
+      "indirect_sites": 917,
+      "instructions": 21287
+    },
+    "dice_py.dll": {
+      "blocks": 61218,
+      "direct_edges": 45594,
+      "indirect_sites": 4054,
+      "instructions": 248919
+    }
+  }
+}

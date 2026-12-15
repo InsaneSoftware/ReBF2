@@ -1,16 +1,46 @@
 """Test real instructions against the pinned translator. Keep every rejected address."""
 from common import BASE, MODULES, module, save
 import translate as kit
-import json, os, re
+import json, os, re, struct
 from types import SimpleNamespace
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
 kit.configure_intrinsics({})
 
+class PETranslator(kit.Translator):
+    def decode_jumptable(self,fn,i):
+        targets=super().decode_jumptable(fn,i)
+        key=(fn.addr,fn.insns[i].addr)
+        if not targets or key not in self.table_sites_inferred:
+            return targets
+        # An unbounded absolute switch can run into a byte-index table.
+        # Only HIGHLOW slots are rebased by the Windows loader.
+        start=self.table_sites[key]-self.image.base
+        for j in range(len(targets)):
+            if start+4*j not in self.slots:
+                return targets[:j]
+        return targets
+
 def translator(image):
-    return kit.Translator(image,set(),SimpleNamespace(eager_flags=True,x87_direct=True,
+    engine=PETranslator(image,set(),SimpleNamespace(eager_flags=True,x87_direct=True,
         allow_unmodelled='record all gaps in the audit'))
+
+    engine.slots=set()
+    pos,size=image.reloc_dir
+    end=pos+size
+    while pos<end:
+        page,length=struct.unpack_from('<II',image.data,pos)
+        if length<8 or pos+length>end:raise ValueError('invalid relocations')
+        engine.slots.update(page+(v&4095) for v, in struct.iter_unpack(
+            '<H',image.data[pos+8:pos+length]) if v>>12==3)
+        pos+=length
+    for slot,symbol in image.iat_names.items():
+        if symbol=='_CxxThrowException':
+            thunk=b'\xff\x25'+slot.to_bytes(4,'little')
+            for match in re.finditer(re.escape(thunk),image.data):
+                engine.noreturn_callees.add(image.base+match.start())
+    return engine
 
 def emit(engine,run):
     image=engine.image
@@ -47,7 +77,7 @@ def jobs():
         folder=Path('analysis/bf2-150')/name
         for old in folder.glob('*.cpp'): old.unlink()
         cfg=json.loads((folder/'cfg.json').read_bytes())
-        starts=set(cfg['seeds'])|{t for _,_,t in cfg['direct']}
+        starts=set(map(int,cfg['seeds']))|{t for _,_,t in cfg['direct']}
         runs=[]
         for run in cfg['runs']:
             starts.add(sum(run[-1]))

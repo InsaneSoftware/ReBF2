@@ -11,5 +11,10 @@
   "sha256": {
     "build/xp/d3d9.dll": "e9471d8a56731e4ac1fbbf8d6aea6d0d7eece780bd33f307edda32c79578e014",
     "../retro-gaming-site/glbridge/v86gl_driver/v86gl.sys": "d241f9517f4811933b89b361a5e0329cc2e80226b474c6d55e9ab9140b8ee7b9"
+  },
+  "format_query": {
+    "probe": "d3d9_format_queries_xp.mjs",
+    "guest": "FAIL query host=0 profile=0 format=00000015 type=1 usage=00040000 got=8876086A expected=00000000\r\n",
+    "result": "failed with simulated host feature mask 0"
   }
 }
