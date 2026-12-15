@@ -5,7 +5,7 @@ export const scripts=['webgpu_host','d3d9_shader_pipeline','d9wg_protocol','d9wg
     'd9wg_ffp','d9wg_pipeline_state','d9wg_draw_recorder','d9wg_frame_replayer',
     'd9wg_present','d3d9_executor','ddraw_ops']
 
-export async function initialize(canvas){
+export async function initialize(canvas,capture){
     for(const script of scripts)await import('./gpu/'+script+'.js')
     const executor=new globalThis.D3D9WebGPUExecutor(canvas,{useShaderWorker:false})
     await executor.initialize()
@@ -37,6 +37,7 @@ export async function initialize(canvas){
             const offset=keys.data_offset??keys.code_offset??keys.vertex_data_offset
             if(offset!==undefined)new DataView(data.buffer).setUint32(offset,payload.length,true)
         }
+        capture?.record(name,data)
         const handler=executor['on'+name]
         if(!handler)throw Error('no D9WG handler '+name)
         const result=handler.call(executor,data,new DataView(data.buffer,data.byteOffset,data.length),0,data.length,metadata)

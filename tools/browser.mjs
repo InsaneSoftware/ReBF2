@@ -1,6 +1,7 @@
 import {output} from '../web/audio.mjs'
 import {omanControl} from './oman_control.mjs'
 import {menuInput} from './menu_input.mjs'
+import {gzipSync} from 'node:zlib'
 import {rawTrace} from './trace.mjs'
 import {Readable} from 'node:stream'
 import {instrument,saveDraw} from './draw_capture.mjs'
@@ -8,8 +9,9 @@ import {scripts} from '../web/gpu.mjs'
 import {assets} from "./assets.mjs"
 const offlineAudio=process.argv.includes('--offline-audio')
 const interactive=process.argv.includes('--interactive')
+const sceneCapture=process.argv.includes('--scene-capture')
 const spawnTest=process.argv.includes('--spawn-test')
-const omanTest=spawnTest||process.argv.includes('--oman-test')?omanControl(spawnTest):null
+const omanTest=sceneCapture||spawnTest||process.argv.includes('--oman-test')?omanControl(spawnTest):null
 const control=!!omanTest||process.argv.includes('--control')
 const timeoutMs=Number(process.env.BF2_TIMEOUT_MS||(omanTest?7200000:process.env.BF2_D3DX==='1'?900000:300000))
 if(!Number.isSafeInteger(timeoutMs)||timeoutMs<1000||timeoutMs>86400000)throw Error('invalid timeout')
@@ -27,7 +29,7 @@ const frameLimit=Number(process.env.BF2_FRAMES||0)
 if(!Number.isInteger(frameLimit)||frameLimit<0||frameLimit>500)throw Error('invalid capture length')
 const frames=replay?mkdtempSync('build/replay-'):frameLimit||control?mkdtempSync('build/client-'):null
 import {createServer} from 'node:http'
-import {readFileSync,existsSync,renameSync,createReadStream,mkdirSync,mkdtempSync,writeFileSync} from 'node:fs'
+import {appendFileSync,readFileSync,existsSync,renameSync,createReadStream,mkdirSync,mkdtempSync,writeFileSync} from 'node:fs'
 import {spawn,execFileSync} from 'node:child_process'
 import {once} from 'node:events'
 import {rmSync} from 'node:fs'
@@ -101,7 +103,7 @@ const server=createServer(async(req,res)=>{
             }
         }
         const canvas=view.transferControlToOffscreen()
-        w.postMessage({canvas,audioEnabled:${offlineAudio||process.argv.includes('--audio')},longRun:${!!omanTest},control:${control},oman:${process.argv.includes('--oman')},beforeReload:${reloadTest}&&!previous,account:${!!omanTest||process.argv.includes('--account')},frameLimit:${frameLimit},d3dx:${process.env.BF2_D3DX==='1'},replayMode:${replay},smoke:${process.argv.includes('--gpu-test')}},[canvas])
+        w.postMessage({canvas,sceneCapture:${sceneCapture},audioEnabled:${offlineAudio||process.argv.includes('--audio')},longRun:${!!omanTest},control:${control},oman:${process.argv.includes('--oman')},beforeReload:${reloadTest}&&!previous,account:${!!omanTest||process.argv.includes('--account')},frameLimit:${frameLimit},d3dx:${process.env.BF2_D3DX==='1'},replayMode:${replay},smoke:${process.argv.includes('--gpu-test')}},[canvas])
         const targets=previous?${JSON.stringify(afterClicks)}:${JSON.stringify(clicks)}
         const script=(${menuInput.toString()})(view,targets)
         function frame(data){
@@ -169,6 +171,13 @@ const server=createServer(async(req,res)=>{
         if(result.error||result.gpu?.errors.length)process.exitCode=1
         chrome.kill();server.close();clearTimeout(timeout)
     }else{
+        if(sceneCapture&&req.method==='POST'&&/^scene-(stream|[0-3])$/.test(path)){
+            const parts=[]
+            for await(const part of req)parts.push(part)
+            if(path==='scene-stream')appendFileSync(frames+'/scene.bin.gz',gzipSync(Buffer.concat(parts),{level:1}))
+            else writeFileSync(frames+'/'+path+'.rgba',Buffer.concat(parts))
+            return res.end()
+        }
         if(control&&path==='snapshot'&&req.method==='POST'){
             const data=[]
             for await(const part of req)data.push(part)
@@ -206,7 +215,7 @@ const server=createServer(async(req,res)=>{
         const range=path.match(/^asset-([0-9]+)-([0-9]+)-([0-9]+)$/)
         if(range){try{return res.end(catalogue.read(...range.slice(1).map(Number)))}catch{return res.writeHead(416).end()}}
         const gpu=scripts.find(name=>path==='gpu/'+name+'.js')
-        const file=profileTest&&path==='profile-worker.mjs'?'tests/profile-worker.mjs':gpu?'../v86/src/browser/glbridge/'+(gpu==='webgpu_host'?'':'d3d9-webgpu/')+gpu+'.js':['timing.mjs','audio.mjs','strings.mjs','codec.mjs','threads.mjs','offline.mjs','profiles.mjs','input.mjs','replay.mjs','gpu.mjs','d3d9.mjs',"files.mjs",'boot.mjs','worker.mjs'].includes(path)?'web/'+path:
+        const file=profileTest&&path==='profile-worker.mjs'?'tests/profile-worker.mjs':gpu?'../v86/src/browser/glbridge/'+(gpu==='webgpu_host'?'':'d3d9-webgpu/')+gpu+'.js':['scene_capture.mjs','timing.mjs','audio.mjs','strings.mjs','codec.mjs','threads.mjs','offline.mjs','profiles.mjs','input.mjs','replay.mjs','gpu.mjs','d3d9.mjs',"files.mjs",'boot.mjs','worker.mjs'].includes(path)?'web/'+path:
           ['codec.wasm','bf2.wasm','bf2fx.wasm'].includes(path)?'build/web/'+path:
           /^((?:stl|d3dx|d3dx24)\/)?memory\/([\w.]+\.bin|layout\.json)$/.test(path)?
           (path.startsWith('d3dx24/')?'build/d3dx24/snapshot/'+path.slice(7):path.startsWith('d3dx/')?'build/d3dx/snapshot/'+path.slice(5):path.startsWith('stl/')?'build/stl/snapshot/'+path.slice(4):'generated/bf2-150/'+path):null

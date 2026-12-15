@@ -2,10 +2,20 @@ import {timing} from './timing.mjs'
 import {profiles,localAccount} from './profiles.mjs'
 import {load} from './boot.mjs'
 import {initialize} from './gpu.mjs'
-self.onmessage=async ({data:{canvas,smoke,replayMode,d3dx,frameLimit,account,beforeReload,oman,control,longRun,audioEnabled}})=>{
+self.onmessage=async ({data:{canvas,sceneCapture,smoke,replayMode,d3dx,frameLimit,account,beforeReload,oman,control,longRun,audioEnabled}})=>{
 try {
     const times=timing(performance.now())
-    const gpu=await initialize(canvas)
+    let capture
+    const gpu=await initialize(canvas,sceneCapture?{record(name,data){capture.record(name,data)}}:null)
+    if(sceneCapture){
+        const module=await import('./scene_capture.mjs')
+        capture=module.sceneCapture(data=>{
+            const req=new XMLHttpRequest()
+            req.open('POST','./scene-stream',false)
+            req.send(data)
+            if(req.status!==200)throw Error('scene capture failed')
+        })
+    }
     if(replayMode){
         const {replay}=await import('./replay.mjs')
         const result=await replay(gpu)
@@ -46,12 +56,19 @@ try {
             return command(name,fields,meta)
         }
     }
-    let presented=0
+    let presented=0,sceneFrames=0
     const frame=control?async ex=>{
         const number=ex.stats.presents
         if(number===presented)return false
         times.present(performance.now())
         presented=number
+        if(capture?.indexed){
+            const {pixels}=await import('./replay.mjs')
+            const body=await pixels(ex.device,ex.backBufferTexture)
+            const result=await fetch('./scene-'+sceneFrames,{method:'POST',body})
+            if(!result.ok)throw Error('scene readback failed')
+            if(++sceneFrames===4)return true
+        }
         let clicks=[]
         if(number%15===0){
             const {pixels}=await import('./replay.mjs')
