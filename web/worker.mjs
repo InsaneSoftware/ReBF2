@@ -2,11 +2,11 @@ import {timing} from './timing.mjs'
 import {profiles,localAccount} from './profiles.mjs'
 import {load} from './boot.mjs'
 import {initialize} from './gpu.mjs'
-self.onmessage=async ({data:{canvas,sceneCapture,smoke,replayMode,d3dx,frameLimit,account,beforeReload,oman,control,longRun,audioEnabled}})=>{
+self.onmessage=async ({data:{canvas,sceneCapture,continueAfterCapture,smoke,replayMode,d3dx,frameLimit,account,beforeReload,oman,control,longRun,audioEnabled}})=>{
 try {
     const times=timing(performance.now())
     let capture
-    const gpu=await initialize(canvas,sceneCapture?{record(name,data){capture.record(name,data)}}:null)
+    const gpu=await initialize(canvas,sceneCapture?{record(name,data){capture?.record(name,data)}}:null)
     if(sceneCapture){
         const module=await import('./scene_capture.mjs')
         capture=module.sceneCapture(data=>{
@@ -67,7 +67,10 @@ try {
             const body=await pixels(ex.device,ex.backBufferTexture)
             const result=await fetch('./scene-'+sceneFrames,{method:'POST',body})
             if(!result.ok)throw Error('scene readback failed')
-            if(++sceneFrames===4)return true
+            if(++sceneFrames===4){
+                if(!continueAfterCapture)return true
+                capture=null
+            }
         }
         let clicks=[]
         if(number%15===0){
