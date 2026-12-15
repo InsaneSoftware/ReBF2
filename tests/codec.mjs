@@ -24,3 +24,15 @@ for(const n of [13,5000000]){
     assert(inflateRawSync(guest.subarray(1024,1024+get(p+20))).equals(bytes))
     assert.equal(call('deflateEnd',p),0)
 }
+// Reserved block type, truncated block, then reuse the same guest z_stream.
+// A failed read must not poison the next load.
+const good=deflateRawSync(Buffer.from('archive'))
+for(const [input,status] of [[Buffer.of(7),-3],[good.subarray(0,-1),-5],[good,1]]){
+    guest.set(input,1024)
+    put(p,1024);put(p+4,input.length);put(p+12,8192);put(p+16,256)
+    assert.equal(call('inflateInit2_',p,-15,64,56),0)
+    assert.equal(call('inflate',p,4),status)
+    if(status===1)assert.equal(Buffer.from(guest.subarray(8192,8192+get(p+20))).toString(),'archive')
+    assert.equal(call('inflateEnd',p),0)
+    assert.equal(get(p+28),0)
+}

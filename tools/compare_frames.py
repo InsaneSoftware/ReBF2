@@ -4,7 +4,7 @@ import argparse
 import hashlib
 import json
 from common import save,digest
-from draw_diff import compare as compare_draws
+from draw_diff import compare as compare_draws, read_frame
 
 
 def compare(run, replay):
@@ -27,7 +27,7 @@ def compare(run, replay):
             raise ValueError('frame alignment '+str(index))
         name=f'{index:06d}.rgba'
         live=(run/'live'/name).read_bytes()
-        rendered=(Path(replay['directory'])/name).read_bytes()
+        rendered=read_frame(Path(replay['directory'])/name,len(live))
         width,height=a['width'],a['height']
         if len(live)!=width*height*4 or len(live)!=len(rendered) or digest(rendered)!=b['sha256']:
             raise ValueError('invalid frame '+str(index))

@@ -1,6 +1,7 @@
 """Offline checks only. Never infer playability from these results."""
 from pathlib import Path
 import tempfile
+import gzip
 import unittest
 import sys
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]/'tools'))
@@ -22,6 +23,10 @@ class Regression(unittest.TestCase):
                 for n in ['0001.rgba','0002.rgba']:
                     (p/n).write_bytes(bytes(8))
             self.assertIsNone(compare(a,b,2,1,out))
+            frame=b/'0001.rgba'
+            frame.with_suffix('.rgba.gz').write_bytes(gzip.compress(frame.read_bytes()))
+            frame.unlink()
+            self.assertIsNone(compare(a,b,2,1,out))
             (b/'0002.rgba').write_bytes(bytes(7)+bytes([255]))
             self.assertEqual(compare(a,b,2,1,out), ('0002.rgba',1))
             self.assertTrue(out.read_bytes().endswith(bytes([255,0,255])))
@@ -42,6 +47,10 @@ class Regression(unittest.TestCase):
                 (p/'000000.rgba').write_bytes(bytes(8))
                 (p/'draws-0'/'000000.rgba').write_bytes(bytes(8))
             self.assertEqual(compare_frames(root,replay)['drawsCompared'],{0:1})
+            raw=root/'replay'/'000000.rgba'
+            raw.with_suffix('.rgba.gz').write_bytes(gzip.compress(raw.read_bytes()))
+            raw.unlink()
+            self.assertEqual(compare_frames(root,replay)['differingPixels'],0)
             # Identical final frames must not mask a transient draw mismatch.
             (root/'live'/'draws-0'/'000000.rgba').write_bytes(bytes([1])+bytes(7))
             with self.assertRaisesRegex(ValueError,'frame 0 batch 1 draw 000000.rgba'):

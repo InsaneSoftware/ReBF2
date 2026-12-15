@@ -1,4 +1,9 @@
 export function mount({list,read}){
+    function range(index,pos,size){
+        const data=read(index,pos,size)
+        if(!(data instanceof Uint8Array)||data.length!==size)throw Error('invalid asset range '+index)
+        return data
+    }
     const spelling=new Map(),files=new Map(),dirs=new Set(),used=new Set()
     const norm=p=>{
         if(p.startsWith(String.raw`\\?`+String.fromCharCode(92)))p=p.slice(4)
@@ -63,16 +68,16 @@ export function mount({list,read}){
             // MSVCRT may read a ZIP directory in very small increments.
             if(!f.data&&n>0&&n<65536){
                 if(!h.cache||pos<h.start||pos+n>h.start+h.cache.length){
+                    h.cache=range(f.i,pos,Math.min(65536,f.size-pos))
                     h.start=pos
-                    h.cache=read(f.i,pos,Math.min(65536,f.size-pos))
                 }
                 h.pos+=n
-                return h.cache.slice(pos-h.start,h.pos-h.start)
+                return Uint8Array.prototype.slice.call(h.cache,pos-h.start,h.pos-h.start)
             }
             const out=new Uint8Array(n)
             for(let j=0;j<n;j+=4194304){
                 const len=Math.min(n-j,4194304)
-                out.set(f.data?f.data.subarray(pos+j,pos+j+len):read(f.i,pos+j,len),j)
+                out.set(f.data?f.data.subarray(pos+j,pos+j+len):range(f.i,pos+j,len),j)
             }
             h.pos+=n;return out
         },

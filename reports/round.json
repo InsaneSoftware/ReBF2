@@ -1,0 +1,650 @@
+{
+  "browser": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.0.0 Safari/537.36",
+  "video": {
+    "size": 462,
+    "sha256": "af1dcb369b9f245a213f217eb57f474d5ae576ed65af7db55b695db98cdaa28e"
+  },
+  "surfaces": [
+    {
+      "id": 177657600,
+      "width": 800,
+      "height": 600,
+      "color": "bgra8unorm",
+      "depth": "depth24plus-stencil8"
+    }
+  ],
+  "elapsedMs": 4266355,
+  "timing": {
+    "presents": 10665,
+    "firstPresentMs": 87905.80000000447,
+    "intervals": 10664,
+    "p50Ms": 149.60000000149012,
+    "p95Ms": 869.5,
+    "p99Ms": 1807.1999999955297
+  },
+  "memory": {
+    "peakTreeRSSKiB": 1585088,
+    "samples": 4261,
+    "intervalMs": 1000
+  },
+  "wasmBytes": 1090519040,
+  "heapBytes": 847820048,
+  "audio": {
+    "uploads": 61154,
+    "bytes": 470668708,
+    "plays": 9759,
+    "errors": 0,
+    "signalBuffers": 61119,
+    "listenerGain": 1,
+    "maxPlayingGain": 1
+  },
+  "offlineAudio": {
+    "peak": 0.32827770709991455,
+    "nonzero": 959998,
+    "rate": 48000,
+    "frames": 480000
+  },
+  "stats": {
+    "shadersTranslated": 1189,
+    "shaderTranslationFailures": 0,
+    "drawCalls": 671821,
+    "indexedDrawCalls": 828813,
+    "presents": 10665
+  },
+  "errors": [],
+  "steps": 42277309620,
+  "stop": "frame limit",
+  "navigation": [
+    {
+      "state": "menu",
+      "number": 180,
+      "x": 335,
+      "y": 14
+    },
+    {
+      "state": "maps",
+      "number": 210,
+      "x": 84,
+      "y": 343
+    },
+    {
+      "state": "selection",
+      "number": 255,
+      "x": 726,
+      "y": 584
+    },
+    {
+      "state": "loading",
+      "number": 1365,
+      "code": "Escape"
+    },
+    {
+      "state": "joined",
+      "number": 1425,
+      "signature": "026b09fe84eb6050116a5869600c1234b358a002340bf5967a7941e94606ff84"
+    },
+    {
+      "state": "selected",
+      "number": 1440,
+      "signature": "07cfd3d7fb2f7ef43195b1905feb7402d4b419e91e800ecda5343c9b282a245d"
+    }
+  ],
+  "events": [
+    [
+      "attach",
+      "bf2audio.dll"
+    ],
+    [
+      "attach",
+      "d3dx9_25.dll"
+    ],
+    [
+      "attach",
+      "textureatlasbuilder.dll"
+    ],
+    [
+      "attach",
+      "pcregexp.dll"
+    ],
+    [
+      "attach",
+      "renddx9.dll"
+    ],
+    [
+      "attach",
+      "swiffplayer.dll"
+    ],
+    [
+      "detach",
+      "swiffplayer.dll"
+    ],
+    [
+      "attach",
+      "d3dx9_24.dll"
+    ],
+    [
+      "attach",
+      "aidll.dll"
+    ],
+    [
+      "attach",
+      "swiffplayer.dll"
+    ],
+    [
+      "detach",
+      "swiffplayer.dll"
+    ],
+    [
+      "attach",
+      "swiffplayer.dll"
+    ],
+    [
+      "detach",
+      "swiffplayer.dll"
+    ],
+    [
+      "attach",
+      "swiffplayer.dll"
+    ],
+    [
+      "detach",
+      "aidll.dll"
+    ],
+    [
+      "detach",
+      "swiffplayer.dll"
+    ],
+    [
+      "attach",
+      "aidll.dll"
+    ],
+    [
+      "attach",
+      "swiffplayer.dll"
+    ],
+    [
+      "detach",
+      "swiffplayer.dll"
+    ]
+  ],
+  "input": {
+    "mouse": {
+      "queued": 22,
+      "read": 22,
+      "dropped": 0,
+      "polls": 3731
+    },
+    "keyboard": {
+      "queued": 20,
+      "read": 20,
+      "dropped": 0,
+      "polls": 7811
+    }
+  },
+  "samples": {
+    "first": {
+      "frame": 1515,
+      "heapBytes": 779590496,
+      "indexedDrawCalls": 27859,
+      "sha256": "3f2d7e05b826e92563a815ff4222a07c661e980233d8d757b691084e6bf51627"
+    },
+    "turn": {
+      "frame": 1545,
+      "heapBytes": 779807328,
+      "indexedDrawCalls": 33665,
+      "sha256": "f6e7944ccd5c0157388fc3609f867b49ff6f4a0befdcb0b8eb4c1193c326e853"
+    },
+    "move": {
+      "frame": 1590,
+      "heapBytes": 780050800,
+      "indexedDrawCalls": 42476,
+      "sha256": "daec29386a7020c65642b2874b638b28924be3284bedfd431148a1d1ccb73731"
+    },
+    "focus": {
+      "frame": 1620,
+      "heapBytes": 780205728,
+      "indexedDrawCalls": 48238,
+      "sha256": "de3164c9e1d712359b24708498c45c33bc83164364bacdbee17f62a94eaad235"
+    },
+    "resumed": {
+      "frame": 1680,
+      "heapBytes": 780274960,
+      "indexedDrawCalls": 60718,
+      "sha256": "ac9e529520389bb588e7d6f76c85f8b9f05bace5018283ce76bb64c1c9db4c6a"
+    },
+    "ai": {
+      "frame": 2055,
+      "heapBytes": 780940816,
+      "indexedDrawCalls": 147123,
+      "sha256": "ff8dfe0b12d86973ddefe30ee849007c8c3c46f0c364824993bcf67f19e43a67"
+    },
+    "won": {
+      "frame": 4545,
+      "heapBytes": 787855792,
+      "indexedDrawCalls": 709142,
+      "sha256": "0bfbc7b9bbd098eca7e6dc81c38307f0640d9cb7761c82a2fe1d82d020502541"
+    },
+    "score": {
+      "frame": 4605,
+      "heapBytes": 800114656,
+      "indexedDrawCalls": 716738,
+      "sha256": "bc628da2b0eb50d6f6ce7461a5c5addcb17e2cb025bc93f378fcbaf301e37d15"
+    },
+    "menu": {
+      "frame": 6615,
+      "heapBytes": 802749600,
+      "indexedDrawCalls": 745570,
+      "sha256": "b6c4a0871d0cce3986342c94649a39a842b726109ce3662e61ff537efc859d48"
+    },
+    "reentry": {
+      "frame": 10650,
+      "heapBytes": 847819120,
+      "indexedDrawCalls": 826081,
+      "sha256": "29e96e6913b1ec42e1b267edeeaaa886635d0601b0ae5f22d3490a5a8ad3e5b1"
+    }
+  },
+  "actions": [
+    {
+      "number": 27,
+      "type": "mousedown",
+      "position": [
+        320,
+        185
+      ],
+      "dx": 0,
+      "dy": 0
+    },
+    {
+      "number": 30,
+      "type": "mouseup",
+      "position": [
+        320,
+        185
+      ],
+      "dx": 0,
+      "dy": 0
+    },
+    {
+      "number": 82,
+      "type": "mousedown",
+      "position": [
+        530,
+        414
+      ],
+      "dx": 0,
+      "dy": 0
+    },
+    {
+      "number": 85,
+      "type": "mouseup",
+      "position": [
+        530,
+        414
+      ],
+      "dx": 0,
+      "dy": 0
+    },
+    {
+      "number": 182,
+      "type": "mousedown",
+      "position": [
+        335,
+        14
+      ],
+      "dx": 0,
+      "dy": 0
+    },
+    {
+      "number": 185,
+      "type": "mouseup",
+      "position": [
+        335,
+        14
+      ],
+      "dx": 0,
+      "dy": 0
+    },
+    {
+      "number": 237,
+      "type": "mousedown",
+      "position": [
+        84,
+        343
+      ],
+      "dx": 0,
+      "dy": 0
+    },
+    {
+      "number": 240,
+      "type": "mouseup",
+      "position": [
+        84,
+        343
+      ],
+      "dx": 0,
+      "dy": 0
+    },
+    {
+      "number": 292,
+      "type": "mousedown",
+      "position": [
+        726,
+        584
+      ],
+      "dx": 0,
+      "dy": 0
+    },
+    {
+      "number": 295,
+      "type": "mouseup",
+      "position": [
+        726,
+        584
+      ],
+      "dx": 0,
+      "dy": 0
+    },
+    {
+      "number": 1365,
+      "type": "keydown",
+      "code": "Escape"
+    },
+    {
+      "number": 1370,
+      "type": "keyup",
+      "code": "Escape"
+    },
+    {
+      "number": 1425,
+      "type": "mousemove",
+      "dx": 87,
+      "dy": 103
+    },
+    {
+      "number": 1430,
+      "type": "mousedown",
+      "position": [
+        726,
+        584
+      ],
+      "dx": 0,
+      "dy": 0
+    },
+    {
+      "number": 1433,
+      "type": "mouseup",
+      "position": [
+        726,
+        584
+      ],
+      "dx": 0,
+      "dy": 0
+    },
+    {
+      "number": 1483,
+      "type": "mousemove",
+      "dx": 184,
+      "dy": 103
+    },
+    {
+      "number": 1487,
+      "type": "keydown",
+      "code": "Enter"
+    },
+    {
+      "number": 1491,
+      "type": "keyup",
+      "code": "Enter"
+    },
+    {
+      "number": 1530,
+      "type": "mousemove",
+      "dx": 235,
+      "dy": 0
+    },
+    {
+      "number": 1552,
+      "type": "keydown",
+      "code": "KeyW"
+    },
+    {
+      "number": 1587,
+      "type": "keyup",
+      "code": "KeyW"
+    },
+    {
+      "number": 1635,
+      "type": "blur"
+    },
+    {
+      "number": 1643,
+      "type": "focus"
+    },
+    {
+      "number": 1655,
+      "type": "mousemove",
+      "dx": 165,
+      "dy": -10
+    },
+    {
+      "number": 4590,
+      "type": "keydown",
+      "code": "Escape"
+    },
+    {
+      "number": 4595,
+      "type": "keyup",
+      "code": "Escape"
+    },
+    {
+      "number": 4725,
+      "type": "keydown",
+      "code": "Escape"
+    },
+    {
+      "number": 4730,
+      "type": "keyup",
+      "code": "Escape"
+    },
+    {
+      "number": 5612,
+      "type": "mousedown",
+      "position": [
+        733,
+        584
+      ],
+      "dx": 0,
+      "dy": 0
+    },
+    {
+      "number": 5615,
+      "type": "mouseup",
+      "position": [
+        733,
+        584
+      ],
+      "dx": 0,
+      "dy": 0
+    },
+    {
+      "number": 6632,
+      "type": "mousedown",
+      "position": [
+        335,
+        14
+      ],
+      "dx": 0,
+      "dy": 0
+    },
+    {
+      "number": 6635,
+      "type": "mouseup",
+      "position": [
+        335,
+        14
+      ],
+      "dx": 0,
+      "dy": 0
+    },
+    {
+      "number": 6687,
+      "type": "mousedown",
+      "position": [
+        84,
+        343
+      ],
+      "dx": 0,
+      "dy": 0
+    },
+    {
+      "number": 6690,
+      "type": "mouseup",
+      "position": [
+        84,
+        343
+      ],
+      "dx": 0,
+      "dy": 0
+    },
+    {
+      "number": 6742,
+      "type": "mousedown",
+      "position": [
+        726,
+        584
+      ],
+      "dx": 0,
+      "dy": 0
+    },
+    {
+      "number": 6745,
+      "type": "mouseup",
+      "position": [
+        726,
+        584
+      ],
+      "dx": 0,
+      "dy": 0
+    },
+    {
+      "number": 10245,
+      "type": "keydown",
+      "code": "Escape"
+    },
+    {
+      "number": 10250,
+      "type": "keyup",
+      "code": "Escape"
+    },
+    {
+      "number": 10290,
+      "type": "mousemove",
+      "dx": 87,
+      "dy": 103
+    },
+    {
+      "number": 10295,
+      "type": "mousedown",
+      "position": [
+        726,
+        584
+      ],
+      "dx": 0,
+      "dy": 0
+    },
+    {
+      "number": 10298,
+      "type": "mouseup",
+      "position": [
+        726,
+        584
+      ],
+      "dx": 0,
+      "dy": 0
+    },
+    {
+      "number": 10348,
+      "type": "mousemove",
+      "dx": 184,
+      "dy": 103
+    },
+    {
+      "number": 10352,
+      "type": "keydown",
+      "code": "Enter"
+    },
+    {
+      "number": 10356,
+      "type": "keyup",
+      "code": "Enter"
+    },
+    {
+      "number": 10425,
+      "type": "keydown",
+      "code": "Enter"
+    },
+    {
+      "number": 10429,
+      "type": "keyup",
+      "code": "Enter"
+    },
+    {
+      "number": 10470,
+      "type": "mousemove",
+      "dx": -1300,
+      "dy": -1100
+    },
+    {
+      "number": 10476,
+      "type": "mousemove",
+      "dx": 420,
+      "dy": 353
+    },
+    {
+      "number": 10500,
+      "type": "mousedown",
+      "position": [
+        726,
+        584
+      ],
+      "dx": 0,
+      "dy": 0
+    },
+    {
+      "number": 10503,
+      "type": "mouseup",
+      "position": [
+        726,
+        584
+      ],
+      "dx": 0,
+      "dy": 0
+    },
+    {
+      "number": 10553,
+      "type": "keydown",
+      "code": "Enter"
+    },
+    {
+      "number": 10557,
+      "type": "keyup",
+      "code": "Enter"
+    },
+    {
+      "number": 10590,
+      "type": "mousemove",
+      "dx": 235,
+      "dy": 0
+    },
+    {
+      "number": 10596,
+      "type": "keydown",
+      "code": "KeyW"
+    },
+    {
+      "number": 10626,
+      "type": "keyup",
+      "code": "KeyW"
+    }
+  ]
+}
