@@ -55,3 +55,19 @@ rva, file, line = next(row for row in entries if row[0] == 0x43d498)
 print(root/'src/BF2.exe'/file, line)
 PY
 ~~~
+
+### S4 启动诊断
+
+在 S3 工作区保留 analysis、generated、build/verified，并启用 emsdk。以下命令只生成本机测试产物。设备创建与菜单尚未通过。
+
+~~~sh
+python3 tools/stl.py
+python3 tools/extra.py
+bash tools/extra.sh
+bash tools/link.sh
+node tests/files.mjs
+node tools/probe.mjs msvcp71.dll Memory.dll dice_py.dll BF2.exe >build/boot.json
+node tools/browser.mjs >build/browser.json
+~~~
+
+可设置 BF2_GAME 为安装目录、CHROME 为 Chrome 路径。Node 探针支持 BF2_TRACE=1。Chrome 使用临时配置、随机路径和仅回环可访问的 HTTP 服务。游戏文件只按编号从本地读取，写入只在 Worker 内存中存在。检查 records 的 reason、regs[8]、tail 和 attached。输出诊断记录不代表通过验收。复测前确保输入仍符合 S0 清单。不要发布 build、generated、analysis 或游戏文件。

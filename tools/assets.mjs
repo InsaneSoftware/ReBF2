@@ -1,0 +1,28 @@
+// Guest input is never used as a host path. Only numbered entries from this
+// fixed, local resource catalogue are visible to a client.
+import {openSync,closeSync,readSync,readdirSync,statSync} from 'node:fs'
+import {homedir} from 'node:os'
+import {join} from 'node:path'
+export function assets(root=process.env.BF2_GAME||join(homedir(),'Downloads/Battlefield 2/Battlefield 2')){
+    const list=[],files=[]
+    function visit(dir){
+        for(const e of readdirSync(join(root,dir),{withFileTypes:true})){
+            const path=dir?dir+'/'+e.name:e.name
+            if(!dir&&!['mods','python','settings','pylib-2.3.4.zip','hud_config.txt'].includes(e.name.toLowerCase()))continue
+            if(dir==='mods'&&e.name.toLowerCase()!=='bf2')continue
+            if(e.isDirectory()){visit(path);continue}
+            if(!e.isFile()||/\.(dll|exe|asi|bat|cmd|reg)$/i.test(e.name))continue
+            files.push(join(root,path));list.push({path,size:statSync(files.at(-1)).size})
+        }
+    }
+    visit('')
+    return {list,read(i,start,n){
+        if(![i,start,n].every(x=>Number.isSafeInteger(x)&&x>=0)||n>4194304||!list[i]||start+n>list[i].size)throw Error('range')
+        const fd=openSync(files[i],'r')
+        try{
+            const out=Buffer.alloc(n)
+            if(readSync(fd,out,0,n,start)!==n)throw Error('short read')
+            return out
+        }finally{closeSync(fd)}
+    }}
+}

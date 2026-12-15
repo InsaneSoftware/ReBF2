@@ -1,0 +1,56 @@
+export function mount({list,read}){
+    const files=new Map(),dirs=new Set(),used=new Set()
+    const norm=p=>{
+        const name=p.toLowerCase().replaceAll('\\','/').replace(/\/+/g,'/').replace(/\/$/,'')
+        return (name[1]===':'?name:'d:/bf2/'+name).replaceAll('/./','/')
+    }
+    list.forEach(({path,size},i)=>{
+        const k=norm(path)
+        files.set(k,{size,i})
+        for(let j=k.indexOf('/');j>=0;j=k.indexOf('/',j+1))dirs.add(k.slice(0,j))
+    })
+    return {used,stat:p=>files.get(norm(p)),dir:p=>dirs.has(norm(p)),
+        find(p){
+            const k=norm(p),j=k.lastIndexOf('/')+1,base=k.slice(0,j),mask=k.slice(j)
+            const pattern=new RegExp('^'+Array.from(mask==='*.*'?'*':mask,
+                c=>c==='*'?'.*':c==='?'?'.':'\\u'+c.charCodeAt(0).toString(16).padStart(4,'0')).join('')+'$')
+            return [...dirs,...files.keys()].filter(x=>x.startsWith(base)&&x.lastIndexOf('/')===j-1&&pattern.test(x.slice(j)))
+                .map(x=>({name:x.slice(j),attr:dirs.has(x)?16:32,size:files.get(x)?.size||0}))
+        },
+        open(p,mode){
+            const k=norm(p)
+            let f=files.get(k)
+            if(mode===1&&f||!f&&(mode===3||mode===5))return null
+            if(!f||mode===2||mode===5){f={size:0,data:new Uint8Array()};files.set(k,f)}
+            used.add(k)
+            return {f,pos:0}
+        },
+        read(h,n){
+            const {f,pos}=h
+            n=Math.min(n,Math.max(f.size-pos,0))
+            if(n>64*1024*1024)throw Error('large read')
+            // MSVCRT may read a ZIP directory in very small increments.
+            if(!f.data&&n>0&&n<65536){
+                if(!h.cache||pos<h.start||pos+n>h.start+h.cache.length){
+                    h.start=pos
+                    h.cache=read(f.i,pos,Math.min(65536,f.size-pos))
+                }
+                h.pos+=n
+                return h.cache.slice(pos-h.start,h.pos-h.start)
+            }
+            const out=new Uint8Array(n)
+            for(let j=0;j<n;j+=4194304){
+                const len=Math.min(n-j,4194304)
+                out.set(f.data?f.data.subarray(pos+j,pos+j+len):read(f.i,pos+j,len),j)
+            }
+            h.pos+=n;return out
+        },
+        write(h,data){
+            const {f,pos}=h
+            if(!f.data||pos+data.length>16777216)throw Error('unsupported overlay write')
+            if(pos+data.length>f.size){
+                const next=new Uint8Array(pos+data.length);next.set(f.data);f.data=next;f.size=next.length
+            }
+            f.data.set(data,pos);h.pos+=data.length
+        }}
+}

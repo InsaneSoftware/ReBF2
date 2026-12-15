@@ -1,0 +1,68 @@
+#include "x86.h"
+
+using Block = void(*)(X86*);
+Block bf2_lookup(unsigned);
+Block stl_lookup(unsigned);
+Block extra_lookup(unsigned);
+static X86 cpu;
+alignas(16) static uint8_t arena[GUEST_SIZE];
+uint8_t *g_mem = arena;
+uint32_t g_watch_len, g_watch_base, g_dirty_count, recomp_frame_watch;
+RecompDirty g_dirty[RECOMP_DIRTY_SLOTS];
+const int recomp_resumable_stacks = 1;
+static unsigned pending, fault, last_pc, steps;
+static bool called;
+
+// Each shard ends at CALL. Defer the callee to the outer loop and ignore
+// the synthetic continuation jump. RET already pops the guest return PC.
+void recomp_call(X86*, unsigned t) { called=true; pending=t; }
+void recomp_shim_call(X86*c,unsigned t){recomp_call(c,t);}
+void recomp_jump(X86*c,unsigned t){if(!called)c->eip=t;}
+void recomp_unknown_call(X86*,unsigned){if(!called)fault=2;}
+void recomp_callback_return(X86*){}
+int recomp_is_call_return(unsigned){__builtin_trap();}
+int recomp_module_is_call_return(unsigned){__builtin_trap();}
+int recomp_index_of(unsigned){__builtin_trap();}
+int recomp_module_lookup(unsigned){__builtin_trap();}
+void recomp_int(X86*,unsigned v){fault=0x100+v;}
+void recomp_div_error(X86*,unsigned){fault=3;}
+extern "C" double ticks();
+void recomp_rdtsc(X86*c){
+    uint64_t t=(uint64_t)ticks();
+    c->r[R_EAX]=(uint32_t)t;
+    c->r[R_EDX]=(uint32_t)(t>>32);
+}
+void recomp_cpuid(X86*){fault=5;}
+void recomp_backedge_poll(){if(++steps>400000000)__builtin_trap();}
+int recomp_rep_bulk(X86*,unsigned,int){return 0;} // use inline scalar path
+void recomp_watch_hit(unsigned,unsigned,uint64_t){__builtin_trap();}
+
+extern "C" {
+unsigned guest(){return (unsigned)arena;}
+unsigned regs(){return (unsigned)&cpu;}
+unsigned control_addr(){return (unsigned)&cpu.fpu_cw;}
+unsigned last(){return last_pc;}
+unsigned count(){return steps;}
+void enter(unsigned pc,unsigned sp) {
+    cpu={}; fault=steps=last_pc=0;
+    cpu.eip=pc; cpu.r[R_ESP]=sp; cpu.fs_base=GUEST_TEB_BASE;
+    cpu.fpu_cw=0x37f; cpu.fpu_tag=0xffff; cpu.eflags_misc=0x202;
+}
+// 0 slice completed, 1 import, 10 returned, other values are explicit errors
+unsigned run(unsigned budget) {
+    while(budget-- && !fault) {
+        unsigned pc=cpu.eip;
+        if(pc==GUEST_RETURN_SENTINEL)return 10;
+        if(pc>=GUEST_SHIM_BASE && pc<GUEST_SHIM_END)return 1;
+        Block fn=(pc>=0xc00000 && pc<0xd00000)?stl_lookup(pc):bf2_lookup(pc);
+        if(!fn)fn=extra_lookup(pc); if(!fn)return 6;
+        called=false;last_pc=pc;++steps;
+        fn(&cpu);
+        if(called)cpu.eip=pending;
+        if(cpu.r[R_ESP]<GUEST_STACK_TOP-GUEST_STACK_SIZE || cpu.r[R_ESP]>GUEST_STACK_TOP)return 7;
+    }
+    return fault;
+}
+}
+extern "C" double pop_float(){double v=ST(&cpu,0);fdrop(&cpu);return v;}
+extern "C" void push_float(double v){fpush(&cpu,v);}

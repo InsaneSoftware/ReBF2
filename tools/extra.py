@@ -1,0 +1,85 @@
+"""Static follow-up for callbacks passed as relocated immediate arguments."""
+from common import BASE, MODULES, module
+from lift import translator, emit, kit
+import json, re, os, subprocess
+from pathlib import Path
+from collections import deque
+from concurrent.futures import ProcessPoolExecutor
+
+folder=Path('build/extra')
+folder.mkdir(parents=True,exist_ok=True)
+
+def extra(name):
+    base=BASE[name]
+    image=kit.Image(module(name),base)
+    tr=translator(image)
+    path=Path('analysis/bf2-150')/name
+    known={base+a for run in json.loads((path/'cfg.json').read_bytes())['runs'] for a,_ in run}
+    # A callback may be stored into an object or a stack slot by MOV r/m32, imm32.
+    entries=set()
+    for f in path.glob('*.cpp'):
+        entries.update(int(a,16) for a in re.findall(r'void fn_([a-f0-9]{8})',f.read_text()))
+    pending=deque()
+    for f in path.glob('*.cpp'):
+        for site,value in re.findall(r'/\* ([0-9a-f]{8}) MOV [^,]+,0x([0-9a-f]+) \*/',f.read_text()):
+            addr=int(value,16)
+            if name=='BF2.exe' and image.is_exec(addr) and addr not in known and addr-base not in (0x34c0b0,0x34d0b0,0x34daf0):
+                pending.append(addr)
+    for site in sorted(tr.slots):
+        if image.data[site-1] in (104,*range(184,192)) and base+site-1 in known:
+            addr=image.rd32(base+site)
+            if image.is_exec(addr) and addr not in known:pending.append(addr)
+    # Additional observed callbacks use the same locked VA layout.
+    if name=='BF2.exe':pending.append(0x7f2ed0)
+    seen=set()
+    targets=set()
+    lines=['#include "x86.h"','#include "intrinsics.h"']
+    while pending:
+        pc=pending.popleft()
+        if pc in entries or pc in seen:continue
+        if not image.is_exec(pc):raise ValueError(hex(pc))
+        seen.add(pc)
+        off=pc-base
+        _,size,op,args=next(image.md.disasm_lite(image.data[off:off+15],pc,1))
+        body=emit(tr,[[off,size]])
+        lines.extend(body)
+        for t in re.findall(r'recomp_(?:call|jump)\(c,\s*(0x[0-9a-f]+)u\)',' '.join(body)):
+            pending.append(int(t,16))
+            targets.add(int(t,16))
+    if tr.unmodelled:raise ValueError(tr.unmodelled[:4])
+    print(name,len(seen),flush=True)
+    return lines,sorted(seen),targets & known
+
+def write_table(all_entries):
+    with (folder/'table.cpp').open('w') as f:
+        print('#include "x86.h"\nusing Block=void(*)(X86*);',file=f)
+        for a in sorted(all_entries):print(f'void fn_{a:08x}(X86*);',file=f)
+        print('static const struct Entry {unsigned pc;Block fn;} entries[]={',file=f)
+        for a in sorted(all_entries):print(f'{{0x{a:x},fn_{a:08x}}},',file=f)
+        print('''};
+Block extra_lookup(unsigned pc){
+    unsigned l=0,h=sizeof(entries)/sizeof(Entry);
+    while(l<h){
+        unsigned m=(l+h)/2;
+        if(entries[m].pc==pc)return entries[m].fn;
+        if(entries[m].pc<pc)l=m+1;else h=m;
+    }
+    return nullptr;
+}''',file=f)
+
+if __name__=='__main__':
+    with ProcessPoolExecutor(5) as pool:
+        parts=list(pool.map(extra,MODULES))
+    all_entries=set()
+    for i,(lines,entries,refs) in enumerate(parts):
+        if not entries:continue
+        all_entries.update(entries)
+        for j in range(0,len(entries),4000):
+            chunk=entries[j:j+4000]
+            code=['#include "x86.h"','#include "intrinsics.h"']
+            # Each generated instruction has a standalone entry.
+            if not j:
+                bodies={int(x[:8],16):'void fn_'+x for x in '\n'.join(lines).split('void fn_')[1:]}
+            code.extend(bodies[a] for a in chunk)
+            (folder/f'unit{i}_{j}.cpp').write_text('\n'.join(code))
+    write_table(all_entries)
