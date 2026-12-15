@@ -29,3 +29,11 @@ counts, buffer slice hashes, viewport, first four vertex constant registers
 and texture descriptors including last level-zero upload hashes. This rules
 out omitted terrain submissions in this frame. It does not prove equality
 of GPU state, render target contents or every shader constant.
+
+## 3. GPU 常量缓存
+
+在同一份 Worker 回放中，第 174 次绘制后的建筑已不完整，第 201 次绘制后仍无道路。补发视口、关闭深度测试和剔除均未恢复地形。对比 XP 和 Worker 两端实际绑定的 WebGPU 缓冲区，发现第 190 次绘制的顶点常量 c9.w 在两份输入中都是 0，但 GPU 读到的值分别为 0 和 -256。后者沿用了第 175 次绘制的地形块位置。
+
+Worker 直接调用处理函数，绕过了批处理路径在非绘制命令前执行的 advanceDrawState。寄存器数组虽已更新，同一着色器的下一次绘制仍可复用上次上传的常量。只恢复这一步，原回放的道路、坡地、建筑与起重机即出现。保留连续无状态变化绘制的缓存复用。
+
+用 `node tests/gpu_draw_state.mjs` 验证同一着色器连续更新 c9.w 的情形。测试使用本地 v86 的常量处理函数与缓存版本逻辑。

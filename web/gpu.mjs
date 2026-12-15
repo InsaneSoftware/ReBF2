@@ -5,6 +5,20 @@ export const scripts=['webgpu_host','d3d9_shader_pipeline','d9wg_protocol','d9wg
     'd9wg_ffp','d9wg_pipeline_state','d9wg_draw_recorder','d9wg_frame_replayer',
     'd9wg_present','d3d9_executor','ddraw_ops']
 
+// submit() normally advances the program/uniform cache before dispatch.
+// Worker commands bypass the batch decoder but still share its uniform ring.
+export function directDispatch(executor,OP){
+    const ops=new Map(Object.entries(OP).map(([key,id])=>[key.replaceAll('_',''),id]))
+    return (name,data,metadata)=>{
+        const opcode=ops.get(name.toUpperCase()),handler=executor['on'+name]
+        if(opcode===undefined||!handler)throw Error('no D9WG handler '+name)
+        const view=new DataView(data.buffer,data.byteOffset,data.length)
+        if(opcode<OP.DRAW_PRIMITIVE||opcode>OP.DRAW_INDEXED_PRIMITIVE_UP)
+            executor.advanceDrawState(opcode,view,0)
+        return handler.call(executor,data,view,0,data.length,metadata)
+    }
+}
+
 export async function initialize(canvas,capture){
     for(const script of scripts)await import('./gpu/'+script+'.js')
     const executor=new globalThis.D3D9WebGPUExecutor(canvas,{useShaderWorker:false})
@@ -13,6 +27,7 @@ export async function initialize(canvas,capture){
     device.addEventListener('uncapturederror',e=>errors.push(e.error.message))
     device.lost.then(info=>errors.push('device lost '+info.message))
     device.pushErrorScope('validation')
+    const dispatch=directDispatch(executor,globalThis.D9WGProtocol.OP)
     const surfaces=[]
     let pending
     function command(name,fields,metadata){
@@ -38,9 +53,7 @@ export async function initialize(canvas,capture){
             if(offset!==undefined)new DataView(data.buffer).setUint32(offset,payload.length,true)
         }
         capture?.record(name,data)
-        const handler=executor['on'+name]
-        if(!handler)throw Error('no D9WG handler '+name)
-        const result=handler.call(executor,data,new DataView(data.buffer,data.byteOffset,data.length),0,data.length,metadata)
+        const result=dispatch(name,data,metadata)
         if(name==='Present'){
             executor.finishFrame(true)
             pending=executor.checkpointIdle()
