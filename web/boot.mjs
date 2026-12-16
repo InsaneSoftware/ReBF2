@@ -324,7 +324,8 @@ export async function load(read,assets,options={}){
     // code, function table or host pointers are restored from the snapshot.
     const cpuBytes=new Uint8Array(w.memory.buffer,w.regs(),w.cpu_bytes())
     w.enter(0,0)
-    const threads=scheduler({cpu:cpuBytes,blank:cpuBytes.slice(),guest,teb,get,put})
+    const scheduleStats=options.profile?.time?{attempts:0,kept:0,saves:0,restores:0,selfRestores:0}:undefined
+    const threads=scheduler({stats:scheduleStats,cpu:cpuBytes,blank:cpuBytes.slice(),guest,teb,get,put})
     let quantum=0
     const collections={live,bins,handles,libs,classes,dirs,attached,used:fs.used}
     function saveRoot(){
@@ -1620,6 +1621,7 @@ export async function load(read,assets,options={}){
             steps:w.count(),reads,bytes,readMs,waitMs,frameMs,switchMs,switches,count,pcs:top(histogram),pages:top(byPage)})
         if(timed){
             const stage=options.profile.stages.at(-1)
+            stage.schedule={...scheduleStats}
             stage.wasmMs=wasmMs
             stage.inline=[...inlineTimes.values()].sort((a,b)=>b.ms-a.ms)
             inlineTimes.clear()

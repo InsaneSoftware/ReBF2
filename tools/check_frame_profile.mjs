@@ -87,6 +87,25 @@ if(inline){
     }
     assert.equal(sum(inline.filter(row=>row.name==='IDirect3DDevice9!DrawIndexedPrimitive'),r=>r.calls),benchResult.draws)
 }
-console.log(JSON.stringify({benchResult,workBands,inline,fences,queryTiming,threads:Object.fromEntries(totals),average:average(frames),
+let scheduler
+if(game.schedule){
+    scheduler=profile.stages.map((stage,i)=>{
+        const prev=profile.stages[i-1]
+        const delta=k=>stage[k]-(prev?.[k]??0)
+        const counters={}
+        for(const key of ['attempts','kept','saves','restores','selfRestores']){
+            const value=stage.schedule[key]-(prev?.schedule[key]??0)
+            assert(Number.isSafeInteger(value)&&value>=0)
+            counters[key]=value
+        }
+        const {attempts,kept,saves,restores,selfRestores}=counters
+        assert.equal(kept+restores,delta('switches'))
+        assert(kept+saves<=attempts&&kept+restores<=attempts&&selfRestores<=restores)
+        // Includes time spent waiting when no guest thread was runnable.
+        return {label:stage.label,...counters,switchMs:delta('switchMs'),
+            waitMs:delta('waitMs'),tebBytes:(saves+restores)*16384}
+    })
+}
+console.log(JSON.stringify({benchResult,scheduler,workBands,inline,fences,queryTiming,threads:Object.fromEntries(totals),average:average(frames),
     slowestPercent:average(ordered.slice(0,6)),slowestDecile:average(ordered.slice(0,60)),
     fasterHalf:average(ordered.slice(300)),pending:profile.stages.at(-1).pending},null,2))

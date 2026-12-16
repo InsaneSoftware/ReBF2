@@ -1,6 +1,6 @@
 // Cooperative guest execution at static block boundaries. All threads share the
 // guest address space, with distinct stacks, CPU images and TEB contents.
-export function scheduler({cpu,blank,guest,teb,get,put,now=()=>performance.now()}){
+export function scheduler({cpu,blank,guest,teb,get,put,stats,now=()=>performance.now()}){
     const area=guest.subarray(teb,teb+0x4000)
     const registers=new DataView(cpu.buffer,cpu.byteOffset,cpu.byteLength)
     const main={saved:blank.slice(),local:new Uint8Array(area.length),id:1,top:0xf000000,bottom:0xee00000,kind:'thread'}
@@ -38,6 +38,7 @@ export function scheduler({cpu,blank,guest,teb,get,put,now=()=>performance.now()
         if(sp<t.bottom||sp>t.top)throw Error('stack overflow thread '+t.id)
     }
     function schedule(){
+        if(stats)stats.attempts++
         // A runnable thread with only sleeping or suspended peers will
         // resume itself. Leave its CPU and 16 KiB TEB live. Event and
         // lock tests, timeouts and retiring threads use the normal path.
@@ -52,6 +53,7 @@ export function scheduler({cpu,blank,guest,teb,get,put,now=()=>performance.now()
                 }
             }
             if(alone){
+                if(stats)stats.kept++
                 checkStack(current)
                 return true
             }
@@ -59,6 +61,7 @@ export function scheduler({cpu,blank,guest,teb,get,put,now=()=>performance.now()
         if(!current.done){
             // Keep independent per-thread snapshots across quanta. A wait
             // may modify the saved return value even on a self-switch.
+            if(stats)stats.saves++
             current.saved.set(cpu)
             current.local.set(area)
         }
@@ -66,6 +69,10 @@ export function scheduler({cpu,blank,guest,teb,get,put,now=()=>performance.now()
         for(let i=1;i<=tasks.length;i++){
             const t=tasks[(start+i)%tasks.length]
             if(!ready(t))continue
+            if(stats){
+                stats.restores++
+                if(t===current)stats.selfRestores++
+            }
             current=t
             cpu.set(t.saved);area.set(t.local)
             checkStack(t)
