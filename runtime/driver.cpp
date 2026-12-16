@@ -94,7 +94,9 @@ void recomp_shim_call(X86*c,unsigned t){recomp_call(c,t);}
 void recomp_jump(X86*c,unsigned t){if(!called)c->eip=t;}
 #endif
 void recomp_unknown_call(X86*,unsigned){if(!called)fault=2;}
+#ifndef BF2_STATIC_RUNTIME
 void recomp_callback_return(X86*){}
+#endif
 int recomp_is_call_return(unsigned){__builtin_trap();}
 int recomp_module_is_call_return(unsigned){__builtin_trap();}
 int recomp_index_of(unsigned){__builtin_trap();}
