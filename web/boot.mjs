@@ -1452,6 +1452,7 @@ export async function load(read,assets,options={}){
     // entries include synchronous D3D work. Inline services count as Wasm.
     const timed=options.profile?.time
     const hostTimes=new Map()
+    const transitions=histogram&&!timed?new Map():null
     let wasmMs=0,hostMs=0
     const stageStart=performance.now()
     function measure(label){
@@ -1474,6 +1475,12 @@ export async function load(read,assets,options={}){
             stage.host=[...hostTimes.values()].sort((a,b)=>b.ms-a.ms).slice(0,32)
             hostTimes.clear()
         }
+        if(transitions){
+            // Keep numeric PCs only. Never snapshot RAM or guest arguments.
+            const topEdges=[...transitions].sort((a,b)=>b[1]-a[1]).slice(0,40000)
+            options.profile.stages.at(-1).edges=topEdges.map(([pair,n])=>[...pair.split(':').map(Number),n])
+            transitions.clear()
+        }
         histogram.clear()
     }
     function runSlice(){
@@ -1488,6 +1495,10 @@ export async function load(read,assets,options={}){
             if(sampled<=0){
                 const pc=w.last()
                 histogram.set(pc,(histogram.get(pc)||0)+1)
+                if(status===0&&r[8]!==0){
+                    const pair=pc+':'+r[8]
+                    transitions.set(pair,(transitions.get(pair)||0)+1)
+                }
                 if(pc===0x83a368||pc===0x83a38e||pc===0x83a620||pc===0x83a62b){
                     const edges=options.profile.fileTargets??={}
                     const key=hex(pc)+'->'+hex(r[8])
