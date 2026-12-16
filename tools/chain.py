@@ -161,6 +161,17 @@ def chain(source, manifest=None, groups=None, hints=None, external=False, public
         owner = (owner_prefix or ('bf2_hot_' if external else 'group_'))+group[0][1]
         linkage = '' if external else 'static '
         labels = {m[1] for m in group}
+        # Inline short straight-line leaves only at predicted hot calls.
+        # Keep the original load of the return address, including cases
+        # where the caller's stack aliases a guest operand.
+        leaves = {}
+        if hints:
+            for leaf in group:
+                code = leaf[2]
+                if (code.count('/*')<=6 and code.count('return;')==1
+                    and 'recomp_return(c); return;' in code and 'goto ' not in code
+                    and 'recomp_call(' not in code and 'recomp_jump(' not in code):
+                    leaves[leaf[1]]=code
         # Private copies in a later group may lack a prefix's final label.
         local_shortcuts = {**shortcuts, **verified_prefixes(group)}
         result.append(f'{linkage}void {owner}(X86 *RECOMP_CTX c) {{\nswitch(c->eip){{\n')
@@ -191,8 +202,19 @@ def chain(source, manifest=None, groups=None, hints=None, external=False, public
                 if lowered != body and targets:
                     call = call_tail.search(body)
                     target = call[1] or call[2]
+                    continuation = re.search(r'wr32\(c->r\[4\], (0x[0-9a-f]+)u\);\n\Z', body[:call.start()])
+                    resume = f'{int(continuation[1],16):08x}'
+                    checks = []
+                    for label in targets:
+                        action = f'goto L{label}; '
+                        if label in leaves and resume in labels and label not in local_shortcuts:
+                            back = (f'if (c->eip==0x{resume}u && bf2_next(c,0x{resume}u)) '
+                                    f'goto L{resume}; return;')
+                            action = '{\n'+leaves[label].replace('recomp_return(c); return;',
+                                'recomp_return(c); '+back)+'}\n'
+                        checks.append(f'if ({target}==0x{label}u && bf2_next(c,0x{label}u)) '+action)
                     lowered = lowered.replace(f'c->eip = {target}; return;\n    }}\n',
-                        predict(target)+f'c->eip = {target}; return;\n    }}\n')
+                        ''.join(checks)+f'c->eip = {target}; return;\n    }}\n')
                 body = lowered
             else:
                 body = jump.sub(branch, body)

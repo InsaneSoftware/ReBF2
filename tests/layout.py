@@ -74,3 +74,13 @@ with TemporaryDirectory() as folder:
             pass
         else:
             raise AssertionError('accepted invalid private edge')
+
+# With the return address in this group, emit a guarded inline copy.
+local=sample.replace('0x1234u','0x1002u')
+short=chain(local,groups=[2],hints=hints)
+assert short.count('c->eip = rd32(c->r[4]);')==2
+assert short.count('if (c->eip==0x00001002u && bf2_next(c,0x00001002u))')==2
+assert 'if (0x1000u==0x00001000u && bf2_next(c,0x00001000u)) {' in short
+assert chain(local,groups=[2]).count('c->eip = rd32(c->r[4]);')==1
+branched=local.replace('    c->eip = rd32','    if (c->r[0]) return;\n    c->eip = rd32')
+assert chain(branched,groups=[2],hints=hints).count('c->eip = rd32(c->r[4]);')==1
