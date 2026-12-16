@@ -1,0 +1,529 @@
+{
+  "cold": [
+    {
+      "ms": 17187.751708,
+      "sha256": "3a72193fb9344f76f71b63c3496a84e4a516f663c151c9e5ee1a827fa2ba5790",
+      "compileMs": 860.6999999880791,
+      "prefetchBytes": 33447568,
+      "readyMs": 987
+    },
+    {
+      "ms": 18724.94525,
+      "sha256": "3a72193fb9344f76f71b63c3496a84e4a516f663c151c9e5ee1a827fa2ba5790",
+      "compileMs": 1505.0999999940395,
+      "prefetchBytes": 33447568,
+      "readyMs": 1662.7999999970198
+    },
+    {
+      "ms": 16341.530041999999,
+      "sha256": "3a72193fb9344f76f71b63c3496a84e4a516f663c151c9e5ee1a827fa2ba5790",
+      "compileMs": 1073.199999988079,
+      "prefetchBytes": 33447568,
+      "readyMs": 1190.199999988079
+    }
+  ],
+  "results": [
+    {
+      "launchToFirstFrameMs": 18204.286334,
+      "selectionToJoinMs": 98046.69999998808,
+      "gameplay": {
+        "from": 945,
+        "to": 1545,
+        "elapsed": 29276.80000001192,
+        "fps": 20.49404306480748,
+        "steps": 1219987111,
+        "draws": 152347,
+        "presents": 601,
+        "intervals": 600,
+        "p50Ms": 46.900000005960464,
+        "p95Ms": 65.69999998807907,
+        "p99Ms": 92
+      },
+      "meets": {
+        "startup": true,
+        "load": false,
+        "fps": false
+      }
+    },
+    {
+      "launchToFirstFrameMs": 17187.751708,
+      "selectionToJoinMs": 95493.79999999702,
+      "gameplay": {
+        "from": 945,
+        "to": 1545,
+        "elapsed": 13539.5,
+        "fps": 44.314782672919975,
+        "steps": 509486087,
+        "draws": 53400,
+        "presents": 601,
+        "intervals": 600,
+        "p50Ms": 25,
+        "p95Ms": 30.400000005960464,
+        "p99Ms": 37.20000000298023
+      },
+      "meets": {
+        "startup": true,
+        "load": false,
+        "fps": false
+      }
+    },
+    {
+      "launchToFirstFrameMs": 18724.94525,
+      "selectionToJoinMs": 94415.70000000298,
+      "gameplay": {
+        "from": 945,
+        "to": 1545,
+        "elapsed": 13358.199999988079,
+        "fps": 44.91623122879845,
+        "steps": 503804578,
+        "draws": 52574,
+        "presents": 601,
+        "intervals": 600,
+        "p50Ms": 24.900000005960464,
+        "p95Ms": 28.799999997019768,
+        "p99Ms": 33.3999999910593
+      },
+      "meets": {
+        "startup": true,
+        "load": false,
+        "fps": false
+      }
+    }
+  ],
+  "profiles": {
+    "base": {
+      "startup": {
+        "elapsed": 17130.10000000894,
+        "wasmMs": 14049.600000724196,
+        "hostMs": 1624.699998781085,
+        "frameMs": 32.70000000298023,
+        "waitMs": 1005.8999999910593,
+        "switchMs": 1.2999999672174454,
+        "readMs": 50.09999996423721,
+        "steps": 1717373296,
+        "reads": 22,
+        "host": [
+          {
+            "name": "KERNEL32.dll!LoadLibraryA",
+            "calls": 3604,
+            "ms": 569.7999998927116
+          },
+          {
+            "name": "msvcrt.dll!isalpha",
+            "calls": 162556,
+            "ms": 108.99999979138374
+          },
+          {
+            "name": "msvcrt.dll!isalnum",
+            "calls": 168515,
+            "ms": 95.0999997407198
+          },
+          {
+            "name": "MSVCR71.dll!_errno",
+            "calls": 141415,
+            "ms": 89.29999995231628
+          },
+          {
+            "name": "MSVCR71.dll!fseek",
+            "calls": 64112,
+            "ms": 58.40000036358833
+          },
+          {
+            "name": "KERNEL32.dll!InitializeCriticalSection",
+            "calls": 46775,
+            "ms": 57.39999966323376
+          }
+        ]
+      },
+      "menu": {
+        "elapsed": 15586.20000000298,
+        "wasmMs": 12501.499999895692,
+        "hostMs": 1328.0999997109175,
+        "frameMs": 540.9999999850988,
+        "waitMs": 975.7999999970198,
+        "switchMs": 1049.0000001490116,
+        "readMs": 8.600000008940697,
+        "steps": 520949972,
+        "reads": 3,
+        "host": [
+          {
+            "name": "IDirect3DSwapChain9!Present",
+            "calls": 299,
+            "ms": 375.2999999374151
+          },
+          {
+            "name": "IDirect3DVertexBuffer9!Unlock",
+            "calls": 5342,
+            "ms": 340.9000001847744
+          },
+          {
+            "name": "IDirect3DDevice9!DrawPrimitive",
+            "calls": 7849,
+            "ms": 119.70000010728836
+          },
+          {
+            "name": "IDirect3DDevice9!DrawPrimitiveUP",
+            "calls": 3345,
+            "ms": 84.39999996125698
+          },
+          {
+            "name": "MSVCR71.dll!ceil",
+            "calls": 91190,
+            "ms": 55.79999993741512
+          },
+          {
+            "name": "bf2openal.dll!alSourcef",
+            "calls": 1369,
+            "ms": 47.20000018179417
+          }
+        ]
+      },
+      "loading": {
+        "elapsed": 114390.79999999702,
+        "wasmMs": 95367.70000074804,
+        "hostMs": 12048.99999910593,
+        "frameMs": 2032.4000000804663,
+        "waitMs": 97.99999995529652,
+        "switchMs": 889.0000002533197,
+        "readMs": 4205.400000140071,
+        "steps": 8071066539,
+        "reads": 1671,
+        "host": [
+          {
+            "name": "KERNEL32.dll!LoadLibraryA",
+            "calls": 12679,
+            "ms": 1790.3999991565943
+          },
+          {
+            "name": "msvcrt.dll!isalnum",
+            "calls": 2674824,
+            "ms": 1264.9000000059605
+          },
+          {
+            "name": "KERNEL32.dll!InitializeCriticalSection",
+            "calls": 896565,
+            "ms": 966.0999997854233
+          },
+          {
+            "name": "KERNEL32.dll!DeleteCriticalSection",
+            "calls": 896559,
+            "ms": 760.2999998629093
+          },
+          {
+            "name": "msvcrt.dll!isalpha",
+            "calls": 1441879,
+            "ms": 716.000000372529
+          },
+          {
+            "name": "IDirect3DSwapChain9!Present",
+            "calls": 255,
+            "ms": 707.7999999076128
+          }
+        ]
+      },
+      "deploy": {
+        "elapsed": 14614,
+        "wasmMs": 9211.200001478195,
+        "hostMs": 3673.7999977469444,
+        "frameMs": 1207.4000000357628,
+        "waitMs": 0,
+        "switchMs": 77.30000033974648,
+        "readMs": 3.5999999940395355,
+        "steps": 499901066,
+        "reads": 2,
+        "host": [
+          {
+            "name": "IDirect3DDevice9!DrawIndexedPrimitive",
+            "calls": 57643,
+            "ms": 803.7000003457069
+          },
+          {
+            "name": "IDirect3DDevice9!UpdateSurface",
+            "calls": 576,
+            "ms": 517.2000000178814
+          },
+          {
+            "name": "IDirect3DSwapChain9!Present",
+            "calls": 390,
+            "ms": 416.7999998778105
+          },
+          {
+            "name": "IDirect3DDevice9!SetVertexShaderConstantF",
+            "calls": 112904,
+            "ms": 376.1000000089407
+          },
+          {
+            "name": "IDirect3DVertexBuffer9!Unlock",
+            "calls": 10387,
+            "ms": 220.79999969899654
+          },
+          {
+            "name": "IDirect3DDevice9!DrawPrimitive",
+            "calls": 12843,
+            "ms": 146.30000011622906
+          }
+        ]
+      },
+      "game": {
+        "elapsed": 15705.09999999404,
+        "wasmMs": 10539.899999454618,
+        "hostMs": 3211.500000536442,
+        "frameMs": 1411.6000001430511,
+        "waitMs": 0,
+        "switchMs": 82.69999979436398,
+        "readMs": 0,
+        "steps": 561215029,
+        "reads": 0,
+        "host": [
+          {
+            "name": "IDirect3DDevice9!DrawIndexedPrimitive",
+            "calls": 53400,
+            "ms": 737.8000000864267
+          },
+          {
+            "name": "IDirect3DSwapChain9!Present",
+            "calls": 600,
+            "ms": 509.10000009834766
+          },
+          {
+            "name": "IDirect3DDevice9!SetVertexShaderConstantF",
+            "calls": 79048,
+            "ms": 298.1000002473593
+          },
+          {
+            "name": "IDirect3DVertexBuffer9!Unlock",
+            "calls": 11848,
+            "ms": 282.99999979138374
+          },
+          {
+            "name": "IDirect3DDevice9!DrawPrimitive",
+            "calls": 11848,
+            "ms": 136.29999993741512
+          },
+          {
+            "name": "IDirect3DDevice9!SetRenderState",
+            "calls": 45000,
+            "ms": 113.79999981820583
+          }
+        ]
+      }
+    },
+    "after": {
+      "startup": {
+        "elapsed": 15128.90000000596,
+        "wasmMs": 13377.899999678135,
+        "hostMs": 558.5000002682209,
+        "frameMs": 29.200000002980232,
+        "waitMs": 1007.3999999910593,
+        "switchMs": 1.2000000327825546,
+        "readMs": 55.19999998807907,
+        "steps": 1717357588,
+        "reads": 22,
+        "host": [
+          {
+            "name": "MSVCR71.dll!fseek",
+            "calls": 64112,
+            "ms": 53.600000128149986
+          },
+          {
+            "name": "MSVCR71.dll!sprintf",
+            "calls": 9621,
+            "ms": 52.999999955296516
+          },
+          {
+            "name": "MSVCR71.dll!strtoul",
+            "calls": 30036,
+            "ms": 33.49999988079071
+          },
+          {
+            "name": "MSVCR71.dll!strtod",
+            "calls": 25117,
+            "ms": 30.100000143051147
+          },
+          {
+            "name": "MSVCR71.dll!_vsnprintf",
+            "calls": 4694,
+            "ms": 27.70000010728836
+          },
+          {
+            "name": "MSVCR71.dll!strtol",
+            "calls": 15543,
+            "ms": 26.099999964237213
+          }
+        ]
+      },
+      "menu": {
+        "elapsed": 14924.40000000596,
+        "wasmMs": 12110.099998414516,
+        "hostMs": 1151.600001335144,
+        "frameMs": 466.8999999910593,
+        "waitMs": 972.9999999552965,
+        "switchMs": 1049.7999999374151,
+        "readMs": 8.900000005960464,
+        "steps": 519546806,
+        "reads": 3,
+        "host": [
+          {
+            "name": "IDirect3DSwapChain9!Present",
+            "calls": 299,
+            "ms": 378.200000166893
+          },
+          {
+            "name": "IDirect3DVertexBuffer9!Unlock",
+            "calls": 5418,
+            "ms": 319.70000046491623
+          },
+          {
+            "name": "IDirect3DDevice9!DrawPrimitive",
+            "calls": 7906,
+            "ms": 125.6000000834465
+          },
+          {
+            "name": "IDirect3DDevice9!DrawPrimitiveUP",
+            "calls": 3357,
+            "ms": 90.60000011324883
+          },
+          {
+            "name": "bf2openal.dll!alSourcef",
+            "calls": 1329,
+            "ms": 35.90000028908253
+          },
+          {
+            "name": "IDirect3DDevice9!SetStreamSource",
+            "calls": 8547,
+            "ms": 13.499999970197678
+          }
+        ]
+      },
+      "loading": {
+        "elapsed": 101585.5,
+        "wasmMs": 92566.19999957085,
+        "hostMs": 5106.100000813603,
+        "frameMs": 2006.9000000804663,
+        "waitMs": 101.50000001490116,
+        "switchMs": 922.5999997705221,
+        "readMs": 3913.499999985099,
+        "steps": 8047373275,
+        "reads": 1671,
+        "host": [
+          {
+            "name": "IDirect3DSwapChain9!Present",
+            "calls": 240,
+            "ms": 676.4999999254942
+          },
+          {
+            "name": "IDirect3DVertexBuffer9!Unlock",
+            "calls": 12264,
+            "ms": 545.3000006973743
+          },
+          {
+            "name": "MSVCR71.dll!sprintf",
+            "calls": 65117,
+            "ms": 508.89999985694885
+          },
+          {
+            "name": "MSVCR71.dll!getc",
+            "calls": 161249,
+            "ms": 444.00000032782555
+          },
+          {
+            "name": "MSVCR71.dll!strtod",
+            "calls": 234575,
+            "ms": 402.69999998807907
+          },
+          {
+            "name": "bf2openal.dll!alSourcef",
+            "calls": 8051,
+            "ms": 244.8000001013279
+          }
+        ]
+      },
+      "deploy": {
+        "elapsed": 13551.5,
+        "wasmMs": 8852.499999254942,
+        "hostMs": 2994.80000077188,
+        "frameMs": 1232.3999999314547,
+        "waitMs": 0,
+        "switchMs": 82.0000002682209,
+        "readMs": 5.100000008940697,
+        "steps": 474700372,
+        "reads": 2,
+        "host": [
+          {
+            "name": "IDirect3DDevice9!DrawIndexedPrimitive",
+            "calls": 57480,
+            "ms": 823.5000002682209
+          },
+          {
+            "name": "IDirect3DSwapChain9!Present",
+            "calls": 390,
+            "ms": 480.7000000476837
+          },
+          {
+            "name": "IDirect3DDevice9!SetVertexShaderConstantF",
+            "calls": 111846,
+            "ms": 242.40000015497208
+          },
+          {
+            "name": "IDirect3DVertexBuffer9!Unlock",
+            "calls": 10271,
+            "ms": 224.1000000834465
+          },
+          {
+            "name": "IDirect3DDevice9!UpdateSurface",
+            "calls": 283,
+            "ms": 212.10000006854534
+          },
+          {
+            "name": "IDirect3DDevice9!DrawPrimitive",
+            "calls": 12668,
+            "ms": 164.5
+          }
+        ]
+      },
+      "game": {
+        "elapsed": 14408.699999988079,
+        "wasmMs": 9833.5999994874,
+        "hostMs": 2728.3000010997057,
+        "frameMs": 1397.800000026822,
+        "waitMs": 0,
+        "switchMs": 80.89999966323376,
+        "readMs": 0,
+        "steps": 534785374,
+        "reads": 0,
+        "host": [
+          {
+            "name": "IDirect3DDevice9!DrawIndexedPrimitive",
+            "calls": 55200,
+            "ms": 754.1000008881092
+          },
+          {
+            "name": "IDirect3DSwapChain9!Present",
+            "calls": 600,
+            "ms": 492.2999999821186
+          },
+          {
+            "name": "IDirect3DVertexBuffer9!Unlock",
+            "calls": 11594,
+            "ms": 274.6000003963709
+          },
+          {
+            "name": "IDirect3DDevice9!SetVertexShaderConstantF",
+            "calls": 79394,
+            "ms": 200.30000033974648
+          },
+          {
+            "name": "IDirect3DDevice9!DrawPrimitive",
+            "calls": 11594,
+            "ms": 134.49999989569187
+          },
+          {
+            "name": "bf2openal.dll!alSourcefv",
+            "calls": 23895,
+            "ms": 75.79999980330467
+          }
+        ]
+      }
+    }
+  }
+}
