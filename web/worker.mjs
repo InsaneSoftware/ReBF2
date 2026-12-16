@@ -82,16 +82,19 @@ try {
         if(number===presented)return false
         times.present(performance.now())
         presented=number
+        if(profile&&number===1)vm.measure("startup")
         if(benchAt){
             const age=number-benchAt
             if(age===150)postMessage({frame:{number,cursor,clicks:[{dx:235,dy:0},{code:'KeyW',frames:35},{dx:165,dy:-10}]}})
             else if(age<300)postMessage({frame:{number,cursor,clicks:[]}})
             if(age===300){
+                if(profile)vm.measure("deploy")
                 benchResult={from:number,start:performance.now(),steps:vm.steps(),draws:ex.stats.indexedDrawCalls}
             }
             if(age>=300)cadence.present(performance.now())
             if(age===900){
                 const elapsed=performance.now()-benchResult.start
+                if(profile)vm.measure("game")
                 benchResult={from:benchResult.from,to:number,elapsed,fps:600000/elapsed,
                     steps:vm.steps()-benchResult.steps,draws:ex.stats.indexedDrawCalls-benchResult.draws,
                     ...cadence.report()}
@@ -119,6 +122,10 @@ try {
             const body=await pixels(ex.device,ex.backBufferTexture)
             clicks=await (await fetch('./snapshot',{method:'POST',headers:{'X-Elapsed':String(performance.now()-started),'X-Frame':String(number),'X-Heap':String(vm.heapBytes()),'X-Draws':String(ex.stats.indexedDrawCalls)},body})).json()
             if(clicks==='stop')return true
+            if(profile&&Array.isArray(clicks)&&clicks.length){
+                if(clicks[0][0]===726)vm.measure("menu")
+                if(clicks[0].code==="Escape")vm.measure("loading")
+            }
             if(benchmark&&clicks.benchmark){benchAt=number;clicks=clicks.clicks}
         }
         postMessage({frame:{number,cursor,clicks}})

@@ -1380,7 +1380,23 @@ export async function load(read,assets,options={}){
     }
     let delay=null
     const histogram=options.profile&&new Map()
-    let sampled=0
+    let sampled=0,waitMs=0,frameMs=0,switchMs=0,switches=0
+    const stageStart=performance.now()
+    function measure(label){
+        if(!histogram)return
+        const byPage=new Map()
+        let count=0
+        for(const [pc,n] of histogram){
+            const base=pc>>>16
+            byPage.set(base,(byPage.get(base)||0)+n)
+            count+=n
+        }
+        const top=map=>[...map].sort((a,b)=>b[1]-a[1]).slice(0,64).map(([pc,n])=>[hex(pc),n])
+        const {reads,bytes,readMs}=options.profile
+        ;(options.profile.stages??=[]).push({label,elapsed:performance.now()-stageStart,
+            steps:w.count(),reads,bytes,readMs,waitMs,frameMs,switchMs,switches,count,pcs:top(histogram),pages:top(byPage)})
+        histogram.clear()
+    }
     function runSlice(){
         // Retain the same 10k scheduler boundary when sampling. Vary the
         // spacing to avoid locking onto the period of a hot loop.
@@ -1416,16 +1432,20 @@ export async function load(read,assets,options={}){
                     if(saving){await saving;saving=null}
                     const pending=options.gpu?.takePending?.()
                     if(pending){
+                        const begin=histogram&&performance.now()
                         await pending
                         if(options.frame&&await options.frame(options.gpu.executor)){
                             reason='frame limit';break
                         }
+                        if(histogram)frameMs+=performance.now()-begin
                     }
                     if(delay!==null&&threads.count>1){
                         threads.block(()=>undefined,delay,null);delay=null
                     }
                     if(delay!==null){
+                        const begin=histogram&&performance.now()
                         await new Promise(resolve=>setTimeout(resolve,delay))
+                        if(histogram)waitMs+=performance.now()-begin
                         delay=null
                     }
                 }
@@ -1436,7 +1456,13 @@ export async function load(read,assets,options={}){
                 else if(status)throw Error('guest fault '+status)
                 if(threads.blocked||threads.count>1&&w.count()>=quantum&&!attaching.length&&!continuations.length){
                     if(attaching.length||continuations.length)throw Error('blocked guest callback')
-                    while(!threads.schedule())await new Promise(done=>setTimeout(done,1))
+                    const begin=histogram&&performance.now()
+                    while(!threads.schedule()){
+                        const since=histogram&&performance.now()
+                        await new Promise(done=>setTimeout(done,1))
+                        if(histogram)waitMs+=performance.now()-since
+                    }
+                    if(histogram){switchMs+=performance.now()-begin;switches++}
                     quantum=w.count()+50000
                 }
             }
@@ -1486,5 +1512,5 @@ export async function load(read,assets,options={}){
         events.receive(focus,e)
         input.receive(e)
     }
-    return {receive,resume,execute,records,calls,steps:()=>w.count(),heapBytes:()=>heap-0x9000000-(heap>=0x10000000?0x2000000:0),imports:imports.size,elapsed:()=>Math.round(performance.now()-start)}
+    return {receive,resume,execute,records,calls,measure,steps:()=>w.count(),heapBytes:()=>heap-0x9000000-(heap>=0x10000000?0x2000000:0),imports:imports.size,elapsed:()=>Math.round(performance.now()-start)}
 }
