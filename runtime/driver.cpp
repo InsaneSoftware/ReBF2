@@ -28,9 +28,18 @@ static unsigned pending;
 #ifdef BF2_CHAIN
 unsigned bf2_left, fault, last_pc;
 uint64_t steps;
+// During a slice, only the remaining budget changes on each branch.
+// Reconcile on every exit, including faults, shims and guest returns.
+static unsigned sliceBudget;
+struct Slice {
+    explicit Slice(unsigned n){sliceBudget=bf2_left=n;}
+    ~Slice(){steps+=sliceBudget-bf2_left;sliceBudget=bf2_left=0;}
+};
+static inline uint64_t executed(){return steps+(sliceBudget-bf2_left);}
 #else
 static unsigned fault, last_pc;
 static uint64_t steps;
+static inline uint64_t executed(){return steps;}
 #endif
 static bool called;
 
@@ -98,7 +107,7 @@ void recomp_cpuid(X86*c){
     case 0x80000000: c->r[R_EAX]=leaf; break;
     }
 }
-void recomp_backedge_poll(){if(++steps>(BF2_D3DX_ENABLED?120000000000ULL:400000000u))__builtin_trap();}
+void recomp_backedge_poll(){++steps;if(executed()>(BF2_D3DX_ENABLED?120000000000ULL:400000000u))__builtin_trap();}
 int recomp_rep_bulk(X86*,unsigned,int){return 0;} // use inline scalar path
 void recomp_watch_hit(unsigned,unsigned,uint64_t){__builtin_trap();}
 
@@ -239,18 +248,20 @@ unsigned regs(){return (unsigned)&cpu;}
 unsigned cpu_bytes(){return sizeof(cpu);}
 unsigned control_addr(){return (unsigned)&cpu.fpu_cw;}
 unsigned last(){return last_pc;}
-double count(){return steps;}
+double count(){return executed();}
 void enter(unsigned pc,unsigned sp) {
     cpu={}; fault=steps=last_pc=0;
+#ifdef BF2_CHAIN
+    sliceBudget=bf2_left=0;
+#endif
     cpu.eip=pc; cpu.r[R_ESP]=sp; cpu.fs_base=GUEST_TEB_BASE;
     cpu.fpu_cw=0x37f; cpu.fpu_tag=0xffff; cpu.eflags_misc=0x202;
 }
 // 0 slice completed, 1 import, 10 returned, other values are explicit errors
 unsigned run(unsigned budget,unsigned thread) {
 #ifdef BF2_CHAIN
-    bf2_left=budget;
+    Slice slice(budget);
     while(bf2_left && !fault) {
-        --bf2_left;
 #else
     while(budget-- && !fault) {
 #endif
@@ -266,7 +277,12 @@ unsigned run(unsigned budget,unsigned thread) {
         }
         Block fn=resolve(pc);
         if(!fn)return 6;
-        called=false;last_pc=pc;++steps;
+#ifdef BF2_CHAIN
+        --bf2_left;
+#else
+        ++steps;
+#endif
+        called=false;last_pc=pc;
         fn(&cpu);
         if(called)cpu.eip=pending;
         if(cpu.r[R_ESP]<GUEST_STACK_TOP-GUEST_STACK_SIZE || cpu.r[R_ESP]>GUEST_STACK_TOP)return 7;

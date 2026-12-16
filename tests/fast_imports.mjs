@@ -4,8 +4,8 @@ import {readFileSync} from 'node:fs'
 const module=await WebAssembly.compile(readFileSync(process.argv[2]||'build/web/bf2fx.wasm'))
 const env=Object.create(Math)
 Object.assign(env,{ticks:()=>2000*(2**32+12.75),ldexp:(x,n)=>x*2**n,nextafterf:()=>{throw Error('unexpected import')}})
-let service
-env.crt_service=(...args)=>{service=args;return args[0]===18?0:42}
+let service,callbackSteps
+env.crt_service=(...args)=>{callbackSteps=w.count();service=args;return args[0]===18?0:42}
 const w=new WebAssembly.Instance(module,{env}).exports
 const bytes=new Uint8Array(w.memory.buffer,w.guest(),w.capacity())
 const view=new DataView(bytes.buffer,bytes.byteOffset,bytes.length)
@@ -128,4 +128,40 @@ if(w.bind_crt_data){
     assert.equal(bytes[a+24],0xab)
     assert.equal(call(33,a),0)
     call(32,bytes.length-23,0,0,1,false)
+}
+
+// Calls, early returns and unresolved PCs do not spend translated steps.
+// Check accounting through host callbacks, not only after a normal exit.
+w.enter(0xfdfff00,sp)
+assert.equal(w.run(42,1),10)
+assert.equal(w.count(),0)
+w.enter(0,sp)
+assert.equal(w.run(42,1),6)
+assert.equal(w.count(),0)
+w.enter(0x63a080,sp)
+regs[2]=a;regs[6]=5
+put(a,a);put(a+4,42)
+for(const n of [0,1,3,4,10000,99999]){
+    const before=w.count()
+    assert.equal(w.run(n,1),0)
+    assert.equal(w.count(),before+n)
+}
+const total=w.count()
+regs[8]=pc
+put(sp,0xfdfff00)
+w.bind_fast(0,12)
+assert.equal(w.run(100,1),0)
+assert.equal(w.count(),total)
+assert.equal(w.run(100,1),10)
+assert.equal(w.count(),total)
+
+if(w.fast_crt?.()){
+    w.bind_fast(0,17)
+    w.enter(0x7d7294,sp)
+    regs[0]=pc
+    put(sp,32)
+    assert.equal(w.run(10,1),0)
+    assert.equal(callbackSteps,1)
+    assert.equal(w.count(),1)
+    assert.equal(regs[8],0x7d7296)
 }

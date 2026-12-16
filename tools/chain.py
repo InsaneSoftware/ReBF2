@@ -33,13 +33,11 @@ def chain(source, manifest=None):
         raise ValueError('unexpected block file')
     result = [prefix[:matches[0].start()], '''
 extern unsigned bf2_left, last_pc, fault;
-extern uint64_t steps;
 static inline bool bf2_next(X86* c, unsigned target) {
     c->eip = target;
     if (!bf2_left || fault || c->r[R_ESP]<GUEST_STACK_TOP-GUEST_STACK_SIZE ||
         c->r[R_ESP]>GUEST_STACK_TOP) return false;
     --bf2_left;
-    ++steps;
     last_pc=target;
     return true;
 }
@@ -99,7 +97,6 @@ loops = [
         c->r[1]=p;
         c->r[0]=(c->r[0]&0xffffff00u)|ch;
         bf2_left-=used;
-        steps+=used;
 """),
     (('0063a080','0063a085'),
      '0c5ab03db700659006e1955db14c2da31d31b7acedc3375b0f38bb6082f3a794', """
@@ -112,7 +109,6 @@ loops = [
         }
         c->r[2]=node;
         bf2_left-=used;
-        steps+=used;
 """),
     (('006a6d87','006a6d8c','006a6d91','006a6d95'),
      '18d896ed87c94aa40d3d76c8bb4c964c2ea0792e77d8543020918da3ea38739f', """
@@ -128,7 +124,6 @@ loops = [
         c->r[0]=node;
         c->r[2]=candidate;
         bf2_left-=used;
-        steps+=used;
 """),
     (('00747c71','00747c76','00747c98','00747cf9','00747fa1','00747fa6'),
      '688ddb9ea585b5aaaf32aea6fa97fbbe48a8313065a14be0b7feafef80a3ede5', """
@@ -161,7 +156,6 @@ loops = [
             c->r[6]=output;
             c->r[7]=bits-length;
             bf2_left-=5u+refill;
-            steps+=5u+refill;
         }
 """),
 ]
@@ -246,7 +240,7 @@ directory_walk = """
                     // CMP next,0 clears AF. The following TEST rewrites
                     // the other arithmetic flags before any observable exit.
                     c->eflags_af=0;
-                    bf2_left-=cost;steps+=cost;
+                    bf2_left-=cost;
                 }
             }
         }
@@ -259,6 +253,6 @@ directory_return = """
         unsigned sp=c->r[4];
         c->r[7]=rd32(sp);c->r[6]=rd32(sp+4);c->r[5]=rd32(sp+8);
         c->r[4]=sp+24;
-        --bf2_left;++steps;
+        --bf2_left;
     }
 """
