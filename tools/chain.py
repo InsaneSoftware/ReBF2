@@ -111,6 +111,18 @@ def local_x87(body):
     for i in range(depth+1,peak+1):
         stores.append(f'{{unsigned k=(c->fpu_top-{i}u)&7u; c->st[k]=bf2_fp{i}; '
                       'c->st_bits[k]=0; c->st_exact[k]=0; c->fpu_tag|=3u<<(2*k);}')
+    # With TOP zero the popped slots occupy a fixed contiguous range.
+    # Coalesce tag and shadow updates, retaining every stale double. Keep
+    # the modular stores for a nonzero TOP (the range can wrap around).
+    empty=peak-depth
+    if empty>=3:
+        start=8-peak
+        mask=((1<<(2*empty))-1)<<(2*start)
+        direct=[f'c->st[{8-i}]=bf2_fp{i};' for i in range(depth+1,peak+1)]
+        direct.extend([f'__builtin_memset(c->st_bits+{start},0,{empty}*sizeof(c->st_bits[0]));',
+                       f'__builtin_memset(c->st_exact+{start},0,{empty});',
+                       f'c->fpu_tag|=0x{mask:04x}u;'])
+        stores=['if (!c->fpu_top) {',*direct,'} else {',*stores,'}']
     # Empty slots were addressed relative to the original TOP. Only now
     # advance it, restoring live tags via the original classification.
     stores.extend(f'fpush(c, bf2_fp{i});' for i in range(1,depth+1))
