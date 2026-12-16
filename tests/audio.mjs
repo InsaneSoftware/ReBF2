@@ -12,6 +12,7 @@ function call(name,...args){
 const started=[]
 const ctx={
     currentTime:1,createGain:()=>({gain:{},connect(){}}),
+    createPanner:()=>({setPosition(){},connect(){}}),
     createBuffer(n,count,rate){
         const channels=Array.from({length:n},()=>new Float32Array(count))
         return {duration:count/rate,getChannelData:i=>channels[i]}
@@ -54,3 +55,32 @@ assert.equal(prop(0x1010),0x1012)
 call('alSourceStop',src)
 assert.equal(prop(0x1010),0x1014)
 assert.equal(vm.stats.plays,2)
+
+// A new play must reinitialize the sink, even after an identical snapshot.
+call('alSourcePlay',src)
+const before=events.length
+call('alSourcef',src,0x100a,0x3f800000)
+call('alSourcei',src,0x202,1)
+assert.equal(prop(0x202),1)
+assert.equal(events.length,before)
+call('alSourcefv',src,0x1004,128)
+call('alSourcefv',src,0x1004,128)
+assert.equal(events.length,before+1)
+view.setFloat32(132,-2,true)
+call('alSourcefv',src,0x1004,128)
+assert.deepEqual(events.at(-1).position,[0,-2,0])
+assert.deepEqual(events.at(-2).position,[0,0,0])
+call('alSourcef',src,0x1003,0x40000000)
+assert.equal(events.at(-1).pitch,2)
+call('alSourcei',src,0x1007,0)
+assert.equal(events.at(-1).loop,false)
+call('alSourcef',src,0x100a,0x3f000000)
+assert.equal(events.at(-1).gain,0.5)
+call('alSourcePlay',src)
+assert.deepEqual(events.slice(-3).map(e=>e.op),['stop','parameters','play'])
+assert.deepEqual(events.at(-2),events.at(-4))
+assert.equal(vm.stats.parameterSkips,3)
+assert.equal(vm.stats.parameterWrites,events.filter(e=>e.op==='parameters').length)
+t+=1
+call('alSourcef',src,0x100a,0x3f000000)
+assert.equal(prop(0x1010),0x1014)

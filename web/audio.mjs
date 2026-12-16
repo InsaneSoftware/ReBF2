@@ -10,7 +10,7 @@ alcCloseDevice alcIsExtensionPresent alcGetString alcGetIntegerv`).split(/\s+/)
 
 export function audio({guest,view,get,put,str,text,send,now=()=>performance.now()}){
     const buffers=new Map(),sources=new Map(),strings=new Map(),listener=new Map()
-    const stats={uploads:0,bytes:0,plays:0,errors:0,signalBuffers:0,listenerGain:1,maxPlayingGain:0}
+    const stats={uploads:0,bytes:0,plays:0,errors:0,signalBuffers:0,listenerGain:1,maxPlayingGain:0,parameterWrites:0,parameterSkips:0}
     let serial=1,error=0,distanceModel=0xd002
     const f32=new Float32Array(1),u32=new Uint32Array(f32.buffer)
     const number=v=>{u32[0]=v;return f32[0]}
@@ -19,10 +19,22 @@ export function audio({guest,view,get,put,str,text,send,now=()=>performance.now(
         return strings.get(v)
     }
     const invalid=code=>{error||=code;stats.errors++;return 0}
-    function emit(id,s){
-        stats.maxPlayingGain=Math.max(stats.maxPlayingGain,s.props.get(0x100a)??1)
-        send({op:'parameters',id,gain:s.props.get(0x100a)??1,pitch:s.props.get(0x1003)??1,
-            loop:!!s.props.get(0x1007),position:s.props.get(0x1004)})
+    function emit(id,s,restart=false){
+        const gain=s.props.get(0x100a)??1,pitch=s.props.get(0x1003)??1
+        const loop=!!s.props.get(0x1007),position=s.props.get(0x1004)
+        stats.maxPlayingGain=Math.max(stats.maxPlayingGain,gain)
+        // Positions are immutable copies of guest vectors. A stop removes
+        // the page-side source, so every play needs a fresh snapshot.
+        const p=s.sent
+        if(!restart&&p&&Object.is(p.gain,gain)&&Object.is(p.pitch,pitch)&&p.loop===loop&&
+            (p.position===position||Array.isArray(position)&&Array.isArray(p.position)&&
+                position.every((x,i)=>Object.is(x,p.position[i])))){
+            stats.parameterSkips++
+            return
+        }
+        stats.parameterWrites++
+        s.sent={op:'parameters',id,gain,pitch,loop,position}
+        send(s.sent)
     }
     function sync(s){
         if(s.state!==0x1012)return
@@ -115,7 +127,7 @@ export function audio({guest,view,get,put,str,text,send,now=()=>performance.now(
         case 'alSourcePlay':
             if(!s.queue.length){s.state=0x1014;break}
             s.state=0x1012;s.done=s.elapsed=0;s.time=now()
-            send({op:'stop',id:a});emit(a,s);send({op:'play',id:a,queue:s.queue.slice()});stats.plays++;break
+            send({op:'stop',id:a});emit(a,s,true);send({op:'play',id:a,queue:s.queue.slice()});stats.plays++;break
         case 'alSourceStop':case 'alSourceRewind':
             s.state=name==='alSourceStop'?0x1014:0x1011;s.done=s.state===0x1014?s.queue.length:0;s.elapsed=0
             send({op:'stop',id:a});break
