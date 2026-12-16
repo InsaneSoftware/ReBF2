@@ -10,6 +10,7 @@ import tempfile
 
 root = Path(__file__).resolve().parents[1]
 parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument('--no-chain', action='store_true', help='dispatch each basic block separately')
 parser.add_argument('--generic', action='store_true', help='retain general-purpose recompiler hooks')
 parser.add_argument('--baseline', action='store_true', help='use original per-module optimization flags')
 parser.add_argument('--src', type=Path, default=root/'generated/client/src')
@@ -70,11 +71,21 @@ with tempfile.TemporaryDirectory(dir=out) as tmp:
             header = header.replace(before, after)
         (work/'x86.h').write_text(header)
         common = ['-DBF2_STATIC_RUNTIME=1','-DRECOMP_STATIC_GUEST_ARENA=1','-I',work]
+    chained = not (args.baseline or args.generic or args.no_chain)
+    if chained:
+        from chain import chain
+        common.append('-DBF2_CHAIN=1')
     def compile_one(item):
         i, (path, flags) = item
         obj = work/f'{i}.o'
+        if chained and path.is_relative_to(src/'main/units'):
+            unit = work/f'{i}.cpp'
+            unit.write_text(chain(path.read_text()))
+            path = unit
         opt = [] if args.baseline or any(str(f).startswith('-O') for f in flags) else ['-O1']
         run(['em++', *common, *opt, *flags, '-std=c++20', '-I', src/'main/include', '-c', path, '-o', obj], check=True)
+        if path.parent == work:
+            path.unlink()
         return obj
 
     with ThreadPoolExecutor(args.j) as pool:

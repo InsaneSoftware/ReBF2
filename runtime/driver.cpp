@@ -24,8 +24,14 @@ uint32_t g_watch_len, g_dirty_count, recomp_frame_watch;
 const int recomp_resumable_stacks = 1;
 #endif
 RecompDirty g_dirty[RECOMP_DIRTY_SLOTS];
-static unsigned pending, fault, last_pc;
+static unsigned pending;
+#ifdef BF2_CHAIN
+unsigned bf2_left, fault, last_pc;
+uint64_t steps;
+#else
+static unsigned fault, last_pc;
 static uint64_t steps;
+#endif
 static bool called;
 
 // Cache only successful lookups in the immutable, statically linked tables.
@@ -118,7 +124,13 @@ void enter(unsigned pc,unsigned sp) {
 }
 // 0 slice completed, 1 import, 10 returned, other values are explicit errors
 unsigned run(unsigned budget) {
+#ifdef BF2_CHAIN
+    bf2_left=budget;
+    while(bf2_left && !fault) {
+        --bf2_left;
+#else
     while(budget-- && !fault) {
+#endif
         unsigned pc=cpu.eip;
         if(pc==GUEST_RETURN_SENTINEL)return 10;
         if(pc>=GUEST_SHIM_BASE && pc<GUEST_SHIM_END)return 1;

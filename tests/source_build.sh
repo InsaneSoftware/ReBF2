@@ -11,7 +11,7 @@ trap 'rm -rf "$work"' EXIT
 mkdir -p "$work/runtime" "$work/tools" "$work/generated/client"
 cp build.sh "$work/"
 cp runtime/driver.cpp "$work/runtime/"
-cp tools/build_client.py "$work/tools/"
+cp tools/build_client.py tools/chain.py "$work/tools/"
 cp -R generated/client/src "$work/generated/client/"
 if find "$work" \( -type l -o -iname '*.exe' -o -iname '*.dll' -o -iname '*.bin' -o -iname '*.wasm' -o -iname '*.o' \) -print | grep -q .; then
     echo 'Unexpected binary input or symlink in source checkout' >&2
