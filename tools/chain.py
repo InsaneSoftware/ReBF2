@@ -27,7 +27,13 @@ def lower_call(body):
 
 
 next_helper = '''
+// Scheduler scalars never have guest addresses. Use actual Wasm globals
+// so guest stores cannot alias the budget or the diagnostic PC.
+#if defined(__wasm__) && defined(__clang__)
+extern unsigned __attribute__((address_space(1))) bf2_left, last_pc, fault;
+#else
 extern unsigned bf2_left, last_pc, fault;
+#endif
 static inline bool bf2_next(X86* c, unsigned target) {
     c->eip = target;
     if (!bf2_left || fault || c->r[R_ESP]<GUEST_STACK_TOP-GUEST_STACK_SIZE ||

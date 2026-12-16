@@ -26,7 +26,13 @@ const int recomp_resumable_stacks = 1;
 RecompDirty g_dirty[RECOMP_DIRTY_SLOTS];
 static unsigned pending;
 #ifdef BF2_CHAIN
+// Scheduler scalars never have guest addresses. Use actual Wasm globals
+// so guest stores cannot alias the budget or the diagnostic PC.
+#if defined(__wasm__) && defined(__clang__)
+unsigned __attribute__((address_space(1))) bf2_left, fault, last_pc;
+#else
 unsigned bf2_left, fault, last_pc;
+#endif
 uint64_t steps;
 // During a slice, only the remaining budget changes on each branch.
 // Reconcile on every exit, including faults, shims and guest returns.
