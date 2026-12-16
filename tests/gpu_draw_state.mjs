@@ -111,7 +111,7 @@ const encodeState=stateEncoder(protocol)
     assert.ok(backend.uniformSerial>serial)
 }
 
-for(const schema of ['SetRenderState','SetSamplerState','SetTextureStageState','SetTexture',
+for(const schema of ['DeviceOnly','QueryIssue','Present','SetRenderState','SetSamplerState','SetTextureStageState','SetTexture',
     'SetStreamSource','SetStreamSourceFreq','SetIndices','SetShader','SetVertexDeclaration','SetShaderConstantF','DrawPrimitive','DrawIndexedPrimitive']){
     const fields=Object.keys(protocol.STRUCTS[schema].fields)
     const full=Object.fromEntries(fields.map((name,i)=>[name,-31+i]))

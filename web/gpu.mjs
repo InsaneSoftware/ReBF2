@@ -58,7 +58,7 @@ export function directDispatch(executor,OP,fields){
 // Ordinary draws decode all fields synchronously. UP draws and captures retain owned buffers.
 export function stateEncoder(protocol){
     const plans=new Map()
-    for(const schema of ['SetRenderState','SetSamplerState','SetTextureStageState','SetTexture',
+    for(const schema of ['DeviceOnly','QueryIssue','Present','SetRenderState','SetSamplerState','SetTextureStageState','SetTexture',
         'SetStreamSource','SetStreamSourceFreq','SetIndices','SetShader','SetVertexDeclaration',
         'SetShaderConstantF','DrawPrimitive','DrawIndexedPrimitive']){
         const layout=protocol.STRUCTS[schema]

@@ -392,7 +392,10 @@ export async function threaded(canvas,profile){
             writes.set(write,response||meta.writeGuestMemory)
         }
         if(!view)mirror.track(name,data)
-        batch.push(name,data,write,null,!!view,meta?.queryKind)
+        // Clear and viewport decode their scalar fields synchronously.
+        // Keep rectangle blobs on the conservative ownership path.
+        const borrowed=!!view||(!meta?.blob&&(name==='Clear'||name==='SetViewport'))
+        batch.push(name,data,write,null,borrowed,meta?.queryKind)
         if(name==='EndQuery')executor.flushRequested=true
         if(name==='ReadbackSurface'||name==='Present'){
             pendingName=name

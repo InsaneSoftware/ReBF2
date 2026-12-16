@@ -209,3 +209,24 @@ import {discardMirror} from '../web/render_queue.mjs'
     assert.equal(update(2),false)
     assert.equal(update(2),true)
 }
+
+// Reusing a query header must preserve each outstanding response address and ID.
+{
+    const transfers=[],results=[]
+    const batch=batches((msg,transfer)=>transfers.push(structuredClone(msg,{transfer})))
+    const encode=commandEncoder((name,data,meta,view)=>batch.push(name,data,meta?.id,null,!!view),
+        stateEncoder(protocol))
+    encode('BeginScene',{device_handle:1})
+    for(const id of [13,27])encode('EndQuery',{device_handle:1,resource_handle:2,
+        request_id:id,response_offset:id*4},{id})
+    encode('EndScene',{device_handle:1})
+    encode('Present',{device_handle:1})
+    batch.flush()
+    assert.equal(transfers.length,1)
+    assert.equal(transfers[0].reusable,true)
+    unpack([],transfers[0],(name,data,id)=>{
+        if(name==='EndQuery')results.push([id,data])
+    })
+    assert.deepEqual(results,[13,27].map(id=>[id,protocol.encode('QueryIssue',
+        {device_handle:1,resource_handle:2,request_id:id,response_offset:id*4})]))
+}
