@@ -181,6 +181,18 @@ extern "C" __attribute__((export_name("bind_crt_data"))) unsigned bind_crt_data(
     ctypeTable=table;errnoAddress=err;
     return 1;
 }
+// A set high bit signals a zero lane. Locate matches bytewise in that
+// word because borrows can also mark later lanes. Never cross the arena.
+static inline bool has_zero(uint64_t v){
+    return (v-0x0101010101010101ull)&~v&0x8080808080808080ull;
+}
+static inline unsigned scan_byte(unsigned a,unsigned length,uint8_t needle){
+    unsigned i=0;
+    const uint64_t pattern=uint64_t(needle)*0x0101010101010101ull;
+    while(length-i>=8&&!has_zero(rd64(a+i)^pattern))i+=8;
+    while(i<length&&arena[a+i]!=needle)++i;
+    return i;
+}
 static bool fast_import(unsigned pc,unsigned thread){
     const unsigned index=(pc-GUEST_SHIM_BASE)/16;
     if(index>=slots || (pc&15) || !intrinsic[index])return false;
@@ -199,15 +211,25 @@ static bool fast_import(unsigned pc,unsigned thread){
     case 5:
         if(!valid(a,c)||!valid(b,c))return false;
         memmove(arena+a,arena+b,c);value=a;break;
-    case 6:
+    case 6:{
         if(!valid(a,c)||!valid(b,c))return false;
-        for(unsigned i=0;i<c&&!value;i++)value=arena[a+i]-arena[b+i];
+        unsigned i=0;
+        while(c-i>=8&&rd64(a+i)==rd64(b+i))i+=8;
+        for(;i<c&&!value;i++)value=arena[a+i]-arena[b+i];
         break;
+    }
     case 7:case 8:case 9:case 10:{
         const unsigned n=kind>=9?c:UINT32_MAX;
         if(a>=sizeof(arena)||b>=sizeof(arena))return false;
         const unsigned avail=sizeof(arena)-(a>b?a:b);
-        for(unsigned i=0;i<n;i++){
+        const unsigned limit=n<avail?n:avail;
+        unsigned i=0;
+        while(limit-i>=8){
+            const uint64_t word=rd64(a+i);
+            if(word!=rd64(b+i)||has_zero(word))break;
+            i+=8;
+        }
+        for(;i<n;i++){
             if(i>=avail)return false;
             unsigned x=arena[a+i],y=arena[b+i];
             if(kind==8||kind==10){
@@ -221,7 +243,7 @@ static bool fast_import(unsigned pc,unsigned thread){
     }
     case 11:
         if(a>=sizeof(arena))return false;
-        while(value<sizeof(arena)-a&&arena[a+value])++value;
+        value=scan_byte(a,sizeof(arena)-a,0);
         if(value==sizeof(arena)-a)return false;
         break;
     case 12:value=thread;break;
@@ -236,12 +258,12 @@ static bool fast_import(unsigned pc,unsigned thread){
         if(kind==19&&!valid(sp,20))return false;
         value=crt_service(kind,a,b,c,kind==19?rd32(sp+16):0);
         break;
-    case 20:
+    case 20:{
         if(!valid(a,c))return false;
-        for(unsigned i=0;i<c;i++){
-            if(arena[a+i]==(uint8_t)b){value=a+i;break;}
-        }
+        const unsigned i=scan_byte(a,c,(uint8_t)b);
+        if(i<c)value=a+i;
         break;
+    }
     case 21:case 22:case 23:case 24:case 25:{
         if(!ctypeTable)return false;
         constexpr unsigned masks[]={3,7,1,2,128};
