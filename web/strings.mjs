@@ -45,3 +45,89 @@ export function ctype1(ch){
         (/[\t\p{Zs}]/u.test(s)?64:0)|(/[0-9a-fA-F]/.test(s)?128:0)|
         (/\p{L}/u.test(s)?256:0)|(/\p{Assigned}/u.test(s)?512:0)
 }
+
+// Cache parsed formats by content. Guest buffers can be rewritten at the
+// same address, and argument values and dynamic precisions change per call.
+export function formatter(guest,view,get,str){
+    const cache=new Map(),encoder=new TextEncoder()
+    function parse(format){
+        const parts=[]
+        let offset=0
+        for(const m of format.matchAll(/%([0-9]*)(?:[.]([0-9]+|[*]))?l?(.)/g)){
+            const [token,width,prec,t]=m
+            parts.push({literal:format.slice(offset,m.index),width:+width,
+                pad:width[0]==='0'?'0':' ',prec,t})
+            offset=m.index+token.length
+        }
+        const plan={parts,tail:format.slice(offset)}
+        if(format.length<=512){
+            if(cache.size===256)cache.clear()
+            cache.set(format,plan)
+        }
+        return plan
+    }
+    function string(ptr,wide){
+        if(!ptr)return '(null)'
+        if(!wide)return str(ptr)
+        let out=''
+        for(let i=0;i<65536;i++){
+            const ch=view.getUint16(ptr+2*i,true)
+            if(!ch)return out
+            out+=String.fromCharCode(ch)
+        }
+        throw Error('unterminated wide string')
+    }
+    return function formatGuest(s,sp,a,b,c){
+        const wide=s==='_vsnwprintf',bounded=s.startsWith('_')
+        const limit=bounded?b:0x100000
+        const format=string(bounded?c:b,wide)
+        let pos=sp+(bounded?16:12)
+        if(s.includes('v'))pos=get(pos)
+        const {parts,tail}=cache.get(format)??parse(format)
+        let result=''
+        for(const {literal,width,pad,prec,t} of parts){
+            result+=literal
+            let precision=prec
+            if(precision==='*'){precision=get(pos);pos+=4}
+            if('gfe'.includes(t)){
+                const f=view.getFloat64(pos,true);pos+=8
+                const digits=Math.min(100,+(precision??6))
+                result+=t==='g'?String(+f.toPrecision(Math.max(1,digits))):
+                    t==='e'?f.toExponential(digits):f.toFixed(digits)
+                continue
+            }
+            if(t==='%'){result+='%';continue}
+            const v=get(pos);pos+=4
+            let part
+            if(t==='p')part=v.toString(16).toUpperCase().padStart(8,'0')
+            else if(t==='s'||t==='S'){
+                part=string(v,t==='s'?wide:!wide)
+                if(precision!==undefined)part=part.slice(0,+precision)
+            }
+            else if(t==='c')part=String.fromCharCode(v)
+            else if('iduXx'.includes(t))part='id'.includes(t)?String(v|0):v.toString(t==='u'?10:16)
+            else throw Error('format '+format)
+            if(t==='X')part=part.toUpperCase()
+            result+=width?part.padStart(width,pad):part
+        }
+        result+=tail
+        if(wide){
+            for(let i=0;i<Math.min(limit,result.length);i++)view.setUint16(a+2*i,result.charCodeAt(i),true)
+            if(result.length<limit)view.setUint16(a+2*result.length,0,true)
+            return result.length>limit?-1:result.length
+        }
+        // A clipped narrow output may end inside a UTF-8 sequence. Only
+        // write directly when the worst-case encoded length fits.
+        let n
+        const capacity=3*result.length
+        if(capacity<=limit&&a+capacity<=guest.length){
+            n=encoder.encodeInto(result,guest.subarray(a,a+capacity)).written
+        }else{
+            const bytes=encoder.encode(result)
+            guest.set(bytes.subarray(0,limit),a)
+            n=bytes.length
+        }
+        if(n<limit)guest[a+n]=0
+        return n>limit?-1:n
+    }
+}

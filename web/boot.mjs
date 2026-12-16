@@ -1,5 +1,5 @@
 import {audio,functions as audioFunctions} from './audio.mjs'
-import {compareBytes,tokenizer,ctype1} from './strings.mjs'
+import {compareBytes,tokenizer,ctype1,formatter} from './strings.mjs'
 import {codec} from './codec.mjs'
 import {scheduler} from './threads.mjs'
 import {offline} from './offline.mjs'
@@ -195,6 +195,7 @@ export async function load(read,assets,options={}){
         const bytes=new TextEncoder().encode(s+'\0'),a=alloc(bytes.length)
         guest.set(bytes,a);return a
     }
+    const formatGuest=formatter(guest,view,get,str)
     function str(a){
         const z=guest.indexOf(0,a)
         if(z<0||z-a>65535)throw Error('string '+hex(a))
@@ -423,6 +424,15 @@ export async function load(read,assets,options={}){
         case 'malloc':case '??2@YAPAXI@Z':value=alloc(a);break
         case 'free':case '??3@YAXPAX@Z':release(a);break
         case 'GetCurrentThreadId':value=threads.id;break
+        case 'strtod':{
+            const match=/^\s*[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?/.exec(str(a))
+            if(b)put(b,a+(match?.[0].length||0))
+            const x=match?Number(match[0]):0
+            if(!Number.isFinite(x))put(teb+0x400,34)
+            w.push_float(x);break
+        }
+        case 'sprintf':case 'vsprintf':case '_snprintf':case '_vsnprintf':case '_vsnwprintf':
+            value=formatGuest(s,sp,a,b,c);break
         case 'floor':w.push_float(Math.floor(view.getFloat64(sp+4,true)));break
         default:return hostSlow(dll,s,key,sp,ret,a,b,c,d)
         }
@@ -919,13 +929,6 @@ export async function load(read,assets,options={}){
             if(s.startsWith('_')){x=x.toLowerCase();y=y.toLowerCase()}
             value=x<y?-1:x>y?1:0;break
         }
-        case 'strtod':{
-            const match=/^\s*[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?/.exec(str(a))
-            if(b)put(b,a+(match?.[0].length||0))
-            const x=match?Number(match[0]):0
-            if(!Number.isFinite(x))put(teb+0x400,34)
-            w.push_float(x);break
-        }
         case 'getc':case 'fgetc':case 'fgets':{
             const single=s!=='fgets',h=handles.get(single?a:c)
             let i=0
@@ -1380,55 +1383,6 @@ export async function load(read,assets,options={}){
             n=1;break
         }
         case 'setlocale':value=!b||str(b)==='C'?text('C'):0;break
-        case 'sprintf':case 'vsprintf':case '_snprintf':case '_vsnprintf':case '_vsnwprintf':{
-            const wide=s==='_vsnwprintf'
-            function string(ptr,utf16=wide){
-                if(!ptr)return '(null)'
-                if(!utf16)return str(ptr)
-                let out=''
-                for(let i=0;i<65536;i++){
-                    const ch=view.getUint16(ptr+2*i,true)
-                    if(!ch)return out
-                    out+=String.fromCharCode(ch)
-                }
-                throw Error('unterminated wide string')
-            }
-            const limit=s.startsWith('_')?b:0x100000
-            const format=string(s.startsWith('_')?c:b)
-            let pos=sp+(s.startsWith('_')?16:12)
-            if(s.includes('v'))pos=get(pos)
-            const result=format.replace(/%([0-9]*)(?:[.]([0-9]+|[*]))?l?(.)/g,(_,width,prec,t)=>{
-                if(prec==='*'){prec=get(pos);pos+=4}
-                if('gfe'.includes(t)){
-                    const f=view.getFloat64(pos,true);pos+=8
-                    const digits=Math.min(100,+(prec??6))
-                    if(t==='g')return String(+f.toPrecision(Math.max(1,digits)))
-                    return t==='e'?f.toExponential(digits):f.toFixed(digits)
-                }
-                if(t==='%')return '%'
-                const v=get(pos);pos+=4
-                let part
-                if(t==='p')part=v.toString(16).toUpperCase().padStart(8,'0')
-                else if(t==='s'||t==='S'){
-                    part=string(v,t==='s'?wide:!wide)
-                    if(prec!==undefined)part=part.slice(0,+prec)
-                }
-                else if(t==='c')part=String.fromCharCode(v)
-                else if('iduXx'.includes(t))part='id'.includes(t)?String(v|0):v.toString(t==='u'?10:16)
-                else throw Error('format '+format)
-                return (t==='X'?part.toUpperCase():part).padStart(+width,width[0]==='0'?'0':' ')
-            })
-            if(wide){
-                for(let i=0;i<Math.min(limit,result.length);i++)view.setUint16(a+2*i,result.charCodeAt(i),true)
-                if(result.length<limit)view.setUint16(a+2*result.length,0,true)
-                value=result.length>limit?-1:result.length
-                break
-            }
-            const bytes=new TextEncoder().encode(result)
-            guest.set(bytes.slice(0,limit),a);value=bytes.length
-            if(value<limit)guest[a+value]=0;else if(value>limit)value=-1
-            break
-        }
         case '__iob_func':value=data._iob;break
         case 'isdigit':value=+(a>=48&&a<=57);break
         case 'isspace':value=+(a===32||a>=9&&a<=13);break
