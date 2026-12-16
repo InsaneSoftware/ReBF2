@@ -1,0 +1,164 @@
+{
+  "launches": [
+    {
+      "ms": 15971.716834,
+      "sha256": "3a72193fb9344f76f71b63c3496a84e4a516f663c151c9e5ee1a827fa2ba5790",
+      "compileMs": 1105.300000011921,
+      "prefetchBytes": 33447568,
+      "readyMs": 1249.2000000029802
+    },
+    {
+      "ms": 15697.935625,
+      "sha256": "3a72193fb9344f76f71b63c3496a84e4a516f663c151c9e5ee1a827fa2ba5790",
+      "compileMs": 1117.2999999970198,
+      "prefetchBytes": 33447568,
+      "readyMs": 1261.1000000089407
+    },
+    {
+      "ms": 14909.542707999999,
+      "sha256": "3a72193fb9344f76f71b63c3496a84e4a516f663c151c9e5ee1a827fa2ba5790",
+      "compileMs": 1036.2999999970198,
+      "prefetchBytes": 33447568,
+      "readyMs": 1176.5999999940395
+    }
+  ],
+  "coverage": [
+    {
+      "label": "startup",
+      "count": 837715,
+      "hits": 297912
+    },
+    {
+      "label": "menu",
+      "count": 251678,
+      "hits": 32867
+    },
+    {
+      "label": "loading",
+      "count": 3951034,
+      "hits": 2102589
+    },
+    {
+      "label": "deploy",
+      "count": 244546,
+      "hits": 166681
+    },
+    {
+      "label": "game",
+      "count": 246446,
+      "hits": 188780
+    }
+  ],
+  "tests": {
+    "edges10-summary": {
+      "launchToFirstFrameMs": 15682.69925,
+      "selectionToJoinMs": 74830.29999999702,
+      "gameplay": {
+        "from": 915,
+        "to": 1515,
+        "elapsed": 10946.20000000298,
+        "fps": 54.81354259924326,
+        "steps": 426522092,
+        "draws": 54600,
+        "presents": 601,
+        "intervals": 600,
+        "p50Ms": 20.099999994039536,
+        "p95Ms": 26.099999994039536,
+        "p99Ms": 34.20000000298023
+      },
+      "meets": {
+        "startup": true,
+        "load": false,
+        "fps": false
+      }
+    },
+    "edge24hash-summary": {
+      "launchToFirstFrameMs": 16071.650125,
+      "selectionToJoinMs": 78843.29999999702,
+      "gameplay": {
+        "from": 915,
+        "to": 1515,
+        "elapsed": 24332.80000001192,
+        "fps": 24.658074697515538,
+        "steps": 1069723495,
+        "draws": 150619,
+        "presents": 601,
+        "intervals": 600,
+        "p50Ms": 37.1000000089407,
+        "p95Ms": 59.80000001192093,
+        "p99Ms": 65.8999999910593
+      },
+      "meets": {
+        "startup": true,
+        "load": false,
+        "fps": false
+      }
+    },
+    "edgelocal-summary": {
+      "launchToFirstFrameMs": 16437.367333,
+      "selectionToJoinMs": 74964.70000000298,
+      "gameplay": {
+        "from": 915,
+        "to": 1515,
+        "elapsed": 20508.39999999106,
+        "fps": 29.25630473368286,
+        "steps": 846996495,
+        "draws": 113739,
+        "presents": 601,
+        "intervals": 600,
+        "p50Ms": 32.3999999910593,
+        "p95Ms": 52.79999999701977,
+        "p99Ms": 77.8999999910593
+      },
+      "meets": {
+        "startup": true,
+        "load": false,
+        "fps": false
+      }
+    },
+    "edges-final-summary1": {
+      "launchToFirstFrameMs": 15971.716834,
+      "selectionToJoinMs": 79278.20000000298,
+      "gameplay": {
+        "from": 915,
+        "to": 1515,
+        "elapsed": 20045.39999999106,
+        "fps": 29.932054236895627,
+        "steps": 888264266,
+        "draws": 118667,
+        "presents": 601,
+        "intervals": 600,
+        "p50Ms": 32.099999994039536,
+        "p95Ms": 45.1000000089407,
+        "p99Ms": 52.400000005960464
+      },
+      "meets": {
+        "startup": true,
+        "load": false,
+        "fps": false
+      }
+    },
+    "edges-final-summary2": {
+      "launchToFirstFrameMs": 15697.935625,
+      "selectionToJoinMs": 77313.29999999702,
+      "gameplay": {
+        "from": 915,
+        "to": 1515,
+        "elapsed": 18344.60000000894,
+        "fps": 32.707172682953434,
+        "steps": 836127439,
+        "draws": 112241,
+        "presents": 601,
+        "intervals": 600,
+        "p50Ms": 30.100000008940697,
+        "p95Ms": 43.19999998807907,
+        "p99Ms": 54
+      },
+      "meets": {
+        "startup": true,
+        "load": false,
+        "fps": false
+      }
+    }
+  }
+}
