@@ -241,6 +241,10 @@ const server=createServer(async(req,res)=>{
                 batchedCharacters:Number(req.headers['x-batched-characters']||0),
                 reads:Number(req.headers['x-reads']),bytes:Number(req.headers['x-bytes']),
                 pageBatches:Number(req.headers['x-page-batches']||0),readMs:Number(req.headers['x-read-ms'])})
+            if(benchmark&&req.headers['x-dispatch-reuses']!==undefined){
+                progress.dispatchReuses=Number(req.headers['x-dispatch-reuses'])
+                progress.dispatchMisses=Number(req.headers['x-dispatch-misses'])
+            }
             if(omanTest)samples.push(progress)
             writeFileSync(frames+'/progress.json',JSON.stringify(progress))
             const input=frames+'/input.json'

@@ -129,7 +129,7 @@ try {
             if(age===300){
                 if(profile){vm.measure("deploy");gpu.recordStats?.()}
                 if(sampleWorker)await sample('start')
-                benchResult={from:number,start:performance.now(),steps:vm.steps(),draws:ex.stats.indexedDrawCalls}
+                benchResult={from:number,dispatch:vm.dispatchStats(),start:performance.now(),steps:vm.steps(),draws:ex.stats.indexedDrawCalls}
             }
             if(age>=300){
                 const now=performance.now()
@@ -144,7 +144,7 @@ try {
             if(age===900){
                 const elapsed=performance.now()-benchResult.start
                 if(profile){vm.measure("game");profile.fences=gpu.recordStats?.()}
-                benchResult={from:benchResult.from,to:number,elapsed,fps:600000/elapsed,
+                benchResult={from:benchResult.from,to:number,dispatch:vm.dispatchStats(benchResult.dispatch),elapsed,fps:600000/elapsed,
                     steps:vm.steps()-benchResult.steps,draws:ex.stats.indexedDrawCalls-benchResult.draws,
                     ...cadence.report()}
                 benchResult.frameCap=vm.frameCap()
@@ -186,6 +186,11 @@ try {
                 'X-Heap':String(vm.heapBytes()),'X-Draws':String(ex.stats.indexedDrawCalls)}
             if(benchmark){
                 headers['X-Steps']=String(vm.steps())
+                const dispatch=vm.dispatchStats()
+                if(dispatch){
+                    headers['X-Dispatch-Reuses']=String(dispatch.reuses)
+                    headers['X-Dispatch-Misses']=String(dispatch.misses)
+                }
                 headers['X-Batched-Characters']=String(vm.batchedCharacters())
                 headers['X-Reads']=String(demand.reads)
                 headers['X-Page-Batches']=String(demand.pageBatches||0)
