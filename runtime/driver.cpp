@@ -247,6 +247,20 @@ unsigned run(unsigned budget,unsigned thread) {
     }
     return fault;
 }
+
+#ifdef BF2_FAST_IMPORTS
+// Only status 0 can restart here. A real host call, a fault or a task
+// return must reach the scheduler immediately. Keep run() unchanged for
+// diagnostics, with exactly the same budget reset after each inline import.
+__attribute__((export_name("run_quantum")))
+unsigned run_quantum(unsigned budget,unsigned thread,double stop) {
+    for(unsigned i=0;i<256;i++){
+        unsigned status=run(budget,thread);
+        if(status || !(steps<stop))return status;
+    }
+    return 0;
+}
+#endif
 }
 extern "C" double pop_float(){double v=ST(&cpu,0);fdrop(&cpu);return v;}
 extern "C" void push_float(double v){fpush(&cpu,v);}

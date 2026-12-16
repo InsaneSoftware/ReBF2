@@ -76,3 +76,34 @@ if(w.fast_crt?.()){
     assert.equal(call(20,a,5,3),0)
     call(20,bytes.length-2,5,3,1,false)
 }
+
+if(w.run_quantum){
+    w.bind_fast(0,12)
+    for(const stop of [0,1]){
+        w.enter(pc,sp)
+        put(sp,0xfdfff00)
+        assert.equal(w.run_quantum(10000,7,stop),stop?10:0)
+        assert.equal(regs[0],7)
+        assert.equal(regs[4],sp+4)
+    }
+    w.enter(pc,sp)
+    put(sp,pc+16)
+    assert.equal(w.run_quantum(10000,7,100),1)
+    assert.equal(regs[8],pc+16)
+    // Circular linked list: the deadline is tested after each complete
+    // slice, preserving the original overshoot at the scheduling boundary.
+    for(const stop of [1,7,8,29,50]){
+        function start(){
+            w.enter(0x63a080,sp)
+            regs[2]=a;regs[6]=5
+            put(a,a);put(a+4,42)
+        }
+        const state=()=>[w.count(),w.last(),new Uint8Array(w.memory.buffer,w.regs(),w.cpu_bytes()).slice()]
+        start()
+        do{assert.equal(w.run(7,1),0)}while(w.count()<stop)
+        const expected=state()
+        start()
+        assert.equal(w.run_quantum(7,1,stop),0)
+        assert.deepEqual(state(),expected)
+    }
+}

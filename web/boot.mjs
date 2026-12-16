@@ -1452,6 +1452,11 @@ export async function load(read,assets,options={}){
             if(sampled<=0){
                 const pc=w.last()
                 histogram.set(pc,(histogram.get(pc)||0)+1)
+                if(pc===0x83a368||pc===0x83a38e||pc===0x83a620||pc===0x83a62b){
+                    const edges=options.profile.fileTargets??={}
+                    const key=hex(pc)+'->'+hex(r[8])
+                    edges[key]=(edges[key]||0)+1
+                }
             }
             if(status)return status
             remaining-=n
@@ -1467,8 +1472,12 @@ export async function load(read,assets,options={}){
         let reason
         let checkpoint=1000000
         try{
-            while(w.count()<(options.d3dx?(options.longRun?120000000000:12000000000):400000000)){
-                const status=histogram?runSlice():w.run(10000,threads.id)
+            const limit=options.d3dx?(options.longRun?120000000000:12000000000):400000000
+            const batch=!globalThis.BF2_TRACE&&!options.save&&w.run_quantum
+            while(w.count()<limit){
+                const status=histogram?runSlice():batch?
+                    batch(10000,threads.id,threads.count>1?Math.min(limit,quantum):limit):
+                    w.run(10000,threads.id)
                 if(globalThis.BF2_TRACE && w.count()>=checkpoint){console.error(w.count(),hex(w.last()),recent().at(-1),[...fs.used].at(-1));checkpoint+=1000000}
                 if(status===1){
                     host()
