@@ -45,3 +45,37 @@ assert.equal(seeded(2,0,8).length,8)
 assert.throws(()=>seeded(3,0,1),/cache miss/)
 const truncated=assetReader(startup,(i,p,n)=>new Uint8Array(n).fill(12),undefined,seed.subarray(1))
 assert.equal(truncated(1,98,5)[0],12)
+
+// Distinct consecutive pages grow requests. Repeated reads in a page
+// and interleaved reads of other archives must not reset the stream.
+const archives=['a.zip','b.zip'].map(path=>({path,size:32*page+11}))
+const requests=[]
+const scan=assetReader(archives,(i,p,n)=>{
+    requests.push([i,p,n])
+    const data=Buffer.alloc(n)
+    for(let j=0;j<n;j+=page)data.fill(i*64+(p+j)/page,j,Math.min(j+page,n))
+    return data
+},32*page)
+for(let i=0;i<32;i++){
+    for(const k of [0,1]){
+        const chunk=scan(k,i*page+1000,11)
+        assert.equal(chunk[0],i+k*64)
+        assert.equal(chunk.buffer.byteLength,page)
+        assert.equal(scan(k,i*page+1024,2)[1],i+k*64)
+    }
+}
+assert.deepEqual(requests.slice(0,6).map(r=>r[2]),[page,page,page,page,page*2,page*2])
+assert.ok(requests.length<32)
+assert.equal(Math.max(...requests.map(r=>r[2])),8*page)
+assert.deepEqual([...scan(0,page*32-2,4)],[31,31,32,32])
+assert.equal(scan(0,8,1)[0],0)
+assert.equal(requests.at(-1)[2],page)
+const limited=assetReader(archives,(i,p,n)=>{
+    assert.ok(n<=2*page)
+    return new Uint8Array(n)
+},2*page)
+for(let i=0;i<32;i++)limited(0,i*page,4)
+const cut=assetReader(archives,(i,p,n)=>new Uint8Array(n>page?n-1:n))
+cut(0,0,4)
+cut(0,page,4)
+assert.throws(()=>cut(0,page*2,4),/short/)

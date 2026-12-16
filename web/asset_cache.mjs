@@ -3,6 +3,16 @@
 export function assetReader(list,read,limit=128*1024*1024,seed){
     const cache=new Map()
     let used=0
+    const page=262144,streams=new Map()
+    function insert(key,block){
+        used+=block.length
+        while(used>limit){
+            const oldest=cache.keys().next().value
+            used-=cache.get(oldest).length
+            cache.delete(oldest)
+        }
+        cache.set(key,block)
+    }
     if(seed instanceof Uint8Array&&seed.length<=limit){
         const ranges=startupRanges(list)
         if(ranges.reduce((n,r)=>n+r[2],0)===seed.length){
@@ -17,7 +27,6 @@ export function assetReader(list,read,limit=128*1024*1024,seed){
         if(!file||!Number.isSafeInteger(start)||!Number.isSafeInteger(n)||start<0||n<0||
             start+n>file.size||n>4194304)throw Error('invalid asset range')
         if(!n)return new Uint8Array()
-        const page=262144
         const aligned=Math.floor(start/page)*page
         const chunked=n<=65536&&file.size>=page&&/\.zip$/i.test(file.path)
         // The VFS issues unaligned 64 KiB refills. Reuse both pages
@@ -33,20 +42,42 @@ export function assetReader(list,read,limit=128*1024*1024,seed){
         const base=whole?0:chunked?aligned:start
         const size=whole?file.size:chunked?Math.min(page,file.size-base):n
         const key=i+':'+base+':'+size
-        let block=cache.get(key)
-        if(block)cache.delete(key)
-        else{
-            block=read(i,base,size)
-            if(!(block instanceof Uint8Array)||block.length!==size)throw Error('short asset range')
-            if(size>limit)return block.subarray(start-base,start-base+n)
-            used+=size
-            while(used>limit){
-                const oldest=cache.keys().next().value
-                used-=cache.get(oldest).length
-                cache.delete(oldest)
+        // A sequence of 64 KiB refills often scans a ZIP entry. Grow the
+        // request only after reaching three distinct adjacent pages. Keep
+        // individual pages in the LRU so random seeks can reuse them.
+        let stream
+        if(chunked&&size===page&&limit>=2*page){
+            stream=streams.get(i)
+            if(!stream){
+                stream={base,steps:0}
+                streams.set(i,stream)
+            }else if(base!==stream.base){
+                stream.steps=base===stream.base+page?Math.min(14,stream.steps+1):0
+                stream.base=base
             }
         }
-        cache.set(key,block)
+        let block=cache.get(key)
+        if(block){
+            cache.delete(key)
+            cache.set(key,block)
+        }else{
+            let bytes=size
+            if(stream?.steps>=2){
+                const max=Math.min(limit,file.size-base,page*(1+(stream.steps>>1)))
+                while(bytes+page<=max&&!cache.has(i+':'+(base+bytes)+':'+page))bytes+=page
+            }
+            block=read(i,base,bytes)
+            if(!(block instanceof Uint8Array)||block.length!==bytes)throw Error('short asset range')
+            if(bytes>size){
+                // A retained view would keep the whole batch alive after
+                // eviction. Own each page separately, including Node Buffers.
+                for(let p=page;p<bytes;p+=page){
+                    insert(i+':'+(base+p)+':'+page,Uint8Array.prototype.slice.call(block,p,p+page))
+                }
+                block=Uint8Array.prototype.slice.call(block,0,page)
+            }
+            if(size<=limit)insert(key,block)
+        }
         return block.subarray(start-base,start-base+n)
     }
 }
