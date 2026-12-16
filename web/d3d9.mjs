@@ -79,10 +79,9 @@ export function graphics({imports,alloc,get,put,view,guest,handles,wideStr,relea
         if(!method)return
         const {i,n}=method,ptr=arg(0),obj=objects.get(ptr)
         if(!obj||obj.type!==method.type)throw Error('invalid COM receiver')
-        const args=Array.from({length:n-1},(_,j)=>arg(j+1))
         let value
         if(i===0){
-            const [iid,out]=args
+            const iid=arg(1),out=arg(2)
             const guid=Array.from(guest.subarray(iid,iid+16),v=>v.toString(16).padStart(2,'0')).join('')
             let type=obj.type
             while(type&&interfaces[type]?.[0]!==guid)type=interfaces[type]?.[1]
@@ -92,7 +91,15 @@ export function graphics({imports,alloc,get,put,view,guest,handles,wideStr,relea
         else if(i===1)value=++obj.refs
         else if(i===2){
             value=drop(ptr)
-        }else value=obj.run(i,...args)
+        }else switch(n){
+        case 1:value=obj.run(i);break
+        case 2:value=obj.run(i,arg(1));break
+        case 3:value=obj.run(i,arg(1),arg(2));break
+        case 4:value=obj.run(i,arg(1),arg(2),arg(3));break
+        case 5:value=obj.run(i,arg(1),arg(2),arg(3),arg(4));break
+        case 7:value=obj.run(i,arg(1),arg(2),arg(3),arg(4),arg(5),arg(6));break
+        default:value=obj.run(i,...Array.from({length:n-1},(_,j)=>arg(j+1)))
+        }
         if(value===undefined)throw Error('missing '+imports.get(pc).join('.'))
         return {value,n}
     }
