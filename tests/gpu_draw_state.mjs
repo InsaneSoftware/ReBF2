@@ -47,7 +47,7 @@ const encodeState=stateEncoder(protocol)
         buildProgramFor:()=>({vertexModule:{},fragmentModule:{}}),
         onDrawIndexedPrimitive(){return this.programFor(device,elements,pipeline)},
     })
-    const dispatch=directDispatch(backend,OP)
+    const dispatch=directDispatch(backend,OP,protocol.F)
     const draw=()=>dispatch('DrawIndexedPrimitive',Buffer.alloc(28))
     const initial=draw()
     for(const [stage,value,registers] of [['Vertex',91,device.vsConstF],['Pixel',42,device.psConstF]]){
@@ -73,6 +73,42 @@ const encodeState=stateEncoder(protocol)
     assert.notEqual(draw(),changed)
     assert.equal(backend.stats.programCacheHits,3)
     assert.equal(backend.stats.programBuilds,4)
+
+    const stream=(id,stride,offset=0,index=0)=>dispatch('SetStreamSource',
+        protocol.encode('SetStreamSource',{device_handle:1,stream:index,buffer_handle:id,
+            offset_in_bytes:offset,stride}))
+    backend.resources=new Map([[11,{gpuBuffer:'first'}],[22,{gpuBuffer:'second'}]])
+    stream(11,24)
+    const bound=draw(),serial=backend.uniformSerial
+    const snapshot=backend.boundStreams(device,0)
+    backend.ensureFrame=()=>({serial:9})
+    device.lastConstants={frameSerial:9,serial,slot:17}
+    backend.stats.uniformSlotReuses=0
+    stream(22,24,48)
+    assert.equal(draw(),bound)
+    assert.equal(backend.constantBufferFor(device,bound),17)
+    assert.equal(snapshot.get(0).buffer,'first')
+    const next=backend.boundStreams(device,1).get(0)
+    assert.equal(next.buffer,'second')
+    assert.equal(next.offset,72)
+    dispatch('SetIndices',protocol.encode('SetIndices',{device_handle:1,buffer_handle:21}))
+    assert.equal(draw(),bound)
+    assert.equal(backend.constantBufferFor(device,bound),17)
+    assert.equal(backend.stats.uniformSlotReuses,2)
+    stream(11,24,0,1)
+    const multi=draw()
+    assert.notEqual(multi,bound)
+    stream(22,24,8,1)
+    assert.equal(draw(),multi)
+    stream(22,16,8,1)
+    const resized=draw()
+    assert.notEqual(resized,multi)
+    stream(0,16,0,1)
+    const unbound=draw()
+    assert.notEqual(unbound,resized)
+    stream(11,16,0,1)
+    assert.notEqual(draw(),unbound)
+    assert.ok(backend.uniformSerial>serial)
 }
 
 for(const schema of ['SetRenderState','SetSamplerState','SetTextureStageState','SetTexture',

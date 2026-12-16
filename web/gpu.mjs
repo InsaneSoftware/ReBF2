@@ -7,7 +7,7 @@ export const scripts=['webgpu_host','d3d9_shader_pipeline','d9wg_protocol','d9wg
 
 // submit() normally advances the program/uniform cache before dispatch.
 // Worker commands bypass the batch decoder but still share its uniform ring.
-export function directDispatch(executor,OP){
+export function directDispatch(executor,OP,fields){
     const ops=new Map(Object.entries(OP).map(([key,id])=>[key.replaceAll('_',''),id]))
     const resolved=new Map()
     return (name,data,metadata,view=new DataView(data.buffer,data.byteOffset,data.length))=>{
@@ -15,18 +15,32 @@ export function directDispatch(executor,OP){
         if(!cached){
             const opcode=ops.get(name.toUpperCase()),handler=executor['on'+name]
             if(opcode===undefined||!handler)throw Error('no D9WG handler '+name)
-            // The pinned D9WG setters update fixed-size register files
-            // or the index handle only. Neither changes program selection.
-            // Keep uniform invalidation for every constant update.
-            const dataOnly=name==='SetVertexShaderConstantF'||name==='SetPixelShaderConstantF'||name==='SetIndices'
-            cached={opcode,handler,dataOnly}
+            const constants=name==='SetVertexShaderConstantF'||name==='SetPixelShaderConstantF'
+            const stream=name==='SetStreamSource'&&fields?.SetStreamSource
+            cached={opcode,handler,constants,stream,indices:name==='SetIndices'}
             resolved.set(name,cached)
         }
         const {opcode,handler}=cached
         if(opcode<OP.DRAW_PRIMITIVE||opcode>OP.DRAW_INDEXED_PRIMITIVE_UP){
-            if(cached.dataOnly){
+            // D9WG resolves actual buffers and byte offsets for every draw.
+            // Its program layout depends on presence, stride and frequency.
+            // SetStreamSource preserves frequency. Always invalidate for
+            // a first bind, a stride change, an unbind or a UP transition.
+            if(cached.stream){
+                const f=cached.stream
+                const state=executor.deviceState(view.getUint32(f.device_handle,true))
+                const old=state.streams.get(view.getUint32(f.stream,true))
+                if(old?.bufferHandle&&!old.userPointer&&view.getUint32(f.buffer_handle,true)&&
+                    old.stride===view.getUint32(f.stride,true)){
+                    ++executor.commandSerial
+                    return handler.call(executor,data,view,0,data.length,metadata)
+                }
+            }
+            // Only register writes affect uniforms. Index data is resolved
+            // independently and never enters the uniform ring.
+            if(cached.constants||cached.indices){
                 ++executor.commandSerial
-                ++executor.uniformSerial
+                if(cached.constants)++executor.uniformSerial
             }else executor.advanceDrawState(opcode,view,0)
             return handler.call(executor,data,view,0,data.length,metadata)
         }
@@ -161,7 +175,7 @@ export async function initialize(canvas,capture){
     device.addEventListener('uncapturederror',e=>errors.push(e.error.message))
     device.lost.then(info=>errors.push('device lost '+info.reason+' '+info.message))
     device.pushErrorScope('validation')
-    const dispatch=directDispatch(executor,globalThis.D9WGProtocol.OP)
+    const dispatch=directDispatch(executor,globalThis.D9WGProtocol.OP,globalThis.D9WGProtocol.F)
     const encodeState=!capture&&stateEncoder(globalThis.D9WGProtocol)
     const surfaces=[]
     const queue=presentQueue(executor)
@@ -196,6 +210,7 @@ export async function initialize(canvas,capture){
             errors.push('D9WG errors '+JSON.stringify({shaderTranslationFailures,host:executor.hostErrors,gpu:executor.gpuErrors.errors}))
         return {surfaces,errors,features:executor.deviceFeatures,
             stats:{shadersTranslated,shaderTranslationFailures,drawCalls,indexedDrawCalls,presents,
+                uniformSlotReuses:executor.stats.uniformSlotReuses,
                 programCacheHits:executor.stats.programCacheHits,programBuilds:executor.stats.programBuilds}}
     }
     return {create,command,accept,verify,executor,errors,drain:queue.drain,capturing:!!capture,
