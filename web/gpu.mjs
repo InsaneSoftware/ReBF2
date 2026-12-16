@@ -95,20 +95,10 @@ export function dispatchUpload(dispatch,name,header,metadata){
     dispatch(name,metadata.blob,metadata,view)
 }
 
-export async function initialize(canvas,capture){
-    for(const script of scripts)await import('./gpu/'+script+'.js')
-    const executor=new globalThis.D3D9WebGPUExecutor(canvas,{useShaderWorker:false})
-    await executor.initialize()
-    const {device}=executor, errors=[]
-    device.addEventListener('uncapturederror',e=>errors.push(e.error.message))
-    device.lost.then(info=>errors.push('device lost '+info.message))
-    device.pushErrorScope('validation')
-    const dispatch=directDispatch(executor,globalThis.D9WGProtocol.OP)
-    const encodeState=!capture&&stateEncoder(globalThis.D9WGProtocol)
-    const surfaces=[]
-    const queue=presentQueue(executor)
-    let pending,pendingName
-    function command(name,fields,metadata){
+// A sender must consume reusable headers before returning. The local
+// renderer can additionally borrow upload data for synchronous copies.
+export function commandEncoder(send,encodeState,dispatch){
+    return function command(name,fields,metadata){
         const shader=name==='CreateVertexShader'||name==='CreatePixelShader'
         if(shader){
             const {low,high}=globalThis.D3D9ShaderPipeline.hashTokens(new Uint32Array(metadata.blob.buffer))
@@ -123,11 +113,11 @@ export async function initialize(canvas,capture){
         if(name.includes('ShaderConstant'))schema='SetShaderConstantF'
         const packet=encodeState&&encodeState(schema,fields,metadata?.blob)
         if(packet){
-            dispatch(name,packet.data,metadata,packet.view)
+            send(name,packet.data,metadata,packet.view)
             return
         }
         let data=globalThis.D9WGProtocol.encode(schema,fields)
-        if(!capture&&metadata?.blob&&!fields.data_offset&&
+        if(dispatch&&metadata?.blob&&!fields.data_offset&&
             (name==='UpdateTexture'&&fields.data_bytes===metadata.blob.byteLength||
              name==='UpdateBuffer'&&fields.byte_count===metadata.blob.byteLength))
             return dispatchUpload(dispatch,name,data,metadata)
@@ -139,8 +129,27 @@ export async function initialize(canvas,capture){
             const offset=keys.data_offset??keys.code_offset??keys.vertex_data_offset
             if(offset!==undefined)new DataView(data.buffer).setUint32(offset,payload.length,true)
         }
+        send(name,data,metadata)
+    }
+}
+
+export async function initialize(canvas,capture){
+    for(const script of scripts)await import('./gpu/'+script+'.js')
+    const executor=new globalThis.D3D9WebGPUExecutor(canvas,{useShaderWorker:false})
+    await executor.initialize()
+    const {device}=executor, errors=[]
+    device.addEventListener('uncapturederror',e=>errors.push(e.error.message))
+    device.lost.then(info=>errors.push('device lost '+info.message))
+    device.pushErrorScope('validation')
+    const dispatch=directDispatch(executor,globalThis.D9WGProtocol.OP)
+    const encodeState=!capture&&stateEncoder(globalThis.D9WGProtocol)
+    const surfaces=[]
+    const queue=presentQueue(executor)
+    let pending,pendingName
+    const command=commandEncoder(accept,encodeState,capture?null:dispatch)
+    function accept(name,data,metadata,view){
         capture?.record(name,data)
-        const result=dispatch(name,data,metadata)
+        const result=dispatch(name,data,metadata,view)
         if(name==='Present'){
             executor.finishFrame(true)
             // Keep menu initialization and capture fully synchronous.
@@ -168,7 +177,7 @@ export async function initialize(canvas,capture){
         return {surfaces,errors,features:executor.deviceFeatures,
             stats:{shadersTranslated,shaderTranslationFailures,drawCalls,indexedDrawCalls,presents}}
     }
-    return {create,command,verify,executor,drain:queue.drain,capturing:!!capture,
+    return {create,command,accept,verify,executor,drain:queue.drain,capturing:!!capture,
         get inFlight(){return queue.inFlight},
         get pendingName(){return pendingName},
         takePending(){const p=pending;pending=null;return p}}
