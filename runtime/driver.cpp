@@ -51,19 +51,32 @@ static uint64_t steps;
 static inline uint64_t executed(){return steps;}
 #endif
 
-// Cache only successful lookups in the immutable, statically linked tables.
-// The full PC tag prevents collisions from changing control flow.
-struct CachedBlock { unsigned pc; Block fn; };
+// Multiplication by an odd constant permutes the 32-bit PC space.
+// The upper half selects the slot. The lower half is a complete tag.
+// A Wasm function pointer is a table index. Skip caching indices too
+// large to store rather than truncating them into another valid target.
+struct CachedBlock {
+    unsigned packed;
+    Block find(unsigned hash) const {
+        if ((packed>>16)!=(hash&65535u)) return nullptr;
+        return reinterpret_cast<Block>(uintptr_t(packed&65535u));
+    }
+    void remember(unsigned hash,Block fn) {
+        uintptr_t index=reinterpret_cast<uintptr_t>(fn);
+        if(index && index<=65535u) packed=(hash<<16)|unsigned(index);
+    }
+};
 static CachedBlock cache[65536];
 #ifdef BF2_HOT
 Block hot_lookup(unsigned);
 #endif
 static Block resolve(unsigned pc) {
-    CachedBlock &e=cache[(pc*2654435761u)>>16];
-    if(e.pc==pc && e.fn)return e.fn;
+    const unsigned hash=pc*2654435761u;
+    CachedBlock &e=cache[hash>>16];
+    if(Block hit=e.find(hash))return hit;
 #ifdef BF2_HOT
     if(Block hot=hot_lookup(pc)){
-        e={pc,hot};
+        e.remember(hash,hot);
         return hot;
     }
 #endif
@@ -84,7 +97,7 @@ static Block resolve(unsigned pc) {
         fn=(pc>=0xc00000 && pc<0xd00000)?stl_lookup(pc):bf2_lookup(pc);
         if(!fn)fn=extra_lookup(pc);
     }
-    if(fn)e={pc,fn};
+    e.remember(hash,fn);
     return fn;
 }
 
