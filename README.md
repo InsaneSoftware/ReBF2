@@ -23,6 +23,18 @@
 命令中加 `--profile-cpu`，将 JSON 保存到 build 目录后运行
 `python3 tools/layout.py build/sample.json build/groups.json`，再传入 `--layout build/groups.json` 构建。
 
+默认链接时会压缩 Wasm 重定位字段并删除函数名。需要在开发工具中按函数名定位时，
+运行 `python3 tools/build_client.py --keep-names --out build/named`，再用
+`BF2_WEB_ROOT=build/named ./play.sh` 测试。此选项保留原有代码块分组。
+
+用以下命令检查部署后 600 个帧间隔中的线程分布。计时包含同步调用的宿主服务，
+分析时应与关闭采样的验收结果分开。
+
+```sh
+BF2_D3DX=1 BF2_FRAMES=0 node tools/browser.mjs --benchmark --offline-audio --profile-time >build/thread-time.json
+node tools/check_frame_profile.mjs build/thread-time.json
+```
+
 浏览器另需 `generated/client/data` 的模块布局和初始化内存镜像、web 运行时、
 同级 v86 的图形后端、Chrome、Node 及 BF2_GAME 指向的游戏资源目录。
 资源目录可不含 EXE 和 DLL。用 `./play.sh` 打开独立 Chrome 窗口。选择 LocalPlayer 登录，点击画面解锁声音。
