@@ -126,3 +126,11 @@ with TemporaryDirectory() as folder:
     assert 'if (c->eip==0x00001234u' in next(generate([src],plan))
     plan['copies']=[[4098,[[4098,4096]]]]
     assert 'if (c->eip==0x00001234u' not in next(generate([src],plan))
+
+# Prefix heads may be full addresses or short STL offsets. A partial
+# private copy would lack the verified region, so leave both in place.
+from chain import prefix_pcs
+assert prefix_pcs('3431 006dc860')==['00c03431','006dc860']
+for head in [0x6dc860,0x4df210,0xc03431]:
+    plan=extend([[[1]],[[head]]],Counter({(1,head):10}),{1:'',head:''})
+    assert plan['copies']==[]

@@ -13,16 +13,20 @@ paths=(path for key in ['main','stl','d3dx']
 layout=json.loads(Path('tools/hot_groups.json').read_text())
 pcs=set()
 private=0
+spatial=set()
 for source in generate(paths,layout):
     for group in source.split('void bf2_hot_')[1:]:
         public=set(re.findall(r'case 0x(\w+): goto L',group))
         for m in re.finditer(r'^L([0-9a-f]{8}): \{\n(.*?)(?=^L[0-9a-f]{8}: |\Z)',group,re.M|re.S):
+            if 'auto bf2_matrix=' in m[2] or 'auto planes=' in m[2]:
+                spatial.add(int(m[1],16))
             if 'bf2_single' not in m[2]:
                 continue
             if m[1] not in public:
                 private+=1
                 continue
             pcs.add(int(m[1],16))
+assert spatial=={0x6d9840,0x6dc860}
 assert {0x72c810,0x72c88f}<=pcs
 print(len(pcs),'public precision entries and',private,'private copies',flush=True)
 if sys.argv[1:]:

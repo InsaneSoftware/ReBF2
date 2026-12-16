@@ -120,6 +120,24 @@ def specialize_precision(lines):
             *narrow,'}']
 
 
+def matrix_products(lines):
+    # In this exact block each product feeds a sum, with no intervening
+    # status read. NaNs propagate through both operations. Canonicalize
+    # before every result store and also preserve the last popped product.
+    # The final FSTP scope closes after local_x87's stale slot updates.
+    assert lines[-2]=='{' and lines[-1].startswith('wrf32(')
+    ops=[]
+    for line in lines[:-2]+lines[-1:]:
+        if line.startswith('wrf32('):
+            ops.append('bf2_fp1=fx87_exact(c,bf2_fp1);')
+        ops.append(line.replace('fx87(c, ','bf2_round('))
+    assert ops.count('bf2_fp1=fx87_exact(c,bf2_fp1);')==12
+    return ['auto bf2_matrix=[&](auto bf2_round){',*ops,'};',
+            'if (c->fpu_cw & 0x300u) bf2_matrix([](double v){return v;});',
+            'else bf2_matrix([](double v){return (double)(float)v;});',
+            'bf2_fp2=fx87_exact(c,bf2_fp2);','{']
+
+
 def local_x87(body, specialize=False):
     if 'fpush' not in body or 'fdrop(c);' not in body:
         return body
@@ -198,7 +216,10 @@ def local_x87(body, specialize=False):
     # advance it, restoring live tags via the original classification.
     stores.extend(f'fpush(c, bf2_fp{i});' for i in range(1,depth+1))
     if specialize:
-        lines=specialize_precision(lines)
+        if sha256(body.encode()).hexdigest()=='f53762a5d5279a1b3f37a1134a3993d259dee88bddc8baafe4386d59c5311890':
+            lines=matrix_products(lines)
+        else:
+            lines=specialize_precision(lines)
     return decl+body[:first]+'\n'.join(lines+stores)+body[last:]
 
 
@@ -742,6 +763,58 @@ directory_return = """
 # the outgoing flags. The final block is charged but still runs normally.
 # Require every block, including both sides of a branch, in this group.
 prefixes = [
+    # Five ordered plane tests. Only commit the complete fallthrough.
+    # A NaN at any multiply/add propagates to the comparison, so we can
+    # defer invalid-operation handling to the original path on failure.
+    ('006dc860 006dc892 006dc8bb 006dc8df 006dc904 006dc929', 5, 28,
+     '20ee5555a108c44a876616446221606c4def1cf0989b17f9c30814fad5e847b8', """
+            unsigned point=rd32(sp+4);
+            if (obj<4096 || obj>limit-96 || point<4096 || point>limit-12 ||
+                !(obj+96<=sp-28 || obj>=sp) || !(point+12<=sp-28 || point>=sp))
+                return false;
+            double x=rdf32(point),y=rdf32(point+4),z=rdf32(point+8);
+            double threshold=rdf32(sp+8);
+            auto planes=[&](auto round){
+                double last;
+                auto dot=[&](unsigned at){
+                    double a=round(z*rdf32(obj+at+8));
+                    double b=round(y*rdf32(obj+at+4));
+                    double sum=round(a+b);
+                    last=round(x*rdf32(obj+at));
+                    return round(round(sum+last)+rdf32(obj+at+12));
+                };
+                double d4=dot(64); if (!(d4<=threshold)) return false;
+                double d5=dot(80); if (!(d5<=threshold)) return false;
+                double d0=dot(0);  if (!(d0<=threshold)) return false;
+                double d1=dot(16); if (!(d1<=threshold)) return false;
+                double d2=dot(32); if (!(d2<=threshold)) return false;
+                wr32(sp-4,c->r[5]);
+                wrf32(sp-20,fto_float(c,d4));
+                wrf32(sp-16,fto_float(c,d5));
+                wrf32(sp-28,fto_float(c,d0));
+                wrf32(sp-24,fto_float(c,d1));
+                wrf32(sp-12,fto_float(c,d2));
+                // The last two popped doubles are visible in CPU snapshots.
+                unsigned i=(c->fpu_top-1)&7u,j=(c->fpu_top-2)&7u;
+                c->st[i]=d2; c->st[j]=last;
+                c->st_bits[i]=c->st_bits[j]=0;
+                c->st_exact[i]=c->st_exact[j]=0;
+                c->fpu_tag|=(3u<<(2*i))|(3u<<(2*j));
+                fcom(c,d2,threshold);
+                c->r[0]=(c->r[0]&0xffff0000u)|fstsw(c);
+                c->r[2]=point;
+                c->r[4]=sp-28;
+                c->r[5]=sp-4;
+                // TEST AH,41h sees exactly one set bit for less/equal.
+                // It leaves AF from the frame allocation SUB untouched.
+                c->eflags_af=(((sp-4)^24u^(sp-28))>>4)&1u;
+                c->eflags_cf=c->eflags_of=c->eflags_zf=c->eflags_sf=c->eflags_pf=0;
+                return true;
+            };
+            if (c->fpu_cw&0x300u)
+                return planes([](double v){return v;});
+            return planes([](double v){return (double)(float)v;});
+"""),
     # In-place append. The two arithmetic right shifts compare element
     # counts. For ordered, aligned offsets below 1 GiB, compare pointers
     # directly. The resumed ADD replaces all six arithmetic flags.
@@ -834,11 +907,15 @@ prefixes = [
 ]
 
 
+def prefix_pcs(suffixes):
+    return [part if len(part)==8 else '00c0'+part for part in suffixes.split()]
+
+
 def verified_prefixes(group):
     bodies = {m[1]: m[0] for m in group}
     result = {}
     for suffixes, cost, stack, digest, code in prefixes:
-        pcs = [part if len(part)==8 else '00c0'+part for part in suffixes.split()]
+        pcs = prefix_pcs(suffixes)
         if pcs[0] not in bodies or not all(pc in bodies for pc in pcs):
             continue
         if sha256(''.join(bodies[pc] for pc in pcs).encode()).hexdigest()!=digest:

@@ -56,12 +56,12 @@ def collect(paths, pcs):
 def extend(groups, weights, bodies, limit=1800, width=12):
     """Keep private copies of common successors near their callers."""
     from heapq import heappush, heappop
-    from chain import loops, overlay_loops, prefixes
+    from chain import loops, overlay_loops, prefixes, prefix_pcs
     exclude = {int(pc,16) for pcs,_,_ in loops for pc in pcs}
     # A partial copy cannot use an existing multi-block specialization.
     # Leave those entries in the group with all their verified successors.
     exclude.update(int(pcs[0],16) for pcs,_,_ in overlay_loops)
-    exclude.update(int('00c0'+parts.split()[0],16) for parts,*_ in prefixes)
+    exclude.update(int(prefix_pcs(parts)[0],16) for parts,*_ in prefixes)
     eligible = {pc for pc,body in bodies.items()
                 if pc not in exclude and not 0x83a340<=pc<=0x83a3a1
                 and len(body)<12000 and ('L_' not in body or
