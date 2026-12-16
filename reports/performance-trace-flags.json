@@ -1,0 +1,1738 @@
+{
+  "runs": [
+    {
+      "name": "schedverify",
+      "browser": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36",
+      "coldPeakTreeRSSKiB": 1942496,
+      "conversions": {
+        "MSVCR71.dll!strtod": 260994,
+        "MSVCR71.dll!strtol": 37321,
+        "MSVCR71.dll!strtoul": 118418
+      },
+      "skipped": 17129,
+      "stateSkips": {
+        "SetRenderState": 5396,
+        "SetTexture": 544,
+        "SetSamplerState": 1570,
+        "SetPixelShader": 1068,
+        "SetTextureStageState": 7499,
+        "SetVertexShader": 1052
+      },
+      "constantWrites": {
+        "submitted": 389338,
+        "redundant": 283625,
+        "reused": 370282,
+        "restored": 100486
+      },
+      "directStates": 1657879,
+      "loadBands": [
+        {
+          "heavy": false,
+          "count": 319,
+          "steps": 237965319,
+          "elapsedMs": 3679.849999964237,
+          "p50Ms": 11.41499999165535,
+          "minMs": 9.944999992847443,
+          "p99Ms": 13.544999986886978
+        },
+        {
+          "heavy": true,
+          "count": 281,
+          "steps": 379970246,
+          "elapsedMs": 5677.940000027418,
+          "p50Ms": 20.080000013113022,
+          "minMs": 17.285000026226044,
+          "p99Ms": 27.525000005960464
+        }
+      ],
+      "discardMirror": {
+        "skipped": 880,
+        "bytesSaved": 951582720,
+        "retained": 1081344,
+        "storage": 2228224,
+        "created": 9,
+        "unknown": 1,
+        "partial": 21759,
+        "patched": 21756,
+        "full": 1048,
+        "simdChecks": 1047,
+        "changed": 167,
+        "miss": 1,
+        "capacity": 0
+      },
+      "transferBytes": {
+        "allocated": 2335276568,
+        "reused": 1392273256
+      },
+      "redundantBuffers": 880,
+      "demand": {
+        "reads": 83,
+        "bytes": 24310717,
+        "readMs": 487.7599997520447,
+        "steps": 7928485266,
+        "pageBatches": 3,
+        "batchedCharacters": 15385646,
+        "dispatchReuses": 768086,
+        "dispatchMisses": 85753,
+        "ahead_scheduled": 156,
+        "ahead_bytes": 319029248,
+        "ahead_hits": 158,
+        "ahead_served": 324272128,
+        "ahead_waitMs": 0,
+        "scriptBytes": 1418790,
+        "atSelection": {
+          "scheduled": 3,
+          "bytes": 6291456,
+          "hits": 0,
+          "served": 0
+        },
+        "atJoin": {
+          "scheduled": 159,
+          "bytes": 325320704,
+          "hits": 158,
+          "served": 324272128
+        },
+        "gameProcessLaunchToFirstFrameMs": 10139.7875,
+        "segments": [
+          {
+            "from": 285,
+            "to": 300,
+            "elapsedMs": 163.27000001072884,
+            "steps": 4345450,
+            "readMs": 0,
+            "bytes": 0,
+            "reads": 0,
+            "pageBatches": 0,
+            "batchedCharacters": 0,
+            "dispatchReuses": 357,
+            "dispatchMisses": 8,
+            "ahead_scheduled": 0,
+            "ahead_bytes": 0,
+            "ahead_hits": 0,
+            "ahead_served": 0,
+            "ahead_waitMs": 0
+          },
+          {
+            "from": 300,
+            "to": 315,
+            "elapsedMs": 158.7199999988079,
+            "steps": 4337413,
+            "readMs": 0,
+            "bytes": 0,
+            "reads": 0,
+            "pageBatches": 0,
+            "batchedCharacters": 0,
+            "dispatchReuses": 337,
+            "dispatchMisses": 6,
+            "ahead_scheduled": 0,
+            "ahead_bytes": 0,
+            "ahead_hits": 0,
+            "ahead_served": 0,
+            "ahead_waitMs": 0
+          },
+          {
+            "from": 315,
+            "to": 330,
+            "elapsedMs": 6799.754999995232,
+            "steps": 1184572776,
+            "readMs": 238.9899999499321,
+            "bytes": 1660285,
+            "reads": 7,
+            "pageBatches": 0,
+            "batchedCharacters": 19045,
+            "dispatchReuses": 84251,
+            "dispatchMisses": 26593,
+            "ahead_scheduled": 1,
+            "ahead_bytes": 2097152,
+            "ahead_hits": 1,
+            "ahead_served": 2097152,
+            "ahead_waitMs": 0
+          },
+          {
+            "from": 330,
+            "to": 345,
+            "elapsedMs": 7518.245000004768,
+            "steps": 1445221650,
+            "readMs": 61.95999997854233,
+            "bytes": 57510,
+            "reads": 4,
+            "pageBatches": 0,
+            "batchedCharacters": 8655467,
+            "dispatchReuses": 194077,
+            "dispatchMisses": 14936,
+            "ahead_scheduled": 0,
+            "ahead_bytes": 0,
+            "ahead_hits": 0,
+            "ahead_served": 0,
+            "ahead_waitMs": 0
+          },
+          {
+            "from": 345,
+            "to": 360,
+            "elapsedMs": 5360.134999990463,
+            "steps": 1122039497,
+            "readMs": 25.664999961853027,
+            "bytes": 3670016,
+            "reads": 5,
+            "pageBatches": 1,
+            "batchedCharacters": 4638770,
+            "dispatchReuses": 116019,
+            "dispatchMisses": 14374,
+            "ahead_scheduled": 13,
+            "ahead_bytes": 27262976,
+            "ahead_hits": 10,
+            "ahead_served": 20971520,
+            "ahead_waitMs": 0
+          },
+          {
+            "from": 360,
+            "to": 375,
+            "elapsedMs": 2808.7899999916553,
+            "steps": 402656955,
+            "readMs": 0,
+            "bytes": 0,
+            "reads": 0,
+            "pageBatches": 0,
+            "batchedCharacters": 0,
+            "dispatchReuses": 38673,
+            "dispatchMisses": 2324,
+            "ahead_scheduled": 0,
+            "ahead_bytes": 0,
+            "ahead_hits": 0,
+            "ahead_served": 0,
+            "ahead_waitMs": 0
+          },
+          {
+            "from": 375,
+            "to": 390,
+            "elapsedMs": 3711.7900000214577,
+            "steps": 872934100,
+            "readMs": 31.580000042915344,
+            "bytes": 3249842,
+            "reads": 9,
+            "pageBatches": 1,
+            "batchedCharacters": 428164,
+            "dispatchReuses": 55379,
+            "dispatchMisses": 12080,
+            "ahead_scheduled": 44,
+            "ahead_bytes": 91750400,
+            "ahead_hits": 43,
+            "ahead_served": 89653248,
+            "ahead_waitMs": 0
+          },
+          {
+            "from": 390,
+            "to": 405,
+            "elapsedMs": 4536.024999976158,
+            "steps": 1019561942,
+            "readMs": 0,
+            "bytes": 0,
+            "reads": 0,
+            "pageBatches": 0,
+            "batchedCharacters": 1643800,
+            "dispatchReuses": 57924,
+            "dispatchMisses": 6042,
+            "ahead_scheduled": 4,
+            "ahead_bytes": 8388608,
+            "ahead_hits": 4,
+            "ahead_served": 8388608,
+            "ahead_waitMs": 0
+          },
+          {
+            "from": 405,
+            "to": 420,
+            "elapsedMs": 2013.75,
+            "steps": 265352534,
+            "readMs": 0,
+            "bytes": 0,
+            "reads": 0,
+            "pageBatches": 0,
+            "batchedCharacters": 0,
+            "dispatchReuses": 30162,
+            "dispatchMisses": 1625,
+            "ahead_scheduled": 0,
+            "ahead_bytes": 0,
+            "ahead_hits": 0,
+            "ahead_served": 0,
+            "ahead_waitMs": 0
+          },
+          {
+            "from": 420,
+            "to": 435,
+            "elapsedMs": 2749.755000025034,
+            "steps": 572940843,
+            "readMs": 11.35499992966652,
+            "bytes": 1824747,
+            "reads": 4,
+            "pageBatches": 1,
+            "batchedCharacters": 0,
+            "dispatchReuses": 33205,
+            "dispatchMisses": 2247,
+            "ahead_scheduled": 36,
+            "ahead_bytes": 72089600,
+            "ahead_hits": 35,
+            "ahead_served": 72089600,
+            "ahead_waitMs": 0
+          },
+          {
+            "from": 435,
+            "to": 450,
+            "elapsedMs": 5001.049999982119,
+            "steps": 1029633515,
+            "readMs": 118.20999988913536,
+            "bytes": 13848317,
+            "reads": 54,
+            "pageBatches": 0,
+            "batchedCharacters": 400,
+            "dispatchReuses": 157060,
+            "dispatchMisses": 5511,
+            "ahead_scheduled": 58,
+            "ahead_bytes": 117440512,
+            "ahead_hits": 65,
+            "ahead_served": 131072000,
+            "ahead_waitMs": 0
+          },
+          {
+            "from": 450,
+            "to": 465,
+            "elapsedMs": 158.23500001430511,
+            "steps": 4888591,
+            "readMs": 0,
+            "bytes": 0,
+            "reads": 0,
+            "pageBatches": 0,
+            "batchedCharacters": 0,
+            "dispatchReuses": 642,
+            "dispatchMisses": 7,
+            "ahead_scheduled": 0,
+            "ahead_bytes": 0,
+            "ahead_hits": 0,
+            "ahead_served": 0,
+            "ahead_waitMs": 0
+          }
+        ]
+      },
+      "wasmFlags": "--no-wasm-lazy-compilation",
+      "launchToFirstFrameMs": 11210.756792,
+      "selectionToJoinMs": 40979.52000001073,
+      "loadingBudget": {
+        "syncReadMs": 487.7599997520447,
+        "otherMs": 40491.760000258684,
+        "otherSpeedupFor20s": 2.0751979270316543,
+        "archive": {
+          "hits": 158,
+          "synchronousBatches": 3,
+          "waitMs": 0
+        }
+      },
+      "gameplay": {
+        "from": 915,
+        "to": 1515,
+        "dispatch": {
+          "reuses": 846005,
+          "misses": 60165
+        },
+        "elapsed": 9357.805000007153,
+        "fps": 64.1176002277822,
+        "steps": 617935565,
+        "draws": 146743,
+        "presents": 601,
+        "intervals": 600,
+        "p50Ms": 12.389999985694885,
+        "p95Ms": 21.82499998807907,
+        "p99Ms": 24.344999998807907,
+        "frameCap": 100,
+        "clock": {
+          "reads": 46121,
+          "p50": 5,
+          "p95": 229,
+          "max": 459
+        },
+        "pacing": {
+          "budgetMs": 10,
+          "maxMs": 30.83500000834465,
+          "withinBudget": 1,
+          "overBudget": 599
+        }
+      },
+      "selectionToJoin20s": {
+        "met": false,
+        "ratio": 2.0489760000005366,
+        "excessMs": 20979.52000001073
+      },
+      "meets": {
+        "startup": true,
+        "load": true,
+        "fps": false
+      },
+      "firstFrame": "3a72193fb9344f76f71b63c3496a84e4a516f663c151c9e5ee1a827fa2ba5790",
+      "startup": {
+        "compileMs": 1361.0900000035763,
+        "prefetchBytes": 33447568,
+        "readyMs": 1497.699999988079
+      },
+      "peakTreeRSSKiB": 2600464,
+      "input": {
+        "mouse": {
+          "queued": 9,
+          "read": 9,
+          "dropped": 0,
+          "polls": 1047
+        },
+        "keyboard": {
+          "queued": 6,
+          "read": 6,
+          "dropped": 0,
+          "polls": 1167
+        }
+      },
+      "audio": {
+        "uploads": 2460,
+        "bytes": 55145262,
+        "plays": 278,
+        "errors": 0,
+        "signalBuffers": 2460,
+        "listenerGain": 1,
+        "maxPlayingGain": 1
+      },
+      "offlineAudio": {
+        "peak": 0.32827770709991455,
+        "nonzero": 959998,
+        "rate": 48000,
+        "frames": 480000
+      },
+      "gpu": {
+        "shadersTranslated": 1189,
+        "shaderTranslationFailures": 0,
+        "drawCalls": 67857,
+        "indexedDrawCalls": 242057,
+        "presents": 1515,
+        "programCacheHits": 41596,
+        "programBuilds": 268318
+      },
+      "errors": []
+    },
+    {
+      "name": "flags1",
+      "browser": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36",
+      "coldPeakTreeRSSKiB": 2114320,
+      "conversions": {
+        "MSVCR71.dll!strtod": 260994,
+        "MSVCR71.dll!strtol": 37321,
+        "MSVCR71.dll!strtoul": 118418
+      },
+      "skipped": 17128,
+      "stateSkips": {
+        "SetRenderState": 5391,
+        "SetTexture": 544,
+        "SetSamplerState": 1565,
+        "SetPixelShader": 1067,
+        "SetTextureStageState": 7510,
+        "SetVertexShader": 1051
+      },
+      "constantWrites": {
+        "submitted": 346735,
+        "redundant": 263437,
+        "reused": 326923,
+        "restored": 97971
+      },
+      "directStates": 1569650,
+      "loadBands": [
+        {
+          "heavy": false,
+          "count": 327,
+          "steps": 263111430,
+          "elapsedMs": 3762.824999809265,
+          "p50Ms": 11.4200000166893,
+          "minMs": 9.814999997615814,
+          "p99Ms": 14.5
+        },
+        {
+          "heavy": true,
+          "count": 273,
+          "steps": 366089449,
+          "elapsedMs": 5324.870000183582,
+          "p50Ms": 19.270000010728836,
+          "minMs": 16.86499997973442,
+          "p99Ms": 26.189999997615814
+        }
+      ],
+      "discardMirror": {
+        "skipped": 889,
+        "bytesSaved": 961314816,
+        "retained": 1081344,
+        "storage": 2228224,
+        "created": 9,
+        "unknown": 1,
+        "partial": 22675,
+        "patched": 22672,
+        "full": 1048,
+        "simdChecks": 1047,
+        "changed": 158,
+        "miss": 1,
+        "capacity": 0
+      },
+      "transferBytes": {
+        "allocated": 2330631376,
+        "reused": 1441735284
+      },
+      "redundantBuffers": 889,
+      "demand": {
+        "reads": 83,
+        "bytes": 24310717,
+        "readMs": 317.3900001049042,
+        "steps": 7927366326,
+        "pageBatches": 3,
+        "batchedCharacters": 15385763,
+        "dispatchReuses": 767888,
+        "dispatchMisses": 85747,
+        "ahead_scheduled": 156,
+        "ahead_bytes": 319029248,
+        "ahead_hits": 158,
+        "ahead_served": 324272128,
+        "ahead_waitMs": 0,
+        "scriptBytes": 1418790,
+        "atSelection": {
+          "scheduled": 3,
+          "bytes": 6291456,
+          "hits": 0,
+          "served": 0
+        },
+        "atJoin": {
+          "scheduled": 159,
+          "bytes": 325320704,
+          "hits": 158,
+          "served": 324272128
+        },
+        "gameProcessLaunchToFirstFrameMs": 10070.283875,
+        "segments": [
+          {
+            "from": 285,
+            "to": 300,
+            "elapsedMs": 159.90999999642372,
+            "steps": 4396661,
+            "readMs": 0,
+            "bytes": 0,
+            "reads": 0,
+            "pageBatches": 0,
+            "batchedCharacters": 0,
+            "dispatchReuses": 373,
+            "dispatchMisses": 6,
+            "ahead_scheduled": 0,
+            "ahead_bytes": 0,
+            "ahead_hits": 0,
+            "ahead_served": 0,
+            "ahead_waitMs": 0
+          },
+          {
+            "from": 300,
+            "to": 315,
+            "elapsedMs": 162.35499998927116,
+            "steps": 4416898,
+            "readMs": 0,
+            "bytes": 0,
+            "reads": 0,
+            "pageBatches": 0,
+            "batchedCharacters": 0,
+            "dispatchReuses": 339,
+            "dispatchMisses": 7,
+            "ahead_scheduled": 0,
+            "ahead_bytes": 0,
+            "ahead_hits": 0,
+            "ahead_served": 0,
+            "ahead_waitMs": 0
+          },
+          {
+            "from": 315,
+            "to": 330,
+            "elapsedMs": 177.4399999976158,
+            "steps": 5910428,
+            "readMs": 0,
+            "bytes": 0,
+            "reads": 0,
+            "pageBatches": 0,
+            "batchedCharacters": 0,
+            "dispatchReuses": 694,
+            "dispatchMisses": 50,
+            "ahead_scheduled": 0,
+            "ahead_bytes": 0,
+            "ahead_hits": 0,
+            "ahead_served": 0,
+            "ahead_waitMs": 0
+          },
+          {
+            "from": 330,
+            "to": 345,
+            "elapsedMs": 12471.75,
+            "steps": 2433078587,
+            "readMs": 119.78500011563301,
+            "bytes": 1717795,
+            "reads": 11,
+            "pageBatches": 0,
+            "batchedCharacters": 7678689,
+            "dispatchReuses": 236804,
+            "dispatchMisses": 39472,
+            "ahead_scheduled": 1,
+            "ahead_bytes": 2097152,
+            "ahead_hits": 1,
+            "ahead_served": 2097152,
+            "ahead_waitMs": 0
+          },
+          {
+            "from": 345,
+            "to": 360,
+            "elapsedMs": 5952.545000016689,
+            "steps": 1270679477,
+            "readMs": 26.00500002503395,
+            "bytes": 3670016,
+            "reads": 5,
+            "pageBatches": 1,
+            "batchedCharacters": 5634692,
+            "dispatchReuses": 151610,
+            "dispatchMisses": 15845,
+            "ahead_scheduled": 13,
+            "ahead_bytes": 27262976,
+            "ahead_hits": 10,
+            "ahead_served": 20971520,
+            "ahead_waitMs": 0
+          },
+          {
+            "from": 360,
+            "to": 375,
+            "elapsedMs": 2659.9549999833107,
+            "steps": 372806773,
+            "readMs": 0,
+            "bytes": 0,
+            "reads": 0,
+            "pageBatches": 0,
+            "batchedCharacters": 0,
+            "dispatchReuses": 38657,
+            "dispatchMisses": 2563,
+            "ahead_scheduled": 0,
+            "ahead_bytes": 0,
+            "ahead_hits": 0,
+            "ahead_served": 0,
+            "ahead_waitMs": 0
+          },
+          {
+            "from": 375,
+            "to": 390,
+            "elapsedMs": 3136.610000014305,
+            "steps": 610939606,
+            "readMs": 35.07999995350838,
+            "bytes": 2887680,
+            "reads": 7,
+            "pageBatches": 1,
+            "batchedCharacters": 428164,
+            "dispatchReuses": 54585,
+            "dispatchMisses": 12346,
+            "ahead_scheduled": 15,
+            "ahead_bytes": 31457280,
+            "ahead_hits": 12,
+            "ahead_served": 25165824,
+            "ahead_waitMs": 0
+          },
+          {
+            "from": 390,
+            "to": 405,
+            "elapsedMs": 5251.05499997735,
+            "steps": 1325765568,
+            "readMs": 3.9500000178813934,
+            "bytes": 362162,
+            "reads": 2,
+            "pageBatches": 0,
+            "batchedCharacters": 1643818,
+            "dispatchReuses": 60597,
+            "dispatchMisses": 5908,
+            "ahead_scheduled": 33,
+            "ahead_bytes": 68681728,
+            "ahead_hits": 35,
+            "ahead_served": 72876032,
+            "ahead_waitMs": 0
+          },
+          {
+            "from": 405,
+            "to": 420,
+            "elapsedMs": 1844.5450000166893,
+            "steps": 246134828,
+            "readMs": 0,
+            "bytes": 0,
+            "reads": 0,
+            "pageBatches": 0,
+            "batchedCharacters": 0,
+            "dispatchReuses": 28425,
+            "dispatchMisses": 1566,
+            "ahead_scheduled": 0,
+            "ahead_bytes": 0,
+            "ahead_hits": 0,
+            "ahead_served": 0,
+            "ahead_waitMs": 0
+          },
+          {
+            "from": 420,
+            "to": 435,
+            "elapsedMs": 2094.824999988079,
+            "steps": 347051253,
+            "readMs": 2.375,
+            "bytes": 524288,
+            "reads": 1,
+            "pageBatches": 1,
+            "batchedCharacters": 0,
+            "dispatchReuses": 28329,
+            "dispatchMisses": 1833,
+            "ahead_scheduled": 14,
+            "ahead_bytes": 27787264,
+            "ahead_hits": 13,
+            "ahead_served": 27262976,
+            "ahead_waitMs": 0
+          },
+          {
+            "from": 435,
+            "to": 450,
+            "elapsedMs": 5990.895000010729,
+            "steps": 1301298121,
+            "readMs": 130.19499999284744,
+            "bytes": 15148776,
+            "reads": 57,
+            "pageBatches": 0,
+            "batchedCharacters": 400,
+            "dispatchReuses": 166771,
+            "dispatchMisses": 6144,
+            "ahead_scheduled": 80,
+            "ahead_bytes": 161742848,
+            "ahead_hits": 87,
+            "ahead_served": 175898624,
+            "ahead_waitMs": 0
+          },
+          {
+            "from": 450,
+            "to": 465,
+            "elapsedMs": 158.99000000953674,
+            "steps": 4888126,
+            "readMs": 0,
+            "bytes": 0,
+            "reads": 0,
+            "pageBatches": 0,
+            "batchedCharacters": 0,
+            "dispatchReuses": 704,
+            "dispatchMisses": 7,
+            "ahead_scheduled": 0,
+            "ahead_bytes": 0,
+            "ahead_hits": 0,
+            "ahead_served": 0,
+            "ahead_waitMs": 0
+          }
+        ]
+      },
+      "wasmFlags": "--no-wasm-lazy-compilation",
+      "launchToFirstFrameMs": 11451.49,
+      "selectionToJoinMs": 40060.875,
+      "loadingBudget": {
+        "syncReadMs": 317.3900001049042,
+        "otherMs": 39743.484999895096,
+        "otherSpeedupFor20s": 2.019218233766097,
+        "archive": {
+          "hits": 158,
+          "synchronousBatches": 3,
+          "waitMs": 0
+        }
+      },
+      "gameplay": {
+        "from": 915,
+        "to": 1515,
+        "dispatch": {
+          "reuses": 868385,
+          "misses": 65165
+        },
+        "elapsed": 9087.709999978542,
+        "fps": 66.02323357605125,
+        "steps": 629200879,
+        "draws": 125088,
+        "presents": 601,
+        "intervals": 600,
+        "p50Ms": 12.224999994039536,
+        "p95Ms": 20.734999984502792,
+        "p99Ms": 23.28499999642372,
+        "frameCap": 100,
+        "clock": {
+          "reads": 42707,
+          "p50": 5,
+          "p95": 182,
+          "max": 471
+        },
+        "pacing": {
+          "budgetMs": 10,
+          "maxMs": 26.30000001192093,
+          "withinBudget": 1,
+          "overBudget": 599
+        }
+      },
+      "selectionToJoin20s": {
+        "met": false,
+        "ratio": 2.00304375,
+        "excessMs": 20060.875
+      },
+      "meets": {
+        "startup": true,
+        "load": true,
+        "fps": false
+      },
+      "firstFrame": "3a72193fb9344f76f71b63c3496a84e4a516f663c151c9e5ee1a827fa2ba5790",
+      "startup": {
+        "compileMs": 1338.875,
+        "prefetchBytes": 33447568,
+        "readyMs": 1485.0200000107288
+      },
+      "peakTreeRSSKiB": 2583488,
+      "input": {
+        "mouse": {
+          "queued": 9,
+          "read": 9,
+          "dropped": 0,
+          "polls": 1047
+        },
+        "keyboard": {
+          "queued": 6,
+          "read": 6,
+          "dropped": 0,
+          "polls": 1167
+        }
+      },
+      "audio": {
+        "uploads": 2449,
+        "bytes": 55105908,
+        "plays": 245,
+        "errors": 0,
+        "signalBuffers": 2449,
+        "listenerGain": 1,
+        "maxPlayingGain": 1
+      },
+      "offlineAudio": {
+        "peak": 0.4896865487098694,
+        "nonzero": 959998,
+        "rate": 48000,
+        "frames": 480000
+      },
+      "gpu": {
+        "shadersTranslated": 1189,
+        "shaderTranslationFailures": 0,
+        "drawCalls": 61859,
+        "indexedDrawCalls": 220597,
+        "presents": 1515,
+        "programCacheHits": 35057,
+        "programBuilds": 247399
+      },
+      "errors": []
+    },
+    {
+      "name": "flagscontrol",
+      "browser": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36",
+      "coldPeakTreeRSSKiB": 2053424,
+      "conversions": {
+        "MSVCR71.dll!strtod": 260994,
+        "MSVCR71.dll!strtol": 37321,
+        "MSVCR71.dll!strtoul": 118418
+      },
+      "skipped": 17061,
+      "stateSkips": {
+        "SetRenderState": 5351,
+        "SetTexture": 544,
+        "SetSamplerState": 1570,
+        "SetPixelShader": 1053,
+        "SetTextureStageState": 7506,
+        "SetVertexShader": 1037
+      },
+      "constantWrites": {
+        "submitted": 382551,
+        "redundant": 274556,
+        "reused": 363558,
+        "restored": 99123
+      },
+      "directStates": 1633219,
+      "loadBands": [
+        {
+          "heavy": false,
+          "count": 311,
+          "steps": 234427179,
+          "elapsedMs": 3722.8200000226498,
+          "p50Ms": 11.745000004768372,
+          "minMs": 9.879999995231628,
+          "p99Ms": 16.16499999165535
+        },
+        {
+          "heavy": true,
+          "count": 289,
+          "steps": 381383224,
+          "elapsedMs": 5918.219999969006,
+          "p50Ms": 20.069999992847443,
+          "minMs": 17.00500002503395,
+          "p99Ms": 28.549999982118607
+        }
+      ],
+      "discardMirror": {
+        "skipped": 867,
+        "bytesSaved": 937525248,
+        "retained": 1081344,
+        "storage": 2228224,
+        "created": 9,
+        "unknown": 1,
+        "partial": 20993,
+        "patched": 20990,
+        "full": 1033,
+        "simdChecks": 1032,
+        "changed": 165,
+        "miss": 1,
+        "capacity": 0
+      },
+      "transferBytes": {
+        "allocated": 2317707704,
+        "reused": 1427025308
+      },
+      "redundantBuffers": 867,
+      "demand": {
+        "reads": 83,
+        "bytes": 24310717,
+        "readMs": 388.21999990940094,
+        "steps": 7928489571,
+        "pageBatches": 3,
+        "batchedCharacters": 15385704,
+        "dispatchReuses": 767893,
+        "dispatchMisses": 85727,
+        "ahead_scheduled": 156,
+        "ahead_bytes": 319029248,
+        "ahead_hits": 158,
+        "ahead_served": 324272128,
+        "ahead_waitMs": 0,
+        "scriptBytes": 1418790,
+        "atSelection": {
+          "scheduled": 3,
+          "bytes": 6291456,
+          "hits": 0,
+          "served": 0
+        },
+        "atJoin": {
+          "scheduled": 159,
+          "bytes": 325320704,
+          "hits": 158,
+          "served": 324272128
+        },
+        "gameProcessLaunchToFirstFrameMs": 10283.677415999999,
+        "segments": [
+          {
+            "from": 285,
+            "to": 300,
+            "elapsedMs": 159.67999997735023,
+            "steps": 4425786,
+            "readMs": 0,
+            "bytes": 0,
+            "reads": 0,
+            "pageBatches": 0,
+            "batchedCharacters": 0,
+            "dispatchReuses": 368,
+            "dispatchMisses": 5,
+            "ahead_scheduled": 0,
+            "ahead_bytes": 0,
+            "ahead_hits": 0,
+            "ahead_served": 0,
+            "ahead_waitMs": 0
+          },
+          {
+            "from": 300,
+            "to": 315,
+            "elapsedMs": 163.24000000953674,
+            "steps": 4419267,
+            "readMs": 0,
+            "bytes": 0,
+            "reads": 0,
+            "pageBatches": 0,
+            "batchedCharacters": 0,
+            "dispatchReuses": 357,
+            "dispatchMisses": 7,
+            "ahead_scheduled": 0,
+            "ahead_bytes": 0,
+            "ahead_hits": 0,
+            "ahead_served": 0,
+            "ahead_waitMs": 0
+          },
+          {
+            "from": 315,
+            "to": 330,
+            "elapsedMs": 174.78999999165535,
+            "steps": 5910335,
+            "readMs": 0,
+            "bytes": 0,
+            "reads": 0,
+            "pageBatches": 0,
+            "batchedCharacters": 0,
+            "dispatchReuses": 686,
+            "dispatchMisses": 48,
+            "ahead_scheduled": 0,
+            "ahead_bytes": 0,
+            "ahead_hits": 0,
+            "ahead_served": 0,
+            "ahead_waitMs": 0
+          },
+          {
+            "from": 330,
+            "to": 345,
+            "elapsedMs": 12544.010000020266,
+            "steps": 2451045540,
+            "readMs": 150.4399999678135,
+            "bytes": 1717795,
+            "reads": 11,
+            "pageBatches": 0,
+            "batchedCharacters": 7772800,
+            "dispatchReuses": 240542,
+            "dispatchMisses": 39655,
+            "ahead_scheduled": 1,
+            "ahead_bytes": 2097152,
+            "ahead_hits": 1,
+            "ahead_served": 2097152,
+            "ahead_waitMs": 0
+          },
+          {
+            "from": 345,
+            "to": 360,
+            "elapsedMs": 5995.629999995232,
+            "steps": 1252972451,
+            "readMs": 36.63000002503395,
+            "bytes": 3670016,
+            "reads": 5,
+            "pageBatches": 1,
+            "batchedCharacters": 5540538,
+            "dispatchReuses": 147824,
+            "dispatchMisses": 15654,
+            "ahead_scheduled": 13,
+            "ahead_bytes": 27262976,
+            "ahead_hits": 10,
+            "ahead_served": 20971520,
+            "ahead_waitMs": 0
+          },
+          {
+            "from": 360,
+            "to": 375,
+            "elapsedMs": 2713.4000000059605,
+            "steps": 372855036,
+            "readMs": 0,
+            "bytes": 0,
+            "reads": 0,
+            "pageBatches": 0,
+            "batchedCharacters": 0,
+            "dispatchReuses": 38642,
+            "dispatchMisses": 2569,
+            "ahead_scheduled": 0,
+            "ahead_bytes": 0,
+            "ahead_hits": 0,
+            "ahead_served": 0,
+            "ahead_waitMs": 0
+          },
+          {
+            "from": 375,
+            "to": 390,
+            "elapsedMs": 3184.5999999940395,
+            "steps": 608642280,
+            "readMs": 32.36499997973442,
+            "bytes": 2887680,
+            "reads": 7,
+            "pageBatches": 1,
+            "batchedCharacters": 428164,
+            "dispatchReuses": 54464,
+            "dispatchMisses": 12335,
+            "ahead_scheduled": 15,
+            "ahead_bytes": 31457280,
+            "ahead_hits": 12,
+            "ahead_served": 25165824,
+            "ahead_waitMs": 0
+          },
+          {
+            "from": 390,
+            "to": 405,
+            "elapsedMs": 5279.465000003576,
+            "steps": 1328215608,
+            "readMs": 7.375000029802322,
+            "bytes": 362162,
+            "reads": 2,
+            "pageBatches": 0,
+            "batchedCharacters": 1643802,
+            "dispatchReuses": 60688,
+            "dispatchMisses": 5907,
+            "ahead_scheduled": 33,
+            "ahead_bytes": 68681728,
+            "ahead_hits": 35,
+            "ahead_served": 72876032,
+            "ahead_waitMs": 0
+          },
+          {
+            "from": 405,
+            "to": 420,
+            "elapsedMs": 1913.8799999952316,
+            "steps": 246271149,
+            "readMs": 0,
+            "bytes": 0,
+            "reads": 0,
+            "pageBatches": 0,
+            "batchedCharacters": 0,
+            "dispatchReuses": 28461,
+            "dispatchMisses": 1569,
+            "ahead_scheduled": 0,
+            "ahead_bytes": 0,
+            "ahead_hits": 0,
+            "ahead_served": 0,
+            "ahead_waitMs": 0
+          },
+          {
+            "from": 420,
+            "to": 435,
+            "elapsedMs": 2187.405000001192,
+            "steps": 344361401,
+            "readMs": 3.895000010728836,
+            "bytes": 524288,
+            "reads": 1,
+            "pageBatches": 1,
+            "batchedCharacters": 0,
+            "dispatchReuses": 28293,
+            "dispatchMisses": 1825,
+            "ahead_scheduled": 14,
+            "ahead_bytes": 27787264,
+            "ahead_hits": 13,
+            "ahead_served": 27262976,
+            "ahead_waitMs": 0
+          },
+          {
+            "from": 435,
+            "to": 450,
+            "elapsedMs": 6070.049999982119,
+            "steps": 1304483494,
+            "readMs": 157.51499989628792,
+            "bytes": 15148776,
+            "reads": 57,
+            "pageBatches": 0,
+            "batchedCharacters": 400,
+            "dispatchReuses": 166857,
+            "dispatchMisses": 6144,
+            "ahead_scheduled": 80,
+            "ahead_bytes": 161742848,
+            "ahead_hits": 87,
+            "ahead_served": 175898624,
+            "ahead_waitMs": 0
+          },
+          {
+            "from": 450,
+            "to": 465,
+            "elapsedMs": 155.35000002384186,
+            "steps": 4887224,
+            "readMs": 0,
+            "bytes": 0,
+            "reads": 0,
+            "pageBatches": 0,
+            "batchedCharacters": 0,
+            "dispatchReuses": 711,
+            "dispatchMisses": 9,
+            "ahead_scheduled": 0,
+            "ahead_bytes": 0,
+            "ahead_hits": 0,
+            "ahead_served": 0,
+            "ahead_waitMs": 0
+          }
+        ]
+      },
+      "wasmFlags": "--no-wasm-lazy-compilation",
+      "launchToFirstFrameMs": 11123.638792000002,
+      "selectionToJoinMs": 40541.5,
+      "loadingBudget": {
+        "syncReadMs": 388.21999990940094,
+        "otherMs": 40153.2800000906,
+        "otherSpeedupFor20s": 2.0474062017779673,
+        "archive": {
+          "hits": 158,
+          "synchronousBatches": 3,
+          "waitMs": 0
+        }
+      },
+      "gameplay": {
+        "from": 900,
+        "to": 1500,
+        "dispatch": {
+          "reuses": 851069,
+          "misses": 61157
+        },
+        "elapsed": 9641.09999999404,
+        "fps": 62.233562560327236,
+        "steps": 615810403,
+        "draws": 145575,
+        "presents": 601,
+        "intervals": 600,
+        "p50Ms": 14.484999984502792,
+        "p95Ms": 22.594999998807907,
+        "p99Ms": 27.935000002384186,
+        "frameCap": 100,
+        "clock": {
+          "reads": 41829,
+          "p50": 5,
+          "p95": 166,
+          "max": 263
+        },
+        "pacing": {
+          "budgetMs": 10,
+          "maxMs": 31.310000002384186,
+          "withinBudget": 1,
+          "overBudget": 599
+        }
+      },
+      "selectionToJoin20s": {
+        "met": false,
+        "ratio": 2.027075,
+        "excessMs": 20541.5
+      },
+      "meets": {
+        "startup": true,
+        "load": true,
+        "fps": false
+      },
+      "firstFrame": "3a72193fb9344f76f71b63c3496a84e4a516f663c151c9e5ee1a827fa2ba5790",
+      "startup": {
+        "compileMs": 1246.1849999725819,
+        "prefetchBytes": 33447568,
+        "readyMs": 1360.6599999964237
+      },
+      "peakTreeRSSKiB": 2588176,
+      "input": {
+        "mouse": {
+          "queued": 9,
+          "read": 9,
+          "dropped": 0,
+          "polls": 1032
+        },
+        "keyboard": {
+          "queued": 6,
+          "read": 6,
+          "dropped": 0,
+          "polls": 1152
+        }
+      },
+      "audio": {
+        "uploads": 2455,
+        "bytes": 55159086,
+        "plays": 309,
+        "errors": 0,
+        "signalBuffers": 2455,
+        "listenerGain": 1,
+        "maxPlayingGain": 1
+      },
+      "offlineAudio": {
+        "peak": 0.32827770709991455,
+        "nonzero": 959998,
+        "rate": 48000,
+        "frames": 480000
+      },
+      "gpu": {
+        "shadersTranslated": 1189,
+        "shaderTranslationFailures": 0,
+        "drawCalls": 66871,
+        "indexedDrawCalls": 237350,
+        "presents": 1500,
+        "programCacheHits": 41027,
+        "programBuilds": 263194
+      },
+      "errors": []
+    },
+    {
+      "name": "flags2",
+      "browser": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36",
+      "coldPeakTreeRSSKiB": 2204240,
+      "conversions": {
+        "MSVCR71.dll!strtod": 260994,
+        "MSVCR71.dll!strtol": 37321,
+        "MSVCR71.dll!strtoul": 118418
+      },
+      "skipped": 17090,
+      "stateSkips": {
+        "SetRenderState": 5345,
+        "SetTexture": 544,
+        "SetSamplerState": 1570,
+        "SetPixelShader": 1050,
+        "SetTextureStageState": 7547,
+        "SetVertexShader": 1034
+      },
+      "constantWrites": {
+        "submitted": 387847,
+        "redundant": 280584,
+        "reused": 368871,
+        "restored": 99205
+      },
+      "directStates": 1642622,
+      "loadBands": [
+        {
+          "heavy": false,
+          "count": 294,
+          "steps": 221076119,
+          "elapsedMs": 3521.845000207424,
+          "p50Ms": 11.894999980926514,
+          "minMs": 9.894999980926514,
+          "p99Ms": 14.104999989271164
+        },
+        {
+          "heavy": true,
+          "count": 306,
+          "steps": 402862045,
+          "elapsedMs": 6260.989999771118,
+          "p50Ms": 20.23999997973442,
+          "minMs": 12.934999972581863,
+          "p99Ms": 27.780000001192093
+        }
+      ],
+      "discardMirror": {
+        "skipped": 873,
+        "bytesSaved": 944013312,
+        "retained": 1081344,
+        "storage": 2228224,
+        "created": 9,
+        "unknown": 1,
+        "partial": 21389,
+        "patched": 21386,
+        "full": 1031,
+        "simdChecks": 1030,
+        "changed": 157,
+        "miss": 1,
+        "capacity": 0
+      },
+      "transferBytes": {
+        "allocated": 2330285536,
+        "reused": 1393655640
+      },
+      "redundantBuffers": 873,
+      "demand": {
+        "reads": 83,
+        "bytes": 24310717,
+        "readMs": 378.8600000143051,
+        "steps": 7930583258,
+        "pageBatches": 3,
+        "batchedCharacters": 15385872,
+        "dispatchReuses": 768622,
+        "dispatchMisses": 85737,
+        "ahead_scheduled": 156,
+        "ahead_bytes": 319029248,
+        "ahead_hits": 158,
+        "ahead_served": 324272128,
+        "ahead_waitMs": 4.115000009536743,
+        "scriptBytes": 1418790,
+        "atSelection": {
+          "scheduled": 3,
+          "bytes": 6291456,
+          "hits": 0,
+          "served": 0
+        },
+        "atJoin": {
+          "scheduled": 159,
+          "bytes": 325320704,
+          "hits": 158,
+          "served": 324272128
+        },
+        "gameProcessLaunchToFirstFrameMs": 10628.834792,
+        "segments": [
+          {
+            "from": 285,
+            "to": 300,
+            "elapsedMs": 163.22999998927116,
+            "steps": 4265289,
+            "readMs": 0,
+            "bytes": 0,
+            "reads": 0,
+            "pageBatches": 0,
+            "batchedCharacters": 0,
+            "dispatchReuses": 367,
+            "dispatchMisses": 6,
+            "ahead_scheduled": 0,
+            "ahead_bytes": 0,
+            "ahead_hits": 0,
+            "ahead_served": 0,
+            "ahead_waitMs": 0
+          },
+          {
+            "from": 300,
+            "to": 315,
+            "elapsedMs": 161.2000000178814,
+            "steps": 4259518,
+            "readMs": 0,
+            "bytes": 0,
+            "reads": 0,
+            "pageBatches": 0,
+            "batchedCharacters": 0,
+            "dispatchReuses": 335,
+            "dispatchMisses": 7,
+            "ahead_scheduled": 0,
+            "ahead_bytes": 0,
+            "ahead_hits": 0,
+            "ahead_served": 0,
+            "ahead_waitMs": 0
+          },
+          {
+            "from": 315,
+            "to": 330,
+            "elapsedMs": 6873.0199999809265,
+            "steps": 1184259568,
+            "readMs": 130.20999991893768,
+            "bytes": 1660285,
+            "reads": 7,
+            "pageBatches": 0,
+            "batchedCharacters": 19043,
+            "dispatchReuses": 84238,
+            "dispatchMisses": 26589,
+            "ahead_scheduled": 1,
+            "ahead_bytes": 2097152,
+            "ahead_hits": 1,
+            "ahead_served": 2097152,
+            "ahead_waitMs": 0
+          },
+          {
+            "from": 330,
+            "to": 345,
+            "elapsedMs": 7562.2750000059605,
+            "steps": 1379938995,
+            "readMs": 38.85500004887581,
+            "bytes": 57510,
+            "reads": 4,
+            "pageBatches": 0,
+            "batchedCharacters": 8302597,
+            "dispatchReuses": 180197,
+            "dispatchMisses": 14259,
+            "ahead_scheduled": 0,
+            "ahead_bytes": 0,
+            "ahead_hits": 0,
+            "ahead_served": 0,
+            "ahead_waitMs": 0
+          },
+          {
+            "from": 345,
+            "to": 360,
+            "elapsedMs": 5751.135000020266,
+            "steps": 1167309035,
+            "readMs": 27.225000023841858,
+            "bytes": 3670016,
+            "reads": 5,
+            "pageBatches": 1,
+            "batchedCharacters": 4991811,
+            "dispatchReuses": 127676,
+            "dispatchMisses": 14844,
+            "ahead_scheduled": 13,
+            "ahead_bytes": 27262976,
+            "ahead_hits": 10,
+            "ahead_served": 20971520,
+            "ahead_waitMs": 0
+          },
+          {
+            "from": 360,
+            "to": 375,
+            "elapsedMs": 2754.530000001192,
+            "steps": 382403229,
+            "readMs": 0,
+            "bytes": 0,
+            "reads": 0,
+            "pageBatches": 0,
+            "batchedCharacters": 0,
+            "dispatchReuses": 38740,
+            "dispatchMisses": 2375,
+            "ahead_scheduled": 0,
+            "ahead_bytes": 0,
+            "ahead_hits": 0,
+            "ahead_served": 0,
+            "ahead_waitMs": 0
+          },
+          {
+            "from": 375,
+            "to": 390,
+            "elapsedMs": 3590.089999973774,
+            "steps": 679474344,
+            "readMs": 48.70999997854233,
+            "bytes": 2887680,
+            "reads": 7,
+            "pageBatches": 1,
+            "batchedCharacters": 428164,
+            "dispatchReuses": 55922,
+            "dispatchMisses": 12216,
+            "ahead_scheduled": 20,
+            "ahead_bytes": 41418752,
+            "ahead_hits": 18,
+            "ahead_served": 37748736,
+            "ahead_waitMs": 4.115000009536743
+          },
+          {
+            "from": 390,
+            "to": 405,
+            "elapsedMs": 5097.020000010729,
+            "steps": 1229271619,
+            "readMs": 4.285000026226044,
+            "bytes": 362162,
+            "reads": 2,
+            "pageBatches": 0,
+            "batchedCharacters": 1643857,
+            "dispatchReuses": 56845,
+            "dispatchMisses": 5902,
+            "ahead_scheduled": 28,
+            "ahead_bytes": 58720256,
+            "ahead_hits": 29,
+            "ahead_served": 60293120,
+            "ahead_waitMs": 0
+          },
+          {
+            "from": 405,
+            "to": 420,
+            "elapsedMs": 1904.9600000083447,
+            "steps": 246211396,
+            "readMs": 0,
+            "bytes": 0,
+            "reads": 0,
+            "pageBatches": 0,
+            "batchedCharacters": 0,
+            "dispatchReuses": 28427,
+            "dispatchMisses": 1552,
+            "ahead_scheduled": 0,
+            "ahead_bytes": 0,
+            "ahead_hits": 0,
+            "ahead_served": 0,
+            "ahead_waitMs": 0
+          },
+          {
+            "from": 420,
+            "to": 435,
+            "elapsedMs": 2135.0799999833107,
+            "steps": 344254276,
+            "readMs": 3.0199999809265137,
+            "bytes": 524288,
+            "reads": 1,
+            "pageBatches": 1,
+            "batchedCharacters": 0,
+            "dispatchReuses": 28246,
+            "dispatchMisses": 1833,
+            "ahead_scheduled": 14,
+            "ahead_bytes": 27787264,
+            "ahead_hits": 13,
+            "ahead_served": 27262976,
+            "ahead_waitMs": 0
+          },
+          {
+            "from": 435,
+            "to": 450,
+            "elapsedMs": 6176.715000003576,
+            "steps": 1304376417,
+            "readMs": 126.55500003695488,
+            "bytes": 15148776,
+            "reads": 57,
+            "pageBatches": 0,
+            "batchedCharacters": 400,
+            "dispatchReuses": 166891,
+            "dispatchMisses": 6147,
+            "ahead_scheduled": 80,
+            "ahead_bytes": 161742848,
+            "ahead_hits": 87,
+            "ahead_served": 175898624,
+            "ahead_waitMs": 0
+          },
+          {
+            "from": 450,
+            "to": 465,
+            "elapsedMs": 195.96500000357628,
+            "steps": 4559572,
+            "readMs": 0,
+            "bytes": 0,
+            "reads": 0,
+            "pageBatches": 0,
+            "batchedCharacters": 0,
+            "dispatchReuses": 738,
+            "dispatchMisses": 7,
+            "ahead_scheduled": 0,
+            "ahead_bytes": 0,
+            "ahead_hits": 0,
+            "ahead_served": 0,
+            "ahead_waitMs": 0
+          }
+        ]
+      },
+      "wasmFlags": "--no-wasm-lazy-compilation",
+      "launchToFirstFrameMs": 11515.1605,
+      "selectionToJoinMs": 42365.21999999881,
+      "loadingBudget": {
+        "syncReadMs": 378.8600000143051,
+        "otherMs": 41986.3599999845,
+        "otherSpeedupFor20s": 2.139853239924648,
+        "archive": {
+          "hits": 158,
+          "synchronousBatches": 3,
+          "waitMs": 4.115000009536743
+        }
+      },
+      "gameplay": {
+        "from": 900,
+        "to": 1500,
+        "dispatch": {
+          "reuses": 848113,
+          "misses": 61254
+        },
+        "elapsed": 9782.84999999404,
+        "fps": 61.331820481798815,
+        "steps": 623938164,
+        "draws": 147803,
+        "presents": 601,
+        "intervals": 600,
+        "p50Ms": 13.724999994039536,
+        "p95Ms": 22.615000009536743,
+        "p99Ms": 26.66499999165535,
+        "frameCap": 100,
+        "clock": {
+          "reads": 40921,
+          "p50": 5,
+          "p95": 154,
+          "max": 309
+        },
+        "pacing": {
+          "budgetMs": 10,
+          "maxMs": 35.95500001311302,
+          "withinBudget": 1,
+          "overBudget": 599
+        }
+      },
+      "selectionToJoin20s": {
+        "met": false,
+        "ratio": 2.1182609999999404,
+        "excessMs": 22365.219999998808
+      },
+      "meets": {
+        "startup": true,
+        "load": true,
+        "fps": false
+      },
+      "firstFrame": "3a72193fb9344f76f71b63c3496a84e4a516f663c151c9e5ee1a827fa2ba5790",
+      "startup": {
+        "compileMs": 1850.2350000143051,
+        "prefetchBytes": 33447568,
+        "readyMs": 1981.2650000154972
+      },
+      "peakTreeRSSKiB": 2430688,
+      "input": {
+        "mouse": {
+          "queued": 9,
+          "read": 9,
+          "dropped": 0,
+          "polls": 1030
+        },
+        "keyboard": {
+          "queued": 6,
+          "read": 6,
+          "dropped": 0,
+          "polls": 1150
+        }
+      },
+      "audio": {
+        "uploads": 2492,
+        "bytes": 55424302,
+        "plays": 264,
+        "errors": 0,
+        "signalBuffers": 2491,
+        "listenerGain": 1,
+        "maxPlayingGain": 1
+      },
+      "offlineAudio": {
+        "peak": 0.48065412044525146,
+        "nonzero": 959997,
+        "rate": 48000,
+        "frames": 480000
+      },
+      "gpu": {
+        "shadersTranslated": 1189,
+        "shaderTranslationFailures": 0,
+        "drawCalls": 67437,
+        "indexedDrawCalls": 240142,
+        "presents": 1500,
+        "programCacheHits": 40981,
+        "programBuilds": 266598
+      },
+      "errors": []
+    }
+  ],
+  "bench": {
+    "scan": {
+      "pc": "0x44e071",
+      "records": 80000,
+      "medianOf": 21,
+      "warmup": 10,
+      "beforeMs": [
+        0.245083,
+        0.234875,
+        0.245167
+      ],
+      "afterMs": [
+        0.165208,
+        0.159,
+        0.165167
+      ]
+    },
+    "traces": {
+      "iterations": 1000000,
+      "pc": [
+        "0x71ae20",
+        "0x71db10",
+        "0x682c90",
+        "0x6e38a0"
+      ],
+      "beforeMs": [
+        13.337125,
+        13.172,
+        28.723667,
+        25.176583
+      ],
+      "afterMs": [
+        13.569291,
+        13.399209,
+        29.004042,
+        25.506167
+      ],
+      "rechecks": [
+        {
+          "first": "after",
+          "afterMs": [
+            13.408125,
+            13.170708,
+            28.602542,
+            24.789333
+          ],
+          "beforeMs": [
+            13.433541,
+            13.19725,
+            28.515458,
+            24.935125
+          ]
+        },
+        {
+          "first": "before",
+          "beforeMs": [
+            12.933167,
+            12.727541,
+            27.790083,
+            24.925833
+          ],
+          "afterMs": [
+            13.032083,
+            12.734958,
+            27.735542,
+            25.137417
+          ]
+        },
+        {
+          "first": "after",
+          "afterMs": [
+            13.248833,
+            12.787833,
+            27.903417,
+            24.615417
+          ],
+          "beforeMs": [
+            13.295208,
+            13.029875,
+            28.00225,
+            24.920209
+          ]
+        }
+      ]
+    }
+  }
+}
