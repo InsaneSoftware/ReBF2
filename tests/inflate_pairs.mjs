@@ -127,10 +127,82 @@ for(const overlap of ['input','output','table','none']){
     }
 }
 console.log(cases,'inflate pair budgets matched')
+const primary=cases
+// A sub-table may alias scratch, point to another sub-table, or use a
+// wider field than the buffered bits. These paths must still be resumable.
+for(const kind of ['scratch','nested','wide','output','unaligned']){
+    const setup=(r,bytes,put)=>{
+        const bp=r[5]=0x4000,table=kind==='unaligned'?0x2001:0x2000
+        r[2]=0x3000
+        r[6]=kind==='output'?bp-29:0x6000
+        r[3]=0
+        r[7]=15
+        put(bp-48,0x3100)
+        put(bp-52,0x7000)
+        put(bp-32,table)
+        const leaf=kind==='scratch'?bp-4:table+4
+        put(table,((leaf-table)<<14)|(kind==='wide'?0xe04:0x501))
+        put(leaf,kind==='nested'?0x20101:0x410100)
+        put(table+8,0x420100)
+    }
+    for(let n=1;n<=40;n++){
+        before.prepare(0x747c71,setup)
+        after.prepare(0x747c71,setup)
+        assert.deepEqual(after.run(n),before.run(n),kind+' budget '+n)
+        cases++
+    }
+}
+// Indirect literals, lengths and distances. Root index zero leads to
+// four distinct leaf symbols, including codes consuming just one bit.
+for(const roots of [1,2,3]){
+    for(const literal of roots===1?[true,false]:[false]){
+        for(const bits of [0,1,8,14,15,16,23,31]){
+            for(const seed of [0,0x1f,0x55,0x91,0xff]){
+                for(const polls of [0,4095]){
+                    function setup(r,bytes,put,cpu){
+                        const bp=r[5]=0x4000
+                        cpu.setUint32(cpu.byteLength-4,polls,true)
+                        r[2]=0x3000
+                        r[3]=(seed*0x1010101)&(2**bits-1)
+                        r[6]=0x6000
+                        r[7]=bits
+                        put(bp-8,r[2])
+                        put(bp-64,0x5000)
+                        put(bp-48,0x3100)
+                        put(bp-52,0x7100)
+                        put(bp-32,0x2000)
+                        put(bp-36,0x2400)
+                        put(bp-28,0x12345678)
+                        put(0x2000,roots&1?0x10902:0x60710)
+                        put(0x2400,roots&2?0x10602:0x30510)
+                        for(let j=0;j<4;j++){
+                            const len=(1+(j&1))<<8
+                            put(0x2004+4*j,((literal?65+j:6+j)<<16)|len|(literal?0:16+j))
+                            put(0x2404+4*j,((j+1)<<16)|len|(16+j*3))
+                        }
+                        bytes.fill(seed,0x3001,0x3100)
+                        for(let i=0x5000;i<=0x6000;i++)bytes[i]=i*29+7
+                    }
+                    for(let n=1;n<=64;n++){
+                        before.prepare(0x747c71,setup)
+                        after.prepare(0x747c71,setup)
+                        const a=before.run(n),b=after.run(n)
+                        try{assert.deepEqual(b,a)}catch(e){
+                            console.error({roots,literal,bits,seed,polls,n})
+                            throw e
+                        }
+                        cases++
+                    }
+                }
+            }
+        }
+    }
+}
+console.log(cases-primary,'secondary table budgets matched')
 
 // Exercise a long chain of overlapping runs across many scheduler polls.
 // Time only execution, keeping setup and comparisons out of the sample.
-function cycle(vm,count,distance){
+function cycle(vm,count,distance,roots){
     let dst
     vm.prepare(0x747c71,(r,bytes,put)=>{
         const bp=r[5]=0x4000
@@ -142,8 +214,10 @@ function cycle(vm,count,distance){
         put(bp-52,0x800000)
         put(bp-32,0x2000)
         put(bp-36,0x2400)
-        put(0x2000,(count<<16)|0x510)
-        put(0x2400,(distance<<16)|0x510)
+        if(roots&1)put(0x2000,0x10401)
+        if(roots&2)put(0x2400,0x10401)
+        put(roots&1?0x2004:0x2000,(count<<16)|(roots&1?0x110:0x510))
+        put(roots&2?0x2404:0x2400,(distance<<16)|(roots&2?0x110:0x510))
         dst=bytes.subarray(0x300000,0x500000)
         dst.fill(0)
         for(let i=0;i<distance;i++)bytes[0x300000-i]=42+i
@@ -152,15 +226,15 @@ function cycle(vm,count,distance){
     const result=vm.run(count===6?2000000:120000)
     const ms=performance.now()-start
     assert.equal(result[0],0)
-    const sample=count===6?700000:count*5000
+    const sample=count===6?roots?450000:700000:count*5000
     assert.equal(dst[sample],42+(distance-sample%distance)%distance)
     return {result,ms,dst}
 }
-for(const [count,distance] of [[6,1],[258,1],[258,3],[258,13],[31,7],[96,7],[96,36]]){
+for(const [count,distance,roots=0] of [[6,1],[6,1,1],[6,1,2],[6,1,3],[258,1],[258,3],[258,13],[31,7],[96,7],[96,36]]){
     const timings=[[],[]]
     const measure=process.argv.includes('--bench')
     for(let i=0;i<(measure?31:1);i++){
-        const x=cycle(i%2?before:after,count,distance),y=cycle(i%2?after:before,count,distance)
+        const x=cycle(i%2?before:after,count,distance,roots),y=cycle(i%2?after:before,count,distance,roots)
         assert.deepEqual(x.result,y.result)
         assert.deepEqual(x.dst,y.dst)
         if(i>=10){
@@ -168,5 +242,5 @@ for(const [count,distance] of [[6,1],[258,1],[258,3],[258,13],[31,7],[96,7],[96,
             timings[1].push(i%2?y.ms:x.ms)
         }
     }
-    if(measure)console.log({count,distance},'median ms',...timings.map(values=>values.sort((a,b)=>a-b)[10]))
+    if(measure)console.log({count,distance,roots},'median ms',...timings.map(values=>values.sort((a,b)=>a-b)[10]))
 }
