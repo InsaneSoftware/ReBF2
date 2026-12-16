@@ -1352,7 +1352,49 @@ record_scan = """
 """
 
 
-def link_switches(source):
+# Verify both the wrapper and the allocator. Only collapse the path where
+# alignment and size fit the already committed region. Preserve every PUSH
+# (including unused slots), the final ADD flags and the two RET cleanups.
+effect_units = {
+    '000e79f1': '0a4563791fe108034fbe1a09b3a55c1b138303b03cbd24541d65ad043fc3f5b9',
+    '001da880': 'cfcbb791c787fbad5c9b9b714fba7904c26558edc052d1221b168d3f77b3af41',
+}
+
+
+def effect_matches(manifest):
+    return all(manifest.get('d3dx24/units/d3dx9_24/'+name+'.cpp')==digest
+               for name,digest in effect_units.items())
+
+
+effect_alloc = """
+        if (!fault && bf2_left>=5 && c->r[4]>=GUEST_STACK_TOP-GUEST_STACK_SIZE+36 &&
+            c->r[4]<=GUEST_STACK_TOP) {
+            unsigned sp=c->r[4],pool=rd32(0x8a1012cu);
+            if (pool<=0x40000000u-20 && (pool+20<=sp-36 || pool>=sp+8)) {
+                unsigned size=rd32(sp+4),old=rd32(pool+8),committed=rd32(pool+12);
+                unsigned end=((old+15u)&~15u)+size;
+                if (end<=rd32(pool+16) && end<=committed) {
+                    unsigned a=rd32(pool)-size,result=a+end;
+                    wr32(sp-4,c->r[5]);wr32(sp-8,16);wr32(sp-12,size);
+                    wr32(sp-16,0x88f18c5u);wr32(sp-20,sp-4);wr32(sp-24,pool);
+                    wr32(sp-28,c->r[3]);wr32(sp-32,c->r[6]);wr32(sp-36,c->r[7]);
+                    wr32(pool+8,end);
+                    c->eflags_cf=result<a;
+                    c->eflags_of=(~(a^end)&(a^result))>>31;
+                    c->eflags_af=((a^end^result)>>4)&1u;
+                    c->eflags_zf=result==0;c->eflags_sf=result>>31;
+                    c->eflags_pf=parity8(result);
+                    c->r[0]=result;c->r[1]=committed;c->r[2]=old;
+                    c->r[4]=sp+8;c->eip=rd32(sp);
+                    bf2_left-=5;last_pc=0x88f18c5u;
+                    return;
+                }
+            }
+        }
+"""
+
+
+def link_switches(source, manifest=None):
     if 'void fn_' not in source or 'switch(c->eip)' not in source:
         return source
     include='#include "x86.h"\n#include "intrinsics.h"\n'
@@ -1378,6 +1420,8 @@ def link_switches(source):
             # the driver. Leave the entire case unchanged if it has a CALL.
             if 'recomp_call(' not in body and 'recomp_shim_call(' not in body:
                 body=jump.sub(link,body)
+            if m[1]=='0x88f18b0' and manifest and effect_matches(manifest):
+                body=effect_alloc+body
             if m[1]=='0x8939406' and sha256(group.encode()).hexdigest()==(
                     'a48d91d356a4d5d420bad4828c9435db52090e348b21f2b752a0f1f49a5997df'):
                 body=record_scan+body

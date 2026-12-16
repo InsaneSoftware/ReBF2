@@ -150,7 +150,7 @@ with tempfile.TemporaryDirectory(dir=out) as tmp:
             opt = ['-O2']
         if i and chained and path.parent!=work and path.relative_to(src).parts[:2] in (
                 ('d3dx24','units'),('d3dx24','extra'),('d3dx','extra')):
-            translated = link_switches(path.read_text()).encode()
+            translated = link_switches(path.read_text(), manifest).encode()
         if chained and path.parent == src/'main/extra':
             translated = (table_source if path==table_path else extra_unit(path.read_text())).encode()
         if chained and i:
