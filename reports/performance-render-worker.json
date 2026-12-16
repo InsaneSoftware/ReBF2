@@ -1,0 +1,396 @@
+{
+  "defaultRuns": [
+    {
+      "name": "renderF",
+      "launchToFirstFrameMs": 14236.080417000001,
+      "selectionToJoinMs": 51218.90000000596,
+      "gameplay": {
+        "from": 900,
+        "to": 1500,
+        "elapsed": 14964.800000011921,
+        "fps": 40.0940874585375,
+        "steps": 826457188,
+        "draws": 126954,
+        "presents": 601,
+        "intervals": 600,
+        "p50Ms": 26.099999994039536,
+        "p95Ms": 31.799999997019768,
+        "p99Ms": 34.3999999910593
+      },
+      "meets": {
+        "startup": true,
+        "load": true,
+        "fps": false
+      },
+      "mailbox": 0,
+      "sha256": "3a72193fb9344f76f71b63c3496a84e4a516f663c151c9e5ee1a827fa2ba5790",
+      "stats": {
+        "shadersTranslated": 1189,
+        "shaderTranslationFailures": 0,
+        "drawCalls": 62730,
+        "indexedDrawCalls": 219066,
+        "presents": 1500
+      },
+      "errors": [],
+      "input": {
+        "mouse": {
+          "queued": 9,
+          "read": 9,
+          "dropped": 0,
+          "polls": 1017
+        },
+        "keyboard": {
+          "queued": 6,
+          "read": 6,
+          "dropped": 0,
+          "polls": 1139
+        }
+      }
+    },
+    {
+      "name": "renderG",
+      "launchToFirstFrameMs": 13772.658958,
+      "selectionToJoinMs": 52064.70000000298,
+      "gameplay": {
+        "from": 900,
+        "to": 1500,
+        "elapsed": 8445.39999999106,
+        "fps": 71.04459232252293,
+        "steps": 381830787,
+        "draws": 54600,
+        "presents": 601,
+        "intervals": 600,
+        "p50Ms": 10.299999997019768,
+        "p95Ms": 21.299999997019768,
+        "p99Ms": 24.700000002980232
+      },
+      "meets": {
+        "startup": true,
+        "load": true,
+        "fps": false
+      },
+      "mailbox": 0,
+      "sha256": "3a72193fb9344f76f71b63c3496a84e4a516f663c151c9e5ee1a827fa2ba5790",
+      "stats": {
+        "shadersTranslated": 1189,
+        "shaderTranslationFailures": 0,
+        "drawCalls": 54867,
+        "indexedDrawCalls": 122712,
+        "presents": 1500
+      },
+      "errors": [],
+      "input": {
+        "mouse": {
+          "queued": 9,
+          "read": 9,
+          "dropped": 0,
+          "polls": 1017
+        },
+        "keyboard": {
+          "queued": 6,
+          "read": 6,
+          "dropped": 0,
+          "polls": 1138
+        }
+      }
+    },
+    {
+      "name": "renderH",
+      "launchToFirstFrameMs": 13741.302583,
+      "selectionToJoinMs": 51336.59999999404,
+      "gameplay": {
+        "from": 900,
+        "to": 1500,
+        "elapsed": 14917.40000000596,
+        "fps": 40.221486317975,
+        "steps": 812547044,
+        "draws": 121534,
+        "presents": 601,
+        "intervals": 600,
+        "p50Ms": 25.700000002980232,
+        "p95Ms": 33.70000000298023,
+        "p99Ms": 38.3999999910593
+      },
+      "meets": {
+        "startup": true,
+        "load": true,
+        "fps": false
+      },
+      "mailbox": 0,
+      "sha256": "3a72193fb9344f76f71b63c3496a84e4a516f663c151c9e5ee1a827fa2ba5790",
+      "stats": {
+        "shadersTranslated": 1189,
+        "shaderTranslationFailures": 0,
+        "drawCalls": 62954,
+        "indexedDrawCalls": 212362,
+        "presents": 1500
+      },
+      "errors": [],
+      "input": {
+        "mouse": {
+          "queued": 9,
+          "read": 9,
+          "dropped": 0,
+          "polls": 1017
+        },
+        "keyboard": {
+          "queued": 6,
+          "read": 6,
+          "dropped": 0,
+          "polls": 1138
+        }
+      }
+    }
+  ],
+  "inline": {
+    "name": "renderInline",
+    "launchToFirstFrameMs": 13502.724458,
+    "selectionToJoinMs": 52497.79999999702,
+    "gameplay": {
+      "from": 915,
+      "to": 1515,
+      "elapsed": 19285.90000000596,
+      "fps": 31.11081152550903,
+      "steps": 979259843,
+      "draws": 152050,
+      "presents": 601,
+      "intervals": 600,
+      "p50Ms": 31.799999997019768,
+      "p95Ms": 43.29999999701977,
+      "p99Ms": 49.099999994039536
+    },
+    "meets": {
+      "startup": true,
+      "load": true,
+      "fps": false
+    },
+    "mailbox": 0,
+    "sha256": "3a72193fb9344f76f71b63c3496a84e4a516f663c151c9e5ee1a827fa2ba5790",
+    "stats": {
+      "shadersTranslated": 1189,
+      "shaderTranslationFailures": 0,
+      "drawCalls": 71735,
+      "indexedDrawCalls": 237164,
+      "presents": 1515
+    },
+    "errors": [],
+    "input": {
+      "mouse": {
+        "queued": 9,
+        "read": 9,
+        "dropped": 0,
+        "polls": 1003
+      },
+      "keyboard": {
+        "queued": 6,
+        "read": 6,
+        "dropped": 0,
+        "polls": 1131
+      }
+    }
+  },
+  "fiveFrameJoin": [
+    {
+      "name": "renderA",
+      "launchToFirstFrameMs": 14057.659082999999,
+      "selectionToJoinMs": 51619.70000000298,
+      "gameplay": {
+        "from": 900,
+        "to": 1500,
+        "elapsed": 8211.79999999702,
+        "fps": 73.06558854334223,
+        "steps": 360254066,
+        "draws": 54600,
+        "presents": 601,
+        "intervals": 600,
+        "p50Ms": 10.299999997019768,
+        "p95Ms": 20.5,
+        "p99Ms": 23.099999994039536
+      },
+      "meets": {
+        "startup": true,
+        "load": true,
+        "fps": false
+      },
+      "mailbox": 0,
+      "sha256": "3a72193fb9344f76f71b63c3496a84e4a516f663c151c9e5ee1a827fa2ba5790",
+      "stats": {
+        "shadersTranslated": 1189,
+        "shaderTranslationFailures": 0,
+        "drawCalls": 54704,
+        "indexedDrawCalls": 122492,
+        "presents": 1500
+      },
+      "errors": [],
+      "input": {
+        "mouse": {
+          "queued": 9,
+          "read": 9,
+          "dropped": 0,
+          "polls": 1017
+        },
+        "keyboard": {
+          "queued": 6,
+          "read": 6,
+          "dropped": 0,
+          "polls": 1138
+        }
+      }
+    },
+    {
+      "name": "renderB",
+      "launchToFirstFrameMs": 13269.254874999999,
+      "selectionToJoinMs": 51496.5,
+      "gameplay": {
+        "from": 900,
+        "to": 1500,
+        "elapsed": 14206.20000000298,
+        "fps": 42.235080457819414,
+        "steps": 738151145,
+        "draws": 117088,
+        "presents": 601,
+        "intervals": 600,
+        "p50Ms": 24.599999994039536,
+        "p95Ms": 32.3999999910593,
+        "p99Ms": 38.6000000089407
+      },
+      "meets": {
+        "startup": true,
+        "load": true,
+        "fps": false
+      },
+      "mailbox": 0,
+      "sha256": "3a72193fb9344f76f71b63c3496a84e4a516f663c151c9e5ee1a827fa2ba5790",
+      "stats": {
+        "shadersTranslated": 1189,
+        "shaderTranslationFailures": 0,
+        "drawCalls": 62516,
+        "indexedDrawCalls": 208489,
+        "presents": 1500
+      },
+      "errors": [],
+      "input": {
+        "mouse": {
+          "queued": 9,
+          "read": 9,
+          "dropped": 0,
+          "polls": 1017
+        },
+        "keyboard": {
+          "queued": 6,
+          "read": 6,
+          "dropped": 0,
+          "polls": 1139
+        }
+      }
+    }
+  ],
+  "manualJoin": {
+    "name": "renderE",
+    "launchToFirstFrameMs": 13257.347249999999,
+    "selectionToJoinMs": 51361.29999999702,
+    "gameplay": {
+      "from": 5430,
+      "to": 6030,
+      "elapsed": 8611.5,
+      "fps": 69.67427277477792,
+      "steps": 363625500,
+      "draws": 55490,
+      "presents": 601,
+      "intervals": 600,
+      "p50Ms": 11.199999988079071,
+      "p95Ms": 21.400000005960464,
+      "p99Ms": 27.099999994039536
+    },
+    "meets": {
+      "startup": true,
+      "load": true,
+      "fps": false
+    },
+    "mailbox": 0,
+    "sha256": "3a72193fb9344f76f71b63c3496a84e4a516f663c151c9e5ee1a827fa2ba5790",
+    "stats": {
+      "shadersTranslated": 1189,
+      "shaderTranslationFailures": 0,
+      "drawCalls": 444218,
+      "indexedDrawCalls": 119988,
+      "presents": 6030
+    },
+    "errors": [],
+    "input": {
+      "mouse": {
+        "queued": 9,
+        "read": 9,
+        "dropped": 0,
+        "polls": 1002
+      },
+      "keyboard": {
+        "queued": 6,
+        "read": 6,
+        "dropped": 0,
+        "polls": 2560
+      }
+    }
+  },
+  "profile": {
+    "gameplay": {
+      "from": 870,
+      "to": 1470,
+      "elapsed": 8645.59999999404,
+      "fps": 69.3994633108649,
+      "steps": 358601465,
+      "draws": 54600,
+      "presents": 601,
+      "intervals": 600,
+      "p50Ms": 11,
+      "p95Ms": 20.400000005960464,
+      "p99Ms": 24.200000002980232
+    },
+    "wasmMs": 5405.800000146031,
+    "hostMs": 990.1999999880791,
+    "pending": [
+      {
+        "name": "Present",
+        "calls": 600,
+        "ms": 589.9000001996756
+      },
+      {
+        "name": "GetData",
+        "calls": 599,
+        "ms": 1304.7999999672174
+      }
+    ],
+    "top": [
+      {
+        "name": "IDirect3DVertexBuffer9!Unlock",
+        "calls": 10392,
+        "ms": 232.50000005960464
+      },
+      {
+        "name": "IDirect3DDevice9!SetVertexShaderConstantF",
+        "calls": 77592,
+        "ms": 82.30000007152557
+      },
+      {
+        "name": "IDirect3DDevice9!SetRenderState",
+        "calls": 44611,
+        "ms": 60.99999991059303
+      },
+      {
+        "name": "MSVCR71.dll!_vsnprintf",
+        "calls": 7042,
+        "ms": 52.999999821186066
+      },
+      {
+        "name": "bf2openal.dll!alSourcef",
+        "calls": 16536,
+        "ms": 45.60000038146973
+      },
+      {
+        "name": "bf2openal.dll!alSourcefv",
+        "calls": 14742,
+        "ms": 44.69999998807907
+      }
+    ]
+  }
+}
