@@ -111,6 +111,30 @@ assert.equal(call(device,57,7,0),0)
 assert.equal(call(block,5),0)
 assert.equal(commands.at(-1).fields.value,1)
 assert.equal(call(block,2),0)
+// One command per submitted range. State blocks still own individual
+// registers, including overlaps and boolean registers with a shorter stride.
+for(const [slot,stride] of [[94,16],[96,16],[98,4],[109,16],[111,16],[113,4]]){
+    const at=2000
+    guest.fill(0,at,at+64)
+    assert.equal(call(device,60),0)
+    assert.equal(call(device,slot,3,at,2),0)
+    assert.equal(call(device,61,1320),0)
+    const state=get(1320),start=commands.length
+    for(let k=0;k<4;k++)put(at+k*stride,10+k)
+    assert.equal(call(device,slot,2,at,4),0)
+    assert.equal(commands.length,start+1)
+    assert.equal(commands.at(-1).fields.vector_count,4)
+    assert.equal(commands.at(-1).meta.blob.length,4*stride)
+    put(at,99)
+    assert.equal(call(device,slot,4,at,1),0)
+    assert.equal(call(state,4),0)
+    guest.fill(0,at,at+64)
+    assert.equal(call(device,slot,2,at,4),0)
+    assert.equal(call(state,5),0)
+    assert.deepEqual(commands.slice(-2).map(x=>[x.fields.start_register,x.fields.vector_count,x.meta.blob[0],x.meta.blob.length]),
+        [[3,1,11,stride],[4,1,99,stride]])
+    assert.equal(call(state,2),0)
+}
 for(const [slot,version,op] of [[91,0xfffe0101,'CreateVertexShader'],[106,0xffff0200,'CreatePixelShader']]){
     // Embedded END words inside a comment and DEF literal must not truncate code.
     const tokens=[version,0x1fffe,65535,81,0xa00f0000,65535,0,0,0,65535]

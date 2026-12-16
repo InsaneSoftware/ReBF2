@@ -568,6 +568,15 @@ export function graphics({imports,alloc,get,put,view,guest,handles,wideStr,relea
                     if(i===4){
                         for(const key of entries.keys()){
                             let entry=current.get(key)
+                            // Live constant writes can span multiple registers.
+                            // Capture only the register named by this block,
+                            // even after partial overwrites of the original range.
+                            if(entry?.fields.vector_count>1&&key.includes("ShaderConstant")){
+                                const {name,fields}=entries.get(key)
+                                const stride=name.endsWith('B')?4:16
+                                const at=(fields.start_register-entry.fields.start_register)*stride
+                                entry={name,fields,meta:{blob:entry.meta.blob.slice(at,at+stride)}}
+                            }
                             if(!entry&&key.includes("ShaderConstant")){
                                 const {name,fields,meta}=entries.get(key)
                                 entry={name,fields,meta:{blob:new Uint8Array(meta.blob.length)}}
@@ -599,7 +608,15 @@ export function graphics({imports,alloc,get,put,view,guest,handles,wideStr,relea
             if(/^Set(Vertex|Pixel)ShaderConstant[FIB]$/.test(name)){
                 const bytes=name.endsWith('B')?4:16
                 if(!b||b+c*bytes>guest.length)return invalid
-                for(let k=0;k<c;k++)send({start_register:a+k,vector_count:1},{blob:guest.slice(b+k*bytes,b+(k+1)*bytes)})
+                if(!recording&&c>0&&c<=256){
+                    const fields={start_register:a,vector_count:c}
+                    const meta={blob:guest.slice(b,b+c*bytes)}
+                    submit(name,fields,meta)
+                    const entry={name,fields,meta}
+                    for(let k=0;k<c;k++)current.set(name+'/////'+(a+k),entry)
+                }else{
+                    for(let k=0;k<c;k++)send({start_register:a+k,vector_count:1},{blob:guest.slice(b+k*bytes,b+(k+1)*bytes)})
+                }
                 return 0
             }
             switch(name){
