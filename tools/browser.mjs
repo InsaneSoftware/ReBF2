@@ -21,7 +21,7 @@ if(sampleWorker&&sampleLoading)throw Error('choose only one sampling window')
 const cpuSampling=sampleWorker||sampleLoading
 if(cpuSampling&&(!benchmark||interactive||process.argv.some(a=>a.startsWith('--profile-'))))
     throw Error('CPU sampling requires a standalone headless benchmark')
-let sampler,cpuSamples
+let sampler,cpuSamples,loadPoints
 const spawnTest=benchmark||process.argv.includes('--spawn-test')
 const omanTest=sceneCapture||spawnTest||process.argv.includes('--oman-test')?omanControl(spawnTest,benchmark):null
 const control=!!omanTest||process.argv.includes('--control')
@@ -246,11 +246,14 @@ const server=createServer(async(req,res)=>{
                 // is waiting for this response, so no load work escapes the window.
                 if(sampleLoading){
                     const event=omanTest.history.at(-1)
-                    if(event?.number===progress.frame){
-                        if(event.state==='selection')await sampler.start()
-                        if(event.state==='loading'){
-                            cpuSamples={window:'selectionToJoin',...await sampler.stop()}
-                        }
+                    if(event?.number===progress.frame&&event.state==='selection'){
+                        await sampler.start()
+                        loadPoints=[]
+                    }
+                    loadPoints?.push({time:performance.now(),frame:progress.frame,steps:progress.steps})
+                    if(event?.number===progress.frame&&event.state==='loading'){
+                        cpuSamples={window:'selectionToJoin',...await sampler.stop({loading:loadPoints})}
+                        loadPoints=undefined
                     }
                 }
                 if(benchmark&&omanTest.history.at(-1)?.state==='selected')

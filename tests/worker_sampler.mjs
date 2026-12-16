@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import {PassThrough} from 'node:stream'
-import {workerSampler,summarize} from '../tools/worker_sampler.mjs'
+import {workerSampler,summarize,loadSamples} from '../tools/worker_sampler.mjs'
 
 const root='http://127.0.0.1:8123/fixture/'
 const profile={startTime:22000,endTime:27500,samples:[2,1,2,3,4,5],
@@ -88,3 +88,13 @@ assert.equal(calibrated.assigned,6)
 assert.equal(calibrated.slowest.samples,3)
 assert.throws(()=>frameSamples(marked,frames,[40,41]),/inconsistent/)
 assert.throws(()=>frameSamples(marked,frames,[39,48]),/invalid marker/)
+
+const points=[{frame:30,steps:40,time:9},{frame:45,steps:65,time:11},{frame:60,steps:105,time:14}]
+const loadProfile={...profile,timeDeltas:[100,900,1200,1000,900,1300]}
+const segments=loadSamples(loadProfile,points)
+assert.equal(segments.slackMs,0.5)
+assert.equal(segments.discarded,3)
+assert.deepEqual(segments.rows.map(r=>[r.from,r.to,r.ms,r.steps,r.samples,r.totals]),[
+    [30,45,2,25,1,{wasm:1}],[45,60,3,40,2,{js:1,runtime:1}]])
+assert.throws(()=>loadSamples(loadProfile,[points[0],points[0]]),/invalid load frame/)
+assert.throws(()=>loadSamples(loadProfile,[points[0],{...points[1],time:16}]),/shorter/)

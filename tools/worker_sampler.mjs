@@ -67,6 +67,7 @@ export function workerSampler(child,url){
         await send('Target.detachFromTarget',{sessionId})
         const summary=summarize(profile)
         if(window?.intervals)summary.byFrameTime=frameSamples(profile,window.intervals,window.marker)
+        if(window?.loading)summary.byLoadInterval=loadSamples(profile,window.loading)
         return summary
     }
     return {start,stop}
@@ -96,9 +97,9 @@ export function summarize({nodes,samples,startTime,endTime}){
 // The profiler starts before the first clock reading and stops after
 // the last. The difference in durations bounds the unknown offset between
 // their time origins. Drop samples that could belong to either neighbor.
-export function frameSamples(profile,intervals,marker){
+function assignSamples(profile,intervals,marker){
     const {samples,timeDeltas,startTime,endTime}=profile
-    if(!intervals.length||intervals.length%4||samples.length!==timeDeltas?.length)
+    if(!intervals.length||samples.length!==timeDeltas?.length)
         throw Error('invalid frame or sample count')
     let elapsed=0
     const frames=intervals.map(([ms,,steps])=>{
@@ -139,6 +140,28 @@ export function frameSamples(profile,intervals,marker){
             assigned++
         }
     }
+    return {frames,slackMs:slack/1000,markerHits,offsetMs:[lower/1000,upper/1000],assigned,discarded:samples.length-assigned}
+}
+
+// Server timestamps are taken inside the profile while the worker waits
+// for navigation input. Keep intervals in order, including short transitions.
+export function loadSamples(profile,points){
+    const intervals=points.slice(1).map(({time,frame,steps},i)=>{
+        const prev=points[i]
+        if(!Number.isSafeInteger(frame)||!Number.isSafeInteger(prev.frame)||frame<=prev.frame)
+            throw Error('invalid load frame')
+        return [time-prev.time,0,steps-prev.steps]
+    })
+    const {frames,...stats}=assignSamples(profile,intervals)
+    return {...stats,rows:frames.map(({ms,steps,ids},i)=>{
+        const {totals,top}=summarize({...profile,samples:ids})
+        return {from:points[i].frame,to:points[i+1].frame,ms,steps,samples:ids.length,totals,top:top.slice(0,20)}
+    })}
+}
+
+export function frameSamples(profile,intervals,marker){
+    if(intervals.length%4)throw Error('invalid frame or sample count')
+    const {frames,...stats}=assignSamples(profile,intervals,marker)
     frames.sort((a,b)=>a.ms-b.ms)
     const n=frames.length/4
     function group(rows){
@@ -148,6 +171,6 @@ export function frameSamples(profile,intervals,marker){
             minMs:rows[0].ms,maxMs:rows.at(-1).ms,steps:rows.reduce((s,f)=>s+f.steps,0),
             samples:ids.length,totals,top:top.slice(0,40)}
     }
-    return {slackMs:slack/1000,markerHits,offsetMs:[lower/1000,upper/1000],assigned,discarded:samples.length-assigned,
+    return {...stats,
         fastest:group(frames.slice(0,n)),slowest:group(frames.slice(-n))}
 }
