@@ -335,6 +335,48 @@ gpu.capturing=false
 assert.equal(call(device,16,pp),0)
 assert.equal(call(device,30,tile,2020,dest,2036),0)
 assert.equal(commands.at(-1).meta.blob.length,256)
+// Exercise ordinary and queued setters against the same live state.
+function emitted(n,slot,...args){
+    const before=commands.length
+    assert.equal(call(device,slot,...args),0)
+    assert.equal(commands.length-before,n,'slot '+slot)
+}
+for(const [slot,...args] of [[57,7,1],[69,2,5,2],[67,3,1,4],[65,2,atlas],
+    [100,0,0,12,16],[104,0],[87,0],[92,0],[107,0]]){
+    emitted(1,slot,...args)
+    emitted(0,slot,...args)
+    gpu.capturing=true
+    emitted(1,slot,...args)
+    gpu.capturing=false
+}
+const refs=video.objects.get(atlas).refs
+assert.equal(direct('IDirect3DDevice9!SetTexture',device,2,atlas),0)
+assert.equal(video.objects.get(atlas).refs,refs)
+emitted(1,65,2,0)
+assert.equal(video.objects.get(atlas).refs,refs-1)
+emitted(1,100,0,0,24,16)
+emitted(1,100,0,0,24,20)
+emitted(1,41)
+emitted(1,83,4,1,2400,12)
+emitted(1,100,0,0,24,20)
+emitted(0,100,0,0,24,20)
+emitted(1,42)
+emitted(0,60)
+emitted(0,57,7,1) // Even the current value must be recorded.
+emitted(0,61,2400)
+emitted(1,57,7,0)
+assert.equal(call(get(2400),5),0)
+assert.equal(commands.at(-1).fields.value,1)
+emitted(0,57,7,1)
+assert.equal(call(get(2400),2),0)
+emitted(1,69,1,65,3)
+emitted(1,69,2,1,4)
+emitted(1,69,1,65,3)
+emitted(1,69,2,1,4)
+emitted(1,16,pp)
+emitted(1,57,7,1)
+emitted(0,57,7,1)
+assert.ok(video.stateSkips.SetRenderState>=3)
 for(const ptr of [tile,dest,atlas])assert.equal(call(ptr,2),0)
 for(const p of [surface,swap,device,root])assert.equal(call(p,2),0)
 assert.throws(()=>call(device,1),/invalid COM receiver/)

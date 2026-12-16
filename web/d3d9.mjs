@@ -64,6 +64,7 @@ const queuedMethods=new Set(`SetVertexShaderConstantF SetPixelShaderConstantF Se
 SetTexture SetRenderState SetSamplerState SetTextureStageState SetIndices SetVertexShader
 SetPixelShader SetVertexDeclaration DrawPrimitive DrawIndexedPrimitive`.split(/\s+/))
 export function graphics({imports,alloc,get,put,view,guest,handles,wideStr,release,gpu,recordShader,bindQueued}){
+    const stateSkips=Object.create(null)
     const constantWrites={submitted:0,redundant:0,reused:0}
     let queryPC=0
     const objects=new Map(),methods=new Map(),queued=new Map(),tables=new Map(),events=[]
@@ -622,6 +623,27 @@ export function graphics({imports,alloc,get,put,view,guest,handles,wideStr,relea
                 current.set(stateKey(deviceSlot.SetTexture,stage),{name:'SetTexture',fields:{stage,texture_handle:0}})
         }
         const initial=new Map(current)
+        for(const entry of initial.values())entry.initial=true
+        let streamZeroValid=false,uniqueStages=true
+        // Only suppress ordinary submissions already sent to this device.
+        // Recording, Apply, capture and the first write after Reset stay explicit.
+        function repeated(prev,name,f){
+            if(!prev||prev.initial)return false
+            const old=prev.fields
+            switch(name){
+            case 'SetSamplerState':case 'SetTextureStageState':
+                return uniqueStages&&old.value===f.value
+            case 'SetRenderState':return old.value===f.value
+            case 'SetTexture':return old.texture_handle===f.texture_handle
+            case 'SetStreamSource':
+                return (f.stream!==0||streamZeroValid)&&old.buffer_handle===f.buffer_handle&&
+                    old.offset_in_bytes===f.offset_in_bytes&&old.stride===f.stride
+            case 'SetIndices':return old.buffer_handle===f.buffer_handle
+            case 'SetVertexShader':case 'SetPixelShader':return old.shader_handle===f.shader_handle
+            case 'SetVertexDeclaration':return old.declaration_handle===f.declaration_handle
+            default:return false
+            }
+        }
         function reset(p){
             if(!p||scene||recording)return invalid
             const request=Array.from({length:14},(_,i)=>get(p+i*4))
@@ -631,6 +653,8 @@ export function graphics({imports,alloc,get,put,view,guest,handles,wideStr,relea
             bound.clear()
             for(const entry of current.values())if(entry.ref)drop(entry.ref)
             current.clear()
+            streamZeroValid=false
+            uniqueStages=true
             constants.clear()
             for(const [k,v] of initial)current.set(k,v)
             pp.splice(0,14,...request)
@@ -641,17 +665,22 @@ export function graphics({imports,alloc,get,put,view,guest,handles,wideStr,relea
                 multisample_type:pp[4],multisample_quality:pp[5]})
             words(p,width,height);return 0
         }
-        function replace(map,key,entry){
-            if(entry.ref)objects.get(entry.ref).refs++
-            const old=map.get(key)
-            if(old?.ref)drop(old.ref)
+        function replace(map,key,entry,old=map.get(key)){
+            if(old?.ref!==entry.ref){
+                if(entry.ref)objects.get(entry.ref).refs++
+                if(old?.ref)drop(old.ref)
+            }
             map.set(key,entry)
         }
-        function apply(key,entry){
+        function apply(key,entry,old){
             submit(entry.name,entry.fields,entry.meta)
+            if(entry.name==='SetStreamSource'&&entry.fields.stream===0)streamZeroValid=true
+            // The renderer flattens these coordinates as stage * 64 + state.
+            if((entry.name==='SetSamplerState'||entry.name==='SetTextureStageState')&&
+                entry.fields.state>=64)uniqueStages=false
             if(entry.fields.vector_count){
                 bankFor(entry.name)[entry.fields.start_register]=entry
-            }else replace(current,key,entry)
+            }else replace(current,key,entry,old)
         }
         function block(out){
             if(!recording||!out)return invalid
@@ -697,9 +726,14 @@ export function graphics({imports,alloc,get,put,view,guest,handles,wideStr,relea
             const send=(fields,key=i,meta)=>{
                 const ref=fields.shader_handle||fields.texture_handle||fields.buffer_handle||fields.declaration_handle
                 if(ref&&!objects.has(ref))return invalid
+                const old=!recording&&current.get(key)
+                if(old&&gpu.synchronousDraws&&!gpu.capturing&&repeated(old,name,fields)){
+                    stateSkips[name]=(stateSkips[name]||0)+1
+                    return 0
+                }
                 const entry={name,fields,meta,ref}
                 if(recording)replace(recording,key,entry)
-                else apply(key,entry)
+                else apply(key,entry,old)
                 return 0
             }
             if(/^Set(Vertex|Pixel)ShaderConstant[FIB]$/.test(name)){
@@ -790,6 +824,7 @@ export function graphics({imports,alloc,get,put,view,guest,handles,wideStr,relea
             case 'DrawPrimitiveUP':{
                 const count=[0,b,b*2,b+1,b*3,b+2,b+2][a]
                 if(!scene||!count||!c||!d||c+count*d>guest.length)return invalid
+                streamZeroValid=false
                 return submit(name,{primitive_type:a,primitive_count:b,stride:d,vertex_count:count,
                     vertex_bytes:count*d},{blob:guest.slice(c,c+count*d)})
             }
@@ -935,5 +970,5 @@ export function graphics({imports,alloc,get,put,view,guest,handles,wideStr,relea
             return to.unlock(to.level,to.face)
         }finally{release(locked)}
     }
-    return {object,objects,invoke,invokeQueued,create,events,get queryPC(){return queryPC},constantWrites,coCreate,modes,copySurface,shouldYield(){const v=poll;poll=false;return v}}
+    return {object,objects,invoke,invokeQueued,create,events,get queryPC(){return queryPC},constantWrites,stateSkips,coCreate,modes,copySurface,shouldYield(){const v=poll;poll=false;return v}}
 }

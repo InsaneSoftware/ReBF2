@@ -1748,6 +1748,7 @@ export async function load(read,assets,options={}){
         rec.omanFiles=[...fs.used].filter(k=>k.startsWith('d:/bf2/mods/bf2/levels/gulf_of_oman/'))
         rec.effects=effects.slice()
         rec.constantWrites={...video.constantWrites}
+        rec.stateSkips={...video.stateSkips}
         rec.graphics=video.events.slice();rec.heapBytes=pool.used();rec.files=[...fs.used].slice(-12);rec.attached=[...attached]
         if(histogram){
             options.profile.samples=[...histogram.values()].reduce((a,b)=>a+b,0)
