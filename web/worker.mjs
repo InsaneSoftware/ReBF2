@@ -3,9 +3,9 @@ import {timing} from './timing.mjs'
 import {profiles,localAccount} from './profiles.mjs'
 import {load} from './boot.mjs'
 import {initialize} from './gpu.mjs'
-self.onmessage=async ({data:{canvas,play,benchmark,profileCPU,sceneCapture,continueAfterCapture,smoke,replayMode,d3dx,frameLimit,account,beforeReload,oman,control,longRun,audioEnabled}})=>{
+self.onmessage=async ({data:{canvas,play,benchmark,profileCPU,profileTime,sceneCapture,continueAfterCapture,smoke,replayMode,d3dx,frameLimit,account,beforeReload,oman,control,longRun,audioEnabled}})=>{
 try {
-    const profile=profileCPU?{reads:0,bytes:0,readMs:0}:undefined
+    const profile=profileCPU||profileTime?{time:!!profileTime,reads:0,bytes:0,readMs:0}:undefined
     const started=performance.now()
     const times=timing(started)
     const startup={}

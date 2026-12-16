@@ -1424,6 +1424,11 @@ export async function load(read,assets,options={}){
     let delay=null
     const histogram=options.profile&&new Map()
     let sampled=0,waitMs=0,frameMs=0,switchMs=0,switches=0
+    // Wall-time profiling leaves production Wasm batching intact. Host
+    // entries include synchronous D3D work. Inline services count as Wasm.
+    const timed=options.profile?.time
+    const hostTimes=new Map()
+    let wasmMs=0,hostMs=0
     const stageStart=performance.now()
     function measure(label){
         if(!histogram)return
@@ -1438,6 +1443,13 @@ export async function load(read,assets,options={}){
         const {reads,bytes,readMs}=options.profile
         ;(options.profile.stages??=[]).push({label,elapsed:performance.now()-stageStart,
             steps:w.count(),reads,bytes,readMs,waitMs,frameMs,switchMs,switches,count,pcs:top(histogram),pages:top(byPage)})
+        if(timed){
+            const stage=options.profile.stages.at(-1)
+            stage.wasmMs=wasmMs
+            stage.hostMs=hostMs
+            stage.host=[...hostTimes.values()].sort((a,b)=>b.ms-a.ms).slice(0,32)
+            hostTimes.clear()
+        }
         histogram.clear()
     }
     function runSlice(){
@@ -1475,12 +1487,23 @@ export async function load(read,assets,options={}){
             const limit=options.d3dx?(options.longRun?120000000000:12000000000):400000000
             const batch=!globalThis.BF2_TRACE&&!options.save&&w.run_quantum
             while(w.count()<limit){
-                const status=histogram?runSlice():batch?
+                const startRun=timed&&performance.now()
+                const status=histogram&&!timed?runSlice():batch?
                     batch(10000,threads.id,threads.count>1?Math.min(limit,quantum):limit):
                     w.run(10000,threads.id)
+                if(timed)wasmMs+=performance.now()-startRun
                 if(globalThis.BF2_TRACE && w.count()>=checkpoint){console.error(w.count(),hex(w.last()),recent().at(-1),[...fs.used].at(-1));checkpoint+=1000000}
                 if(status===1){
-                    host()
+                    if(timed){
+                        const pc=r[8],startHost=performance.now()
+                        host()
+                        const ms=performance.now()-startHost
+                        hostMs+=ms
+                        let entry=hostTimes.get(pc)
+                        if(!entry)hostTimes.set(pc,entry={name:keys.get(pc)??hex(pc),calls:0,ms:0})
+                        entry.calls++
+                        entry.ms+=ms
+                    }else host()
                     if(saving){await saving;saving=null}
                     const pending=options.gpu?.takePending?.()
                     if(pending){
