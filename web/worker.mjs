@@ -165,6 +165,7 @@ try {
             if(benchmark){
                 headers['X-Steps']=String(vm.steps())
                 headers['X-Reads']=String(demand.reads)
+                headers['X-Page-Batches']=String(demand.pageBatches||0)
                 headers['X-Bytes']=String(demand.bytes)
                 headers['X-Read-Ms']=String(demand.readMs)
             }
@@ -229,15 +230,21 @@ try {
     // Measure only synchronous cache misses. Background prefetch does
     // not block the game and must not be charged to the loading stalls.
     const demand=profile||(benchmark?{reads:0,bytes:0,readMs:0}:null)
-    const read=assetReader(list,(i,start,n)=>{
+    function requestAsset(path,n){
         const then=demand&&performance.now()
         const req=new XMLHttpRequest()
-        req.open("GET","asset-"+i+"-"+start+"-"+n,false)
+        req.open("GET",path,false)
         req.responseType="arraybuffer";req.send()
-        if(req.status!==200)throw Error("asset "+i)
+        if(req.status!==200)throw Error(path)
         if(demand){demand.reads++;demand.bytes+=n;demand.readMs+=performance.now()-then}
         return new Uint8Array(req.response)
-    },undefined,seed)
+    }
+    const read=assetReader(list,(i,start,n)=>requestAsset("asset-"+i+"-"+start+"-"+n,n),
+        undefined,seed,(i,pages)=>{
+            const bytes=requestAsset("asset-pages-"+i+"-"+pages.join("-"),pages.length*262144)
+            if(demand)demand.pageBatches=(demand.pageBatches||0)+1
+            return bytes
+        })
     function warmObjects(){
         if(d3dx)read.warmObjects(async (i,start,n)=>{
             const response=await fetch('asset-'+i+'-'+start+'-'+n)

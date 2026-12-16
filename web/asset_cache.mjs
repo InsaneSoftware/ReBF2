@@ -1,3 +1,12 @@
+import {groups} from './archive_pages.mjs'
+
+const groupIndex=new Map()
+for(const [path,size,batches] of groups){
+    const pages=new Map()
+    for(const batch of batches)for(const p of batch)pages.set(p,batch)
+    groupIndex.set(path,{size,pages})
+}
+
 // Adjacent 256 KiB pages first touched within 24 page visits in each
 // of three loading traces. These only widen demand reads. Never infer
 // bytes from a hint or use the ranges for an archive of a different size.
@@ -42,7 +51,11 @@ runs('objects',641042098,[
 
 // Read-only installation files only. Profiles remain in the mutable VFS.
 // Cache exact byte ranges across reopens and coalesce nearby small ZIP reads.
-export function assetReader(list,read,limit=128*1024*1024,seed){
+export function assetReader(list,read,limit=128*1024*1024,seed,readPages){
+    const grouped=list.map(file=>{
+        const hint=groupIndex.get(file.path.toLowerCase())
+        return hint?.size===file.size?hint.pages:null
+    })
     const cache=new Map()
     const nearby=list.map(file=>{
         const hint=neighbors.get(file.path.toLowerCase())
@@ -148,6 +161,31 @@ export function assetReader(list,read,limit=128*1024*1024,seed){
             cache.delete(key)
             cache.set(key,block)
         }else{
+            // Request only missing pages. If a server has no batch endpoint,
+            // disable this option and retry the original single-range path.
+            const group=readPages&&stream&&size===page&&grouped[i]?.get(base/page)
+            if(group){
+                const pages=[base/page]
+                for(const p of group){
+                    if((pages.length+1)*page>limit)break
+                    const id=i+':'+(p*page)+':'+page
+                    if(p!==base/page&&!cache.has(id)&&!shared.has(id))pages.push(p)
+                }
+                if(pages.length>1){
+                    let batch
+                    try{batch=readPages(i,pages)}catch{}
+                    if(batch instanceof Uint8Array&&batch.length===pages.length*page){
+                        // Own each page separately. Insert the demand page last.
+                        for(let j=pages.length-1;j>=0;j--){
+                            const part=Uint8Array.prototype.slice.call(batch,j*page,(j+1)*page)
+                            insert(i+':'+(pages[j]*page)+':'+page,part)
+                            if(!j)block=part
+                        }
+                        return block.subarray(start-base,start-base+n)
+                    }
+                    readPages=null
+                }
+            }
             let bytes=size
             if(stream?.steps>=2){
                 const max=Math.min(limit,file.size-base,page*(1+(stream.steps>>1)))

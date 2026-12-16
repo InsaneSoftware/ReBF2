@@ -26,3 +26,20 @@ export function assets(root=process.env.BF2_GAME||join(homedir(),'Downloads/Batt
         }finally{closeSync(fd)}
     }}
 }
+
+// A batch addresses only the same numbered catalogue as ordinary ranges.
+export function archiveBatch(catalogue,i,pages){
+    const page=262144,file=catalogue.list[i]
+    if(!Number.isSafeInteger(i)||i<0||!file||!file.path.toLowerCase().endsWith('.zip')||
+        pages.length<2||pages.length>8||new Set(pages).size!==pages.length||
+        pages.some(p=>!Number.isSafeInteger(p)||p<0||(p+1)*page>file.size))
+        throw Error('invalid archive pages')
+    const chunks=[]
+    for(let j=0;j<pages.length;){
+        let end=j+1
+        while(end<pages.length&&pages[end]===pages[end-1]+1)end++
+        chunks.push(catalogue.read(i,pages[j]*page,(end-j)*page))
+        j=end
+    }
+    return chunks.length===1?chunks[0]:Buffer.concat(chunks)
+}
