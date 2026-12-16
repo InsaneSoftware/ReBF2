@@ -296,6 +296,69 @@ def trace_transfer(body, prediction):
     return code,slack+extra,dynamic
 
 
+# In a guarded trace the preferred branch can skip flag stores if the
+# following operation replaces them first. Only accept a straight-line,
+# non-trapping prefix before that replacement. Side exits keep every store.
+_flag_store = re.compile(r'c->eflags_([czsopa]f) = ([^;\n]+);')
+_flag_tail = re.compile(
+    r'(?P<stores>(?:c->eflags_[czsopa]f = [^;\n]+;\s*){5,6})\}\s*'
+    r'if \((?P<neg>!?)c->eflags_(?P<flag>[czsopa]f)\) \{ '
+    r'(?P<taken>'+trace_edge.pattern+r') \}\s*(?P<other>'+trace_edge.pattern+r')\Z')
+
+
+def replaced_flags(code):
+    result=set()
+    for line in code.splitlines():
+        line=line.strip()
+        if line in ('{','}',''):
+            continue
+        if (set(_fp_calls.findall(line))-{'parity8'} or
+                re.search(r'\b(if|return|goto|switch|while|for)\b|[?:/%#]',line)):
+            break
+        store=_flag_store.fullmatch(line)
+        if 'eflags_' in line:
+            if not store or 'eflags_' in store[2]:
+                break
+            result.add(store[1])
+    return result
+
+
+# Exact expressions emitted for integer TEST, CMP, ADD and SUB. The
+# selected predicate can be repeated on a miss without any guest access.
+_flag_values={'0','parity8(r_)','(r_ == 0)','((a_ ^ b_ ^ r_) >> 4) & 1u'}
+for width in (8,16,32):
+    _flag_values.update({
+        f'(r_ >> {width-1}) & 1u',
+        f'(uint32_t)((rf_ >> {width}) & 1u)',
+        f'(uint32_t)(((a_ ^ b_) & (a_ ^ r_)) >> {width-1}) & 1u',
+        f'(uint32_t)((~(a_ ^ b_) & (a_ ^ r_)) >> {width-1}) & 1u',
+    })
+
+
+def defer_flags(code, target, replaced):
+    if len(replaced)<5:
+        return code
+    tail=_flag_tail.search(code)
+    if not tail:
+        return code
+    stores=_flag_store.findall(tail['stores'])
+    values=dict(stores)
+    if len(values)!=len(stores) or not replaced.issuperset(values) or tail['flag'] not in values:
+        return code
+    if not _flag_values.issuperset(values.values()):
+        return code
+    taken,other=tail['taken'],tail['other']
+    neg=bool(tail['neg'])
+    if int(trace_edge.fullmatch(taken)[1],16)!=target:
+        if int(trace_edge.fullmatch(other)[1],16)!=target:
+            return code
+        taken,other=other,taken
+        neg=not neg
+    condition=('!' if neg else '')+'('+values[tail['flag']]+')'
+    return (code[:tail.start()]+f'if ({condition}) {{ {taken} }}\n        '+
+            tail['stores']+'}\n    '+other)
+
+
 def hot_traces(group,hints,shortcuts):
     bodies = {int(m[1],16):trace_block(m[2]) for m in group if m[1] not in shortcuts}
     transfers={}
@@ -367,6 +430,8 @@ def hot_traces(group,hints,shortcuts):
                            f'last_pc=0x{pc:08x}u; c->eip=bf2_actual; return;}} ')
                 code+=branch(links[pc])
             else:
+                if i+1<len(pcs) and pcs[i+1] not in transfers:
+                    code=defer_flags(code,links[pc],replaced_flags(bodies[pcs[i+1]][0]))
                 code=trace_edge.sub(lambda m:branch(int(m[1],16)),code)
             parts.extend(['{',code,'}'])
             if i+1<len(pcs):parts.append(f'hot_{pc:08x}_{start:08x}:')
