@@ -39,10 +39,12 @@ export function scheduler({cpu,blank,guest,teb,get,put,stats,now=()=>performance
     }
     function schedule(){
         if(stats)stats.attempts++
-        // A runnable thread with only sleeping or suspended peers will
-        // resume itself. Leave its CPU and 16 KiB TEB live. Event and
-        // lock tests, timeouts and retiring threads use the normal path.
-        if(!current.wait&&!current.done&&!current.suspended){
+        // A completed Sleep (including Sleep(0)) does not change EAX.
+        // Leave CPU and TEB live only when no peer can take this turn.
+        // Object waits and callbacks must still use ready() on saved state.
+        const wait=current.wait
+        if(!current.done&&!current.suspended&&(!wait||
+            (!wait.test&&wait.timedOut===null&&now()>=wait.deadline))){
             let alone=true
             for(let i=0;i<tasks.length;i++){
                 const other=tasks[i]
@@ -53,6 +55,7 @@ export function scheduler({cpu,blank,guest,teb,get,put,stats,now=()=>performance
                 }
             }
             if(alone){
+                if(wait)current.wait=null
                 if(stats)stats.kept++
                 checkStack(current)
                 return true

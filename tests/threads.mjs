@@ -92,3 +92,48 @@ assert.throws(()=>threads.schedule(),/no runnable/)
     assert.equal(vm.id,worker.id)
     assert.equal(r[0],91)
 }
+
+// A completed sleep is a yield, not a return-value-producing wait. Give
+// ready peers priority and preserve changes made between repeated yields.
+{
+    let clock=1
+    const stats={attempts:0,saves:0,restores:0,kept:0,selfRestores:0}
+    const vm=scheduler({cpu,blank:new Uint8Array(512),teb,guest,get,put,stats,now:()=>clock})
+    r[4]=0xeffff00
+    const peer=vm.create(0x402000,0,0,false)
+    assert(vm.schedule())
+    vm.sleep(100)
+    assert(vm.schedule())
+    for(let i=0;i<100;i++){
+        r[0]=0xfeed0000+i
+        put(teb+0x3ffc,0xbeef0000+i)
+        vm.sleep(0)
+        assert(vm.schedule())
+        assert(!vm.blocked)
+        assert.equal(vm.id,1)
+        assert.equal(r[0],0xfeed0000+i)
+        assert.equal(get(teb+0x3ffc),0xbeef0000+i)
+    }
+    assert.deepEqual(stats,{attempts:102,saves:2,restores:2,kept:100,selfRestores:0})
+    vm.sleep(5)
+    assert(!vm.schedule())
+    clock+=5
+    assert(vm.schedule())
+    assert.equal(stats.kept,101)
+    assert.equal(r[0],0xfeed0063)
+    // A timeout still writes WAIT_TIMEOUT to the current saved EAX.
+    vm.wait({kind:'CreateEventA',signaled:false},1)
+    clock++
+    assert(vm.schedule())
+    assert.equal(r[0],258)
+    assert.equal(stats.selfRestores,1)
+    clock=101
+    vm.sleep(0)
+    assert(vm.schedule())
+    assert.equal(vm.id,peer.id)
+    assert.equal(get(teb+0x3ffc),0)
+    assert(vm.schedule())
+    assert.equal(vm.id,1)
+    assert.equal(get(teb+0x3ffc),0xbeef0063)
+    assert.equal(r[0],258)
+}
