@@ -156,3 +156,30 @@ export function decimalToken(bytes,start,floating,put,end){
     if(end)put(end,p)
     return (negative?-value:value)/scale
 }
+
+// The input to strncpy can be a fixed-size record without a trailing NUL.
+export function copyBounded(bytes,dst,src,count){
+    if(!count)return dst
+    if(dst+count>bytes.length)throw Error('string destination outside guest')
+    let n=0
+    while(n<count&&bytes[src+n])n++
+    if(n<count&&src+n>=bytes.length)throw Error('string source outside guest')
+    bytes.copyWithin(dst,src,src+n)
+    if(n<count)bytes.fill(0,dst+n,dst+count)
+    return dst
+}
+
+// Return a guest byte address, including when the match follows non-ASCII bytes.
+export function findByte(bytes,src,code,last){
+    const needle=code&255
+    let found=0
+    for(let i=src;i<bytes.length;i++){
+        const ch=bytes[i]
+        if(ch===needle){
+            found=i
+            if(!last)return found
+        }
+        if(!ch)return found
+    }
+    throw Error('unterminated guest string')
+}

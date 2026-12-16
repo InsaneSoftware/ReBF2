@@ -1,6 +1,6 @@
 import {isFrameLimiter} from './timing.mjs'
 import {audio,functions as audioFunctions} from './audio.mjs'
-import {compareBytes,tokenizer,ctype1,formatter,decimalToken} from './strings.mjs'
+import {copyBounded,findByte,compareBytes,tokenizer,ctype1,formatter,decimalToken} from './strings.mjs'
 import {codec} from './codec.mjs'
 import {scheduler} from './threads.mjs'
 import {offline} from './offline.mjs'
@@ -1468,10 +1468,7 @@ export async function load(read,assets,options={}){
         case 'isdigit':value=+(a>=48&&a<=57);break
         case 'isspace':value=+(a===32||a>=9&&a<=13);break
         case 'atoi':case 'atol':value=parseInt(str(a),10)||0;break
-        case 'strchr':case 'strrchr':{
-            const idx=(str(a)+String.fromCharCode(0))[s==='strchr'?'indexOf':'lastIndexOf'](String.fromCharCode(b&255))
-            value=idx<0?0:a+idx;break
-        }
+        case 'strchr':case 'strrchr':value=findByte(guest,a,b,s==='strrchr');break
         case 'strtok':value=strtok(threads.id,a,b);break
         case 'strstr':{const idx=str(a).indexOf(str(b));value=idx<0?0:a+idx;break}
         case 'GetACP':value=1252;break
@@ -1480,11 +1477,11 @@ export async function load(read,assets,options={}){
         case 'InterlockedIncrement':case 'InterlockedDecrement':
             value=get(a)+(s.endsWith('Increment')?1:-1);put(a,value);n=1;break
         case 'InterlockedExchange':value=get(a);put(a,b);n=2;break
-        case 'strcpy':case 'strncpy':{
+        case 'strncpy':value=copyBounded(guest,a,b,c);break
+        case 'strcpy':{
             const end=guest.indexOf(0,b)
-            const len=s==='strncpy'?c:end-b+1
-            guest.copyWithin(a,b,Math.min(end+1,b+len))
-            if(len>end-b+1)guest.fill(0,a+end-b+1,a+len)
+            if(end<0)throw Error('unterminated guest string')
+            guest.copyWithin(a,b,end+1)
             value=a;break
         }
         case '??_U@YAPAXI@Z':value=alloc(a);break

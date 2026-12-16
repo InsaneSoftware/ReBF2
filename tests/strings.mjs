@@ -27,3 +27,28 @@ assert.equal(ctype1(32),0x248)
 assert.equal(ctype1(10),0x228)
 assert.equal(ctype1(0xa7),0x210)
 assert.equal(ctype1(0x4e2d),0x300)
+
+import {copyBounded,findByte} from '../web/strings.mjs'
+for(let size=0;size<64;size++){
+    for(let count=0;count<80;count++){
+        const mem=new Uint8Array(192).fill(0xfc)
+        mem[100+size]=0
+        const expected=mem.slice()
+        expected.fill(0,0,count)
+        expected.fill(0xfc,0,Math.min(size,count))
+        assert.equal(copyBounded(mem,0,100,count),0)
+        assert.deepEqual(mem,expected)
+    }
+}
+const record=Uint8Array.of(0,0xc3,0xa9,47,254,47,0,1,2,3)
+assert.equal(findByte(record,1,47,false),3)
+assert.equal(findByte(record,1,47,true),5)
+assert.equal(findByte(record,1,-2,false),4)
+assert.equal(findByte(record,1,256,true),6)
+assert.equal(findByte(record,1,1,false),0)
+assert.equal(copyBounded(record,1,7,3),1)
+assert.deepEqual([...record.slice(1,4)],[1,2,3])
+assert.equal(copyBounded(record,99,99,0),99)
+assert.throws(()=>copyBounded(record,0,7,4),/source/)
+assert.throws(()=>copyBounded(record,7,1,4),/destination/)
+assert.throws(()=>findByte(record,7,0,false),/unterminated/)
