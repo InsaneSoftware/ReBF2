@@ -5,6 +5,7 @@ import {readFileSync} from 'node:fs'
 const [launchFile,gameFile]=process.argv.slice(2)
 const read=file=>JSON.parse(readFileSync(file))
 const launch=read(launchFile),game=read(gameFile)
+assert.equal(launch.wasmFlags,game.wasmFlags,'different Wasm compiler options')
 for(const run of [launch,game]){
     assert.ok(!run.benchResult?.clockBursts,'clock profiling enabled in acceptance run')
     assert.ok(!run.cpuSamples,'CPU sampling enabled in acceptance run')
@@ -66,7 +67,7 @@ if(selection.readMs!=null&&join.readMs!=null){
     }
 }
 const result={
-    launchToFirstFrameMs:launch.launchToFirstFrameMs,
+    wasmFlags:game.wasmFlags,launchToFirstFrameMs:launch.launchToFirstFrameMs,
     selectionToJoinMs:load,loadingBudget,gameplay,
     // Track the stretch goal separately from the existing 60 s gate.
     selectionToJoin20s:{met:load<20000,ratio:load/20000,excessMs:Math.max(0,load-20000)},

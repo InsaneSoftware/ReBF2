@@ -191,6 +191,12 @@ BF2_D3DX=1 BF2_FRAMES=0 node tools/browser.mjs --benchmark --offline-audio >buil
 node tools/check_targets.mjs build/launch.json build/game.json
 ~~~
 
+对照 Chrome 的 Wasm 编译策略时，可在首帧和对局两条命令前同时指定
+`BF2_WASM_TEST=indirect`（关闭间接调用内联）、`eager`（关闭延迟编译）
+或 `optimized`（按需直接使用优化编译器）。默认不传 V8 选项。
+`wasmFlags` 记录启动器请求的选项，浏览器版本可能影响实际支持情况。
+验收工具拒绝混用不同选项的两份记录。
+
 本地 D3DX 服务默认启用地图归档和单人脚本预读。在 `./play.sh` 或上述命令前加
 `BF2_PREFETCH=0` 可关闭这两项，保留原有的启动缓存。归档预读需要跨源隔离
 （COOP 和 COEP）和 SharedArrayBuffer，最多使用 12 个 2 MiB 数据槽。

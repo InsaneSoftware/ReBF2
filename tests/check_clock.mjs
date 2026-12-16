@@ -50,6 +50,12 @@ try{
     assert.equal(check(steady,100,100,10).status,2)
     for(const bad of [rows.slice(1),[[1,-1,3],...rows.slice(1)],[[1,2,4],...rows.slice(1)]])
         assert.equal(check(bad).status,1)
+    common.wasmFlags='--no-wasm-lazy-compilation'
+    const mixed=check(rows)
+    assert.equal(mixed.status,1)
+    assert.match(mixed.stderr,/different Wasm compiler options/)
+    writeFileSync(cold,JSON.stringify({...common,launchToFirstFrameMs:1000,frames:[{}]}))
+    assert.equal(JSON.parse(check(rows).stdout).wasmFlags,common.wasmFlags)
 }finally{
     rmSync(dir,{recursive:true,force:true})
 }
