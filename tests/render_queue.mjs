@@ -38,7 +38,7 @@ assert.throws(()=>unpack([], {data:new Uint8Array(12),add:[]},()=>{}),/invalid/)
 console.log(actual.length,'queued commands matched')
 
 // A transfer boundary is not a frame boundary. Never split at a leading
-// query, a second query in one frame or a query after a device reset.
+// untyped query, repeated post-geometry query or a query after a reset.
 const sent=[],decoded=[],dictionary=[]
 const q=batches((msg,transfer)=>sent.push(structuredClone(msg,{transfer})),32)
 const ops=['EndQuery','DrawIndexedPrimitive','SetTexture','EndQuery','EndQuery',
@@ -57,6 +57,42 @@ for(const msg of sent){
 }
 assert.deepEqual(decoded,ops)
 assert.deepEqual(boundaries,[4,11])
+
+// Once an indexed frame has been presented, submit one leading EVENT
+// separately, without consuming the post-geometry occlusion boundary.
+{
+    const packets=[],ops=[],ids=[],ends=[],names=[]
+    const batch=batches((msg,list)=>packets.push(structuredClone(msg,{transfer:list})),32)
+    const issue=(name,kind)=>{
+        ops.push(name)
+        batch.push(name,Uint8Array.of(ops.length),ops.length,null,false,kind)
+    }
+    issue('EndQuery',8)
+    issue('DrawIndexedPrimitive')
+    issue('Present')
+    issue('EndQuery',10)
+    issue('EndQuery',8)
+    issue('EndQuery',8)
+    issue('DrawIndexedPrimitive')
+    issue('EndQuery',9)
+    issue('EndQuery',9)
+    issue('Present')
+    issue('Reset')
+    issue('EndQuery',8)
+    issue('Present')
+    issue('EndQuery',8)
+    batch.flush()
+    for(const msg of packets){
+        unpack(names,msg,(name,bytes,id)=>{
+            assert.equal(bytes[0],id)
+            assert.equal(ops[ids.length],name)
+            ids.push(id)
+        })
+        if(msg.partial)ends.push(ids.length)
+    }
+    assert.deepEqual(ids,ops.map((_,i)=>i+1))
+    assert.deepEqual(ends,[5,8])
+}
 
 // Transfer ownership twice. Only synchronous packets are returned. The
 // last word must not reveal previous contents when the new payload is odd.

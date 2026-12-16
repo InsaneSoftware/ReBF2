@@ -28,7 +28,7 @@ export function batches(post,capacity=65536){
         stats.allocated+=size
         return new Uint8Array(size)
     }
-    let data,view,used=0,add=[],drawn=false,submitted=false
+    let data,view,used=0,add=[],drawn=false,submitted=false,eventDue=false
     function flush(partial=false){
         if(!used)return
         post({data:data.subarray(0,used),add,partial,reusable},[data.buffer])
@@ -54,7 +54,7 @@ export function batches(post,capacity=65536){
         used+=size
         return start
     }
-    function push(name,payload,id=0,blob,borrowed=false){
+    function push(name,payload,id=0,blob,borrowed=false,queryKind){
         const length=payload.length+(blob?.length??0)
         const start=reserve(name,length,id)
         data.set(payload,start)
@@ -65,12 +65,18 @@ export function batches(post,capacity=65536){
         if(length%4)data.fill(0,start+length,used)
         // Send the first completed query following indexed geometry to
         // the GPU while the guest continues drawing the rest of the frame.
-        // The leading timestamp query alone must not split the frame.
+        // A leading D3DQUERYTYPE_EVENT can run while the game prepares
+        // geometry. Keep its real GPU completion and the later occlusion
+        // submission independent. Timestamp requests stay in their batch.
         if(name==='DrawIndexedPrimitive')drawn=true
-        else if(name==='EndQuery'&&drawn&&!submitted){
+        else if(name==='EndQuery'&&eventDue&&!drawn&&queryKind===8){
+            eventDue=false
+            flush(true)
+        }else if(name==='EndQuery'&&drawn&&!submitted){
             submitted=true
             flush(true)
         }else if(name==='Present'||name==='Reset'){
+            eventDue=name==='Present'&&drawn
             drawn=submitted=false
         }
     }
@@ -386,7 +392,7 @@ export async function threaded(canvas,profile){
             writes.set(write,response||meta.writeGuestMemory)
         }
         if(!view)mirror.track(name,data)
-        batch.push(name,data,write,null,!!view)
+        batch.push(name,data,write,null,!!view,meta?.queryKind)
         if(name==='EndQuery')executor.flushRequested=true
         if(name==='ReadbackSurface'||name==='Present'){
             pendingName=name
