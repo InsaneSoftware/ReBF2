@@ -74,3 +74,17 @@ const wide=frameSamples({...timed,endTime:90000},frames)
 assert.equal(wide.assigned,0)
 assert.equal(wide.fastest.measured,0)
 assert.equal(wide.slowest.measured,0)
+
+// A 55 ms start/stop overhead would hide all frames without calibration.
+// Samples at 60.1 and 67.9 ms for a marker spanning 40..48 ms bound the
+// recording offset to 19.9..20.1 ms.
+const marked={...timed,endTime:117000,nodes:[...profile.nodes,
+    {id:6,callFrame:{functionName:'cpuEndMarker',url:root+'worker.mjs'}}],
+    samples:[2,1,2,3,4,5,6,6],timeDeltas:[22500,3000,2000,5000,15000,9000,3600,7800]}
+const calibrated=frameSamples(marked,frames,[40,48])
+assert.equal(calibrated.markerHits,2)
+assert.deepEqual(calibrated.offsetMs,[19.9,20.1])
+assert.equal(calibrated.assigned,6)
+assert.equal(calibrated.slowest.samples,3)
+assert.throws(()=>frameSamples(marked,frames,[40,41]),/inconsistent/)
+assert.throws(()=>frameSamples(marked,frames,[39,48]),/invalid marker/)

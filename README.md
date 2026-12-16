@@ -38,6 +38,14 @@
 位于调用栈顶的函数，包含空闲和垃圾回收等运行时样本。排名反映采样分布，
 与 `--profile-cpu` 的客体执行步数统计口径不同。不要把采样帧率作为验收结果。
 
+`--sample-worker` 还会在最后一帧计时结束后运行 8 ms 校准标记，
+在 `cpuSamples.byFrameTime` 中按实际帧时比较最快与最慢的四分之一。
+`assigned` 只计入时钟偏移范围内能确定所属帧的样本，`measured` 表示
+每组实际有样本的帧数。偏移过宽或缺失标记时应检查覆盖情况。
+使用紧凑构建时，`python3 tools/hot_symbols.py build/web/bf2fx.wasm`
+可输出 Wasm 函数索引到热点组名的映射，必须与采样使用同一份构建和布局。
+组名表示入口集合，不能据此将整组耗时归到单个入口。
+
 ```sh
 python3 tools/build_client.py --keep-names --out build/named
 BF2_D3DX=1 BF2_FRAMES=0 BF2_WEB_ROOT=build/named node tools/browser.mjs --benchmark --offline-audio --sample-worker >build/worker-samples.json

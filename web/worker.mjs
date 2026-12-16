@@ -90,8 +90,19 @@ try {
     const yieldInput=()=>globalThis.scheduler?.yield?.()??new Promise(done=>setTimeout(done,0))
     let presented=0,sceneFrames=0,benchAt=0,benchResult
     let selectionFrame
+    // A recognizable CPU sample after the last measured Present bounds
+    // the offset between profiler timestamps and the worker clock.
+    function cpuEndMarker(start){
+        while(performance.now()-start<8){}
+    }
     async function sample(stage){
-        const body=stage==='stop'?JSON.stringify(benchResult.clockFrames):undefined
+        let body
+        if(stage==='stop'){
+            const origin=clockFrames[0][0],start=performance.now()
+            cpuEndMarker(start)
+            body=JSON.stringify({intervals:benchResult.clockFrames,
+                marker:[start-origin,performance.now()-origin]})
+        }
         const response=await fetch('./sample-'+stage,{method:'POST',body})
         if(!response.ok)throw Error('CPU sampler '+stage+' failed')
     }
