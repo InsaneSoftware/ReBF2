@@ -1,0 +1,284 @@
+{
+  "runs": [
+    {
+      "name": "cfxfirst",
+      "browser": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36",
+      "wasmFlags": "--no-wasm-lazy-compilation",
+      "gameEffects": {
+        "restored": 0,
+        "bytes": 0,
+        "writes": 69,
+        "errors": 0
+      },
+      "gameLaunchMs": 10253.42175,
+      "selectionToJoinMs": 39071.24500000477,
+      "loadingSteps": 7925373860,
+      "syncMs": 366.7249999344349,
+      "gameplay": {
+        "from": 915,
+        "to": 1515,
+        "dispatch": {
+          "reuses": 953164,
+          "misses": 74134
+        },
+        "elapsed": 10207.060000002384,
+        "fps": 58.78284246392789,
+        "steps": 773906880,
+        "draws": 129869,
+        "presents": 601,
+        "intervals": 600,
+        "p50Ms": 18.87999999523163,
+        "p95Ms": 22.73999997973442,
+        "p99Ms": 25.98999997973442,
+        "frameCap": 100,
+        "overBudget": 600
+      },
+      "audio": {
+        "uploads": 2468,
+        "bytes": 55048112,
+        "plays": 241,
+        "errors": 0,
+        "signalBuffers": 2468,
+        "listenerGain": 1,
+        "maxPlayingGain": 1,
+        "parameterWrites": 12985,
+        "parameterSkips": 37764
+      },
+      "offlineAudio": {
+        "peak": 0.32827770709991455,
+        "nonzero": 959998,
+        "rate": 48000,
+        "frames": 480000
+      },
+      "graphics": {
+        "shadersTranslated": 1189,
+        "shaderTranslationFailures": 0,
+        "drawCalls": 65178,
+        "indexedDrawCalls": 229195,
+        "presents": 1515,
+        "programCacheHits": 34849,
+        "programBuilds": 259524
+      },
+      "errors": [],
+      "signatures": [
+        "026b09fe84eb6050116a5869600c1234b358a002340bf5967a7941e94606ff84",
+        "07cfd3d7fb2f7ef43195b1905feb7402d4b419e91e800ecda5343c9b282a245d"
+      ],
+      "peakTreeRSSKiB": 2662736
+    },
+    {
+      "name": "cfxwarm1",
+      "browser": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36",
+      "wasmFlags": "--no-wasm-lazy-compilation",
+      "launchToFirstFrameMs": 10390.02725,
+      "firstFrame": "3a72193fb9344f76f71b63c3496a84e4a516f663c151c9e5ee1a827fa2ba5790",
+      "launchEffects": {
+        "restored": 69,
+        "bytes": 914500,
+        "writes": 0,
+        "errors": 0
+      },
+      "gameEffects": {
+        "restored": 69,
+        "bytes": 914500,
+        "writes": 14,
+        "errors": 0
+      },
+      "gameLaunchMs": 10298.81725,
+      "selectionToJoinMs": 33595.76999998093,
+      "loadingSteps": 6946043492,
+      "syncMs": 409.18499994277954,
+      "gameplay": {
+        "from": 915,
+        "to": 1515,
+        "dispatch": {
+          "reuses": 961558,
+          "misses": 75055
+        },
+        "elapsed": 10250.09999999404,
+        "fps": 58.536014282821526,
+        "steps": 745510292,
+        "draws": 127922,
+        "presents": 601,
+        "intervals": 600,
+        "p50Ms": 18.71000000834465,
+        "p95Ms": 23.8299999833107,
+        "p99Ms": 26.67500001192093,
+        "frameCap": 100,
+        "overBudget": 599
+      },
+      "audio": {
+        "uploads": 2334,
+        "bytes": 54048628,
+        "plays": 304,
+        "errors": 0,
+        "signalBuffers": 2334,
+        "listenerGain": 1,
+        "maxPlayingGain": 1,
+        "parameterWrites": 15307,
+        "parameterSkips": 36228
+      },
+      "offlineAudio": {
+        "peak": 0.32827770709991455,
+        "nonzero": 959998,
+        "rate": 48000,
+        "frames": 480000
+      },
+      "graphics": {
+        "shadersTranslated": 1189,
+        "shaderTranslationFailures": 0,
+        "drawCalls": 62688,
+        "indexedDrawCalls": 226587,
+        "presents": 1515,
+        "programCacheHits": 33912,
+        "programBuilds": 255363
+      },
+      "errors": [],
+      "signatures": [
+        "026b09fe84eb6050116a5869600c1234b358a002340bf5967a7941e94606ff84",
+        "07cfd3d7fb2f7ef43195b1905feb7402d4b419e91e800ecda5343c9b282a245d"
+      ],
+      "peakTreeRSSKiB": 2882608
+    },
+    {
+      "name": "cfxwarm2",
+      "browser": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36",
+      "wasmFlags": "--no-wasm-lazy-compilation",
+      "launchToFirstFrameMs": 10406.289833,
+      "firstFrame": "3a72193fb9344f76f71b63c3496a84e4a516f663c151c9e5ee1a827fa2ba5790",
+      "launchEffects": {
+        "restored": 69,
+        "bytes": 914500,
+        "readFiles": 0,
+        "readBytes": 0,
+        "writes": 0,
+        "errors": 0
+      },
+      "gameEffects": {
+        "restored": 69,
+        "bytes": 914500,
+        "readFiles": 55,
+        "readBytes": 1567080,
+        "writes": 14,
+        "errors": 0
+      },
+      "gameLaunchMs": 9819.2955,
+      "selectionToJoinMs": 32825.54500001669,
+      "loadingSteps": 6945600998,
+      "syncMs": 426.2649999856949,
+      "gameplay": {
+        "from": 930,
+        "to": 1530,
+        "dispatch": {
+          "reuses": 657184,
+          "misses": 40932
+        },
+        "elapsed": 7219.9000000059605,
+        "fps": 83.10364409472496,
+        "steps": 365106768,
+        "draws": 55200,
+        "presents": 601,
+        "intervals": 600,
+        "p50Ms": 10.165000021457672,
+        "p95Ms": 19.804999977350235,
+        "p99Ms": 22.975000023841858,
+        "frameCap": 100,
+        "overBudget": 335
+      },
+      "audio": {
+        "uploads": 2236,
+        "bytes": 53570992,
+        "plays": 212,
+        "errors": 0,
+        "signalBuffers": 2236,
+        "listenerGain": 1,
+        "maxPlayingGain": 1,
+        "parameterWrites": 9078,
+        "parameterSkips": 29733
+      },
+      "offlineAudio": {
+        "peak": 0.32827770709991455,
+        "nonzero": 959998,
+        "rate": 48000,
+        "frames": 480000
+      },
+      "graphics": {
+        "shadersTranslated": 1189,
+        "shaderTranslationFailures": 0,
+        "drawCalls": 55343,
+        "indexedDrawCalls": 131849,
+        "presents": 1530,
+        "programCacheHits": 33764,
+        "programBuilds": 153428
+      },
+      "errors": [],
+      "signatures": [
+        "026b09fe84eb6050116a5869600c1234b358a002340bf5967a7941e94606ff84",
+        "07cfd3d7fb2f7ef43195b1905feb7402d4b419e91e800ecda5343c9b282a245d"
+      ],
+      "peakTreeRSSKiB": 2700464
+    },
+    {
+      "name": "cfxoff",
+      "browser": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36",
+      "wasmFlags": "--no-wasm-lazy-compilation",
+      "launchToFirstFrameMs": 11347.454875,
+      "firstFrame": "3a72193fb9344f76f71b63c3496a84e4a516f663c151c9e5ee1a827fa2ba5790",
+      "gameLaunchMs": 10562.54425,
+      "selectionToJoinMs": 41538.75999999046,
+      "loadingSteps": 7930042121,
+      "syncMs": 606.754999935627,
+      "gameplay": {
+        "from": 900,
+        "to": 1500,
+        "dispatch": {
+          "reuses": 1000319,
+          "misses": 75714
+        },
+        "elapsed": 11577.675000011921,
+        "fps": 51.82387655547269,
+        "steps": 762793325,
+        "draws": 129641,
+        "presents": 601,
+        "intervals": 600,
+        "p50Ms": 20.025000005960464,
+        "p95Ms": 25.410000026226044,
+        "p99Ms": 31.100000023841858,
+        "frameCap": 100,
+        "overBudget": 600
+      },
+      "audio": {
+        "uploads": 2548,
+        "bytes": 55585836,
+        "plays": 286,
+        "errors": 0,
+        "signalBuffers": 2548,
+        "listenerGain": 1,
+        "maxPlayingGain": 1,
+        "parameterWrites": 14511,
+        "parameterSkips": 39437
+      },
+      "offlineAudio": {
+        "peak": 0.32827770709991455,
+        "nonzero": 959998,
+        "rate": 48000,
+        "frames": 480000
+      },
+      "graphics": {
+        "shadersTranslated": 1189,
+        "shaderTranslationFailures": 0,
+        "drawCalls": 64064,
+        "indexedDrawCalls": 224957,
+        "presents": 1500,
+        "programCacheHits": 34109,
+        "programBuilds": 254912
+      },
+      "errors": [],
+      "signatures": [
+        "026b09fe84eb6050116a5869600c1234b358a002340bf5967a7941e94606ff84",
+        "07cfd3d7fb2f7ef43195b1905feb7402d4b419e91e800ecda5343c9b282a245d"
+      ],
+      "peakTreeRSSKiB": 2605696
+    }
+  ]
+}
