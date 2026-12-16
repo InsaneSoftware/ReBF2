@@ -1,0 +1,462 @@
+{
+  "variants": {
+    "baseline": {
+      "bytes": 230496461,
+      "sha256": "49385b9bcad92c04c95c0043d716f8169414d7830c48df11685c68844518c8ce"
+    },
+    "joined": {
+      "bytes": 230502144,
+      "sha256": "807ec03c9a75280aea7e03f6863921e15b1764f3a789073f1eb0859361466171"
+    }
+  },
+  "runs": [
+    {
+      "name": "hostbyte1",
+      "browser": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36",
+      "firstFrame": "3a72193fb9344f76f71b63c3496a84e4a516f663c151c9e5ee1a827fa2ba5790",
+      "wasmFlags": "--no-wasm-lazy-compilation",
+      "launchToFirstFrameMs": 10500.864833000001,
+      "selectionToJoinMs": 40102.489999979734,
+      "loadingBudget": {
+        "syncReadMs": 405.02000015974045,
+        "otherMs": 39697.469999819994,
+        "otherSpeedupFor20s": 2.025900000925932,
+        "archive": {
+          "hits": 157,
+          "synchronousBatches": 4,
+          "waitMs": 29.87999999523163
+        }
+      },
+      "gameplay": {
+        "from": 900,
+        "to": 1500,
+        "dispatch": {
+          "reuses": 874008,
+          "misses": 63736
+        },
+        "elapsed": 9653.490000009537,
+        "fps": 62.15368742282918,
+        "steps": 695571882,
+        "draws": 125310,
+        "presents": 601,
+        "intervals": 600,
+        "p50Ms": 13.66499999165535,
+        "p95Ms": 22.905000001192093,
+        "p99Ms": 25.134999990463257,
+        "frameCap": 100,
+        "clock": {
+          "reads": 40730,
+          "p50": 5,
+          "p95": 152,
+          "max": 382
+        },
+        "pacing": {
+          "budgetMs": 10,
+          "maxMs": 27.439999997615814,
+          "withinBudget": 0,
+          "overBudget": 600
+        }
+      },
+      "selectionToJoin20s": {
+        "met": false,
+        "ratio": 2.0051244999989866,
+        "excessMs": 20102.489999979734
+      },
+      "meets": {
+        "startup": true,
+        "load": true,
+        "fps": false
+      },
+      "audio": {
+        "uploads": 2460,
+        "bytes": 55132974,
+        "plays": 282,
+        "errors": 0,
+        "signalBuffers": 2460,
+        "listenerGain": 1,
+        "maxPlayingGain": 1,
+        "parameterWrites": 13397,
+        "parameterSkips": 36253
+      },
+      "offlineAudio": {
+        "peak": 0.36584001779556274,
+        "nonzero": 959998,
+        "rate": 48000,
+        "frames": 480000
+      },
+      "gpu": {
+        "shadersTranslated": 1189,
+        "shaderTranslationFailures": 0,
+        "drawCalls": 61832,
+        "indexedDrawCalls": 219272,
+        "presents": 1500,
+        "programCacheHits": 34363,
+        "programBuilds": 246741
+      },
+      "errors": [],
+      "calls": {
+        "MSVCR71.dll!strrchr": 354,
+        "MSVCR71.dll!strncpy": 34255,
+        "bf2openal.dll!alSourcei": 613,
+        "bf2openal.dll!alSourcef": 30615,
+        "bf2openal.dll!alSourcefv": 22505,
+        "MSVCR71.dll!strchr": 13991
+      },
+      "loadingSteps": 7927147649,
+      "directoryReads": 84,
+      "peakTreeRSSKiB": 2941360,
+      "coldPeakTreeRSSKiB": 2173280,
+      "input": {
+        "mouse": {
+          "queued": 9,
+          "read": 9,
+          "dropped": 0,
+          "polls": 1032
+        },
+        "keyboard": {
+          "queued": 6,
+          "read": 6,
+          "dropped": 0,
+          "polls": 1150
+        }
+      },
+      "variant": "baseline"
+    },
+    {
+      "name": "loopjoin1",
+      "browser": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36",
+      "firstFrame": "3a72193fb9344f76f71b63c3496a84e4a516f663c151c9e5ee1a827fa2ba5790",
+      "wasmFlags": "--no-wasm-lazy-compilation",
+      "launchToFirstFrameMs": 10865.245417,
+      "selectionToJoinMs": 40785.09999999404,
+      "loadingBudget": {
+        "syncReadMs": 567.5400000214577,
+        "otherMs": 40217.55999997258,
+        "otherSpeedupFor20s": 2.069607244786146,
+        "archive": {
+          "hits": 157,
+          "synchronousBatches": 4,
+          "waitMs": 36.629999965429306
+        }
+      },
+      "gameplay": {
+        "from": 900,
+        "to": 1500,
+        "dispatch": {
+          "reuses": 901830,
+          "misses": 66971
+        },
+        "elapsed": 9590.234999984503,
+        "fps": 62.56363895159707,
+        "steps": 634914129,
+        "draws": 120618,
+        "presents": 601,
+        "intervals": 600,
+        "p50Ms": 12.875,
+        "p95Ms": 22.234999984502792,
+        "p99Ms": 24.935000002384186,
+        "frameCap": 100,
+        "clock": {
+          "reads": 41500,
+          "p50": 5,
+          "p95": 160,
+          "max": 606
+        },
+        "pacing": {
+          "budgetMs": 10,
+          "maxMs": 175.5949999988079,
+          "withinBudget": 0,
+          "overBudget": 600
+        }
+      },
+      "selectionToJoin20s": {
+        "met": false,
+        "ratio": 2.039254999999702,
+        "excessMs": 20785.09999999404
+      },
+      "meets": {
+        "startup": true,
+        "load": true,
+        "fps": false
+      },
+      "audio": {
+        "uploads": 2482,
+        "bytes": 55351156,
+        "plays": 287,
+        "errors": 0,
+        "signalBuffers": 2482,
+        "listenerGain": 1,
+        "maxPlayingGain": 1,
+        "parameterWrites": 12823,
+        "parameterSkips": 37611
+      },
+      "offlineAudio": {
+        "peak": 0.32820889353752136,
+        "nonzero": 959997,
+        "rate": 48000,
+        "frames": 480000
+      },
+      "gpu": {
+        "shadersTranslated": 1189,
+        "shaderTranslationFailures": 0,
+        "drawCalls": 61058,
+        "indexedDrawCalls": 213929,
+        "presents": 1500,
+        "programCacheHits": 33333,
+        "programBuilds": 241654
+      },
+      "errors": [],
+      "calls": {
+        "MSVCR71.dll!strrchr": 354,
+        "MSVCR71.dll!strncpy": 34255,
+        "bf2openal.dll!alSourcei": 597,
+        "bf2openal.dll!alSourcef": 30875,
+        "bf2openal.dll!alSourcefv": 22986,
+        "MSVCR71.dll!strchr": 13991
+      },
+      "loadingSteps": 7927497971,
+      "directoryReads": 84,
+      "peakTreeRSSKiB": 2587840,
+      "coldPeakTreeRSSKiB": 1889456,
+      "input": {
+        "mouse": {
+          "queued": 9,
+          "read": 9,
+          "dropped": 0,
+          "polls": 1032
+        },
+        "keyboard": {
+          "queued": 6,
+          "read": 6,
+          "dropped": 0,
+          "polls": 1156
+        }
+      },
+      "variant": "joined"
+    },
+    {
+      "name": "loopbase",
+      "browser": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36",
+      "firstFrame": "3a72193fb9344f76f71b63c3496a84e4a516f663c151c9e5ee1a827fa2ba5790",
+      "wasmFlags": "--no-wasm-lazy-compilation",
+      "launchToFirstFrameMs": 11140.542374999999,
+      "selectionToJoinMs": 39159.53000000119,
+      "loadingBudget": {
+        "syncReadMs": 506.14999973773956,
+        "otherMs": 38653.38000026345,
+        "otherSpeedupFor20s": 1.9828499757484248,
+        "archive": {
+          "hits": 158,
+          "synchronousBatches": 3,
+          "waitMs": 0.08499997854232788
+        }
+      },
+      "gameplay": {
+        "from": 915,
+        "to": 1515,
+        "dispatch": {
+          "reuses": 626753,
+          "misses": 37733
+        },
+        "elapsed": 6888.655000001192,
+        "fps": 87.09973136989676,
+        "steps": 354541618,
+        "draws": 56605,
+        "presents": 601,
+        "intervals": 600,
+        "p50Ms": 10.13500002026558,
+        "p95Ms": 18.044999986886978,
+        "p99Ms": 23.895000010728836,
+        "frameCap": 100,
+        "clock": {
+          "reads": 7043057,
+          "p50": 15907,
+          "p95": 21898,
+          "max": 24337
+        },
+        "pacing": {
+          "budgetMs": 10,
+          "maxMs": 31.185000002384186,
+          "withinBudget": 267,
+          "overBudget": 333
+        }
+      },
+      "selectionToJoin20s": {
+        "met": false,
+        "ratio": 1.9579765000000595,
+        "excessMs": 19159.530000001192
+      },
+      "meets": {
+        "startup": true,
+        "load": true,
+        "fps": false
+      },
+      "audio": {
+        "uploads": 2362,
+        "bytes": 54684020,
+        "plays": 200,
+        "errors": 0,
+        "signalBuffers": 2362,
+        "listenerGain": 1,
+        "maxPlayingGain": 1,
+        "parameterWrites": 5981,
+        "parameterSkips": 29237
+      },
+      "offlineAudio": {
+        "peak": 0.3303212523460388,
+        "nonzero": 959998,
+        "rate": 48000,
+        "frames": 480000
+      },
+      "gpu": {
+        "shadersTranslated": 1189,
+        "shaderTranslationFailures": 0,
+        "drawCalls": 54071,
+        "indexedDrawCalls": 130149,
+        "presents": 1515,
+        "programCacheHits": 33179,
+        "programBuilds": 151041
+      },
+      "errors": [],
+      "calls": {
+        "MSVCR71.dll!strrchr": 354,
+        "MSVCR71.dll!strncpy": 34255,
+        "bf2openal.dll!alSourcei": 418,
+        "bf2openal.dll!alSourcef": 22379,
+        "bf2openal.dll!alSourcefv": 15325,
+        "MSVCR71.dll!strchr": 13991
+      },
+      "loadingSteps": 7924775928,
+      "directoryReads": 83,
+      "peakTreeRSSKiB": 2584608,
+      "coldPeakTreeRSSKiB": 1873744,
+      "input": {
+        "mouse": {
+          "queued": 9,
+          "read": 9,
+          "dropped": 0,
+          "polls": 1047
+        },
+        "keyboard": {
+          "queued": 6,
+          "read": 6,
+          "dropped": 0,
+          "polls": 1172
+        }
+      },
+      "variant": "baseline"
+    },
+    {
+      "name": "loopjoin2",
+      "browser": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36",
+      "firstFrame": "3a72193fb9344f76f71b63c3496a84e4a516f663c151c9e5ee1a827fa2ba5790",
+      "wasmFlags": "--no-wasm-lazy-compilation",
+      "launchToFirstFrameMs": 10295.981875000001,
+      "selectionToJoinMs": 38710.375,
+      "loadingBudget": {
+        "syncReadMs": 397.50500002503395,
+        "otherMs": 38312.869999974966,
+        "otherSpeedupFor20s": 1.954489466775729,
+        "archive": {
+          "hits": 158,
+          "synchronousBatches": 3,
+          "waitMs": 0
+        }
+      },
+      "gameplay": {
+        "from": 915,
+        "to": 1515,
+        "dispatch": {
+          "reuses": 628928,
+          "misses": 37469
+        },
+        "elapsed": 6800.104999989271,
+        "fps": 88.23393168207647,
+        "steps": 346521794,
+        "draws": 54600,
+        "presents": 601,
+        "intervals": 600,
+        "p50Ms": 10.08500000834465,
+        "p95Ms": 18.44999998807907,
+        "p99Ms": 20.455000013113022,
+        "frameCap": 100,
+        "clock": {
+          "reads": 8180401,
+          "p50": 19496,
+          "p95": 22987,
+          "max": 25315
+        },
+        "pacing": {
+          "budgetMs": 10,
+          "maxMs": 24.655000001192093,
+          "withinBudget": 266,
+          "overBudget": 334
+        }
+      },
+      "selectionToJoin20s": {
+        "met": false,
+        "ratio": 1.93551875,
+        "excessMs": 18710.375
+      },
+      "meets": {
+        "startup": true,
+        "load": true,
+        "fps": false
+      },
+      "audio": {
+        "uploads": 2339,
+        "bytes": 54496046,
+        "plays": 231,
+        "errors": 0,
+        "signalBuffers": 2339,
+        "listenerGain": 1,
+        "maxPlayingGain": 1,
+        "parameterWrites": 7989,
+        "parameterSkips": 28940
+      },
+      "offlineAudio": {
+        "peak": 0.32827770709991455,
+        "nonzero": 959998,
+        "rate": 48000,
+        "frames": 480000
+      },
+      "gpu": {
+        "shadersTranslated": 1189,
+        "shaderTranslationFailures": 0,
+        "drawCalls": 53606,
+        "indexedDrawCalls": 128426,
+        "presents": 1515,
+        "programCacheHits": 33173,
+        "programBuilds": 148859
+      },
+      "errors": [],
+      "calls": {
+        "MSVCR71.dll!strrchr": 354,
+        "MSVCR71.dll!strncpy": 34255,
+        "bf2openal.dll!alSourcei": 486,
+        "bf2openal.dll!alSourcef": 23563,
+        "bf2openal.dll!alSourcefv": 16228,
+        "MSVCR71.dll!strchr": 13991
+      },
+      "loadingSteps": 7925044202,
+      "directoryReads": 83,
+      "peakTreeRSSKiB": 3695472,
+      "coldPeakTreeRSSKiB": 2752304,
+      "input": {
+        "mouse": {
+          "queued": 9,
+          "read": 9,
+          "dropped": 0,
+          "polls": 1047
+        },
+        "keyboard": {
+          "queued": 6,
+          "read": 6,
+          "dropped": 0,
+          "polls": 1165
+        }
+      },
+      "variant": "joined"
+    }
+  ]
+}
