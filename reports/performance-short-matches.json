@@ -1,0 +1,522 @@
+{
+  "baseline": {
+    "bytes": 230504847,
+    "sha256": "dde5a2ebe24225978acfd6fa6d3f7020fdafc5250091c77a7bbc58bd611e2081"
+  },
+  "candidate": {
+    "bytes": 230505029,
+    "sha256": "68c4f20d0607fa0c21f9737d3e3af06ed2a6baac33e02ea570999617dc8eb6dd"
+  },
+  "profile": {
+    "samples": 106701,
+    "totals": {
+      "runtime": 19977,
+      "js": 5190,
+      "wasm": 81534
+    },
+    "assigned": 105311,
+    "discarded": 1390,
+    "fn": {
+      "name": "wasm-function[10852]",
+      "kind": "wasm",
+      "count": 8333
+    },
+    "rows": [
+      {
+        "from": 255,
+        "to": 270,
+        "samples": 2862,
+        "steps": 6555155,
+        "top20Hits": null
+      },
+      {
+        "from": 270,
+        "to": 285,
+        "samples": 1992,
+        "steps": 6509810,
+        "top20Hits": null
+      },
+      {
+        "from": 285,
+        "to": 300,
+        "samples": 16612,
+        "steps": 1185459812,
+        "top20Hits": null
+      },
+      {
+        "from": 300,
+        "to": 315,
+        "samples": 21117,
+        "steps": 1472503762,
+        "top20Hits": null
+      },
+      {
+        "from": 315,
+        "to": 330,
+        "samples": 15407,
+        "steps": 1039946808,
+        "top20Hits": 946
+      },
+      {
+        "from": 330,
+        "to": 345,
+        "samples": 429,
+        "steps": 15206296,
+        "top20Hits": null
+      },
+      {
+        "from": 345,
+        "to": 360,
+        "samples": 9649,
+        "steps": 817754276,
+        "top20Hits": 1406
+      },
+      {
+        "from": 360,
+        "to": 375,
+        "samples": 12490,
+        "steps": 927738477,
+        "top20Hits": 958
+      },
+      {
+        "from": 375,
+        "to": 390,
+        "samples": 2190,
+        "steps": 17500131,
+        "top20Hits": null
+      },
+      {
+        "from": 390,
+        "to": 405,
+        "samples": 4433,
+        "steps": 219254677,
+        "top20Hits": 716
+      },
+      {
+        "from": 405,
+        "to": 420,
+        "samples": 18130,
+        "steps": 1245697411,
+        "top20Hits": 4149
+      }
+    ]
+  },
+  "micro": [
+    {
+      "{ count: 3, distance: 32, roots: 0 }": [
+        0.11674999999991087,
+        0.08433300000001509
+      ],
+      "{ count: 4, distance: 32, roots: 0 }": [
+        0.11595799999986411,
+        0.08291700000017954
+      ],
+      "{ count: 6, distance: 32, roots: 0 }": [
+        2.135332999999946,
+        1.4721669999998994
+      ],
+      "{ count: 8, distance: 32, roots: 0 }": [
+        0.10095799999999144,
+        0.07479200000011588
+      ],
+      "{ count: 12, distance: 32, roots: 0 }": [
+        0.13112500000011096,
+        0.08987500000012005
+      ],
+      "{ count: 16, distance: 32, roots: 0 }": [
+        0.11520800000016607,
+        0.08433300000001509
+      ],
+      "{ count: 17, distance: 32, roots: 0 }": [
+        0.10162500000001273,
+        0.10462500000016917
+      ],
+      "{ count: 6, distance: 1, roots: 0 }": [
+        1.6712079999999787,
+        1.6944160000000466
+      ],
+      "{ count: 6, distance: 1, roots: 1 }": [
+        9.44441699999993,
+        9.478665999999976
+      ],
+      "{ count: 6, distance: 1, roots: 2 }": [
+        10.728334000000359,
+        10.729459000000134
+      ],
+      "{ count: 6, distance: 1, roots: 3 }": [
+        9.083082999999988,
+        9.040250000000015
+      ],
+      "{ count: 258, distance: 1, roots: 0 }": [
+        0.22504200000003038,
+        0.2250410000001466
+      ],
+      "{ count: 258, distance: 3, roots: 0 }": [
+        0.4859999999998763,
+        0.48783300000013696
+      ],
+      "{ count: 258, distance: 13, roots: 0 }": [
+        0.4475830000001224,
+        0.44275000000016007
+      ],
+      "{ count: 31, distance: 7, roots: 0 }": [
+        0.16395799999963856,
+        0.16720800000030067
+      ],
+      "{ count: 96, distance: 7, roots: 0 }": [
+        0.35350000000016735,
+        0.3516669999999067
+      ],
+      "{ count: 96, distance: 36, roots: 0 }": [
+        0.2369579999999587,
+        0.23900000000003274
+      ],
+      "mixed": [
+        2.0438749999998436,
+        1.7902500000000146
+      ]
+    },
+    {
+      "{ count: 3, distance: 32, roots: 0 }": [
+        0.12208299999997507,
+        0.08795800000007148
+      ],
+      "{ count: 4, distance: 32, roots: 0 }": [
+        0.11583400000017718,
+        0.08287499999983083
+      ],
+      "{ count: 6, distance: 32, roots: 0 }": [
+        2.101457999999866,
+        1.460416000000123
+      ],
+      "{ count: 8, distance: 32, roots: 0 }": [
+        0.10075000000006185,
+        0.07474999999999454
+      ],
+      "{ count: 12, distance: 32, roots: 0 }": [
+        0.13037499999995816,
+        0.08979199999998855
+      ],
+      "{ count: 16, distance: 32, roots: 0 }": [
+        0.11179199999992306,
+        0.08170799999993505
+      ],
+      "{ count: 17, distance: 32, roots: 0 }": [
+        0.10287500000004002,
+        0.10774999999989632
+      ],
+      "{ count: 6, distance: 1, roots: 0 }": [
+        1.6988340000000335,
+        1.697291999999834
+      ],
+      "{ count: 6, distance: 1, roots: 1 }": [
+        9.463583999999855,
+        9.608874999999898
+      ],
+      "{ count: 6, distance: 1, roots: 2 }": [
+        10.333333000000039,
+        11.065541999999823
+      ],
+      "{ count: 6, distance: 1, roots: 3 }": [
+        8.790707999999995,
+        9.281582999999955
+      ],
+      "{ count: 258, distance: 1, roots: 0 }": [
+        0.21862499999997453,
+        0.21862499999997453
+      ],
+      "{ count: 258, distance: 3, roots: 0 }": [
+        0.4803750000000946,
+        0.48254199999973935
+      ],
+      "{ count: 258, distance: 13, roots: 0 }": [
+        0.4300419999999576,
+        0.4303749999999127
+      ],
+      "{ count: 31, distance: 7, roots: 0 }": [
+        0.16112500000008367,
+        0.15858299999990777
+      ],
+      "{ count: 96, distance: 7, roots: 0 }": [
+        0.34912500000018554,
+        0.3464169999997466
+      ],
+      "{ count: 96, distance: 36, roots: 0 }": [
+        0.23337500000025102,
+        0.23537500000020373
+      ],
+      "mixed": [
+        2.004374999999982,
+        1.744166999999834
+      ]
+    },
+    {
+      "{ count: 3, distance: 32, roots: 0 }": [
+        0.12179100000003018,
+        0.08799999999996544
+      ],
+      "{ count: 4, distance: 32, roots: 0 }": [
+        0.11583300000006602,
+        0.08283299999993687
+      ],
+      "{ count: 6, distance: 32, roots: 0 }": [
+        2.095874999999978,
+        1.440791999999874
+      ],
+      "{ count: 8, distance: 32, roots: 0 }": [
+        0.1007919999999558,
+        0.07470799999987321
+      ],
+      "{ count: 12, distance: 32, roots: 0 }": [
+        0.1264169999999467,
+        0.08983299999999872
+      ],
+      "{ count: 16, distance: 32, roots: 0 }": [
+        0.11529199999995399,
+        0.08441700000003038
+      ],
+      "{ count: 17, distance: 32, roots: 0 }": [
+        0.09979100000009566,
+        0.10445799999979499
+      ],
+      "{ count: 6, distance: 1, roots: 0 }": [
+        1.702833000000055,
+        1.7272919999998066
+      ],
+      "{ count: 6, distance: 1, roots: 1 }": [
+        9.521375000000035,
+        9.596624999999904
+      ],
+      "{ count: 6, distance: 1, roots: 2 }": [
+        10.294250000000375,
+        10.323417000000063
+      ],
+      "{ count: 6, distance: 1, roots: 3 }": [
+        8.794832999999926,
+        8.794333000000279
+      ],
+      "{ count: 258, distance: 1, roots: 0 }": [
+        0.2257079999999405,
+        0.2244999999998072
+      ],
+      "{ count: 258, distance: 3, roots: 0 }": [
+        0.4806659999999283,
+        0.4857919999999467
+      ],
+      "{ count: 258, distance: 13, roots: 0 }": [
+        0.4312079999999696,
+        0.43208299999969313
+      ],
+      "{ count: 31, distance: 7, roots: 0 }": [
+        0.16070799999988594,
+        0.1619580000001406
+      ],
+      "{ count: 96, distance: 7, roots: 0 }": [
+        0.3487920000002305,
+        0.3492909999999938
+      ],
+      "{ count: 96, distance: 36, roots: 0 }": [
+        0.23404100000016115,
+        0.23641700000007404
+      ],
+      "mixed": [
+        2.009917000000314,
+        1.749916000000212
+      ]
+    }
+  ],
+  "runs": [
+    {
+      "name": "pathfresh",
+      "browser": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36",
+      "firstFrame": "3a72193fb9344f76f71b63c3496a84e4a516f663c151c9e5ee1a827fa2ba5790",
+      "signatures": [
+        "026b09fe84eb6050116a5869600c1234b358a002340bf5967a7941e94606ff84",
+        "07cfd3d7fb2f7ef43195b1905feb7402d4b419e91e800ecda5343c9b282a245d"
+      ],
+      "wasmFlags": "--no-wasm-lazy-compilation",
+      "effectCache": {
+        "launch": {
+          "restored": 0,
+          "bytes": 0,
+          "readFiles": 0,
+          "readBytes": 0,
+          "writes": 0,
+          "errors": 0
+        },
+        "game": {
+          "restored": 0,
+          "bytes": 0,
+          "readFiles": 0,
+          "readBytes": 0,
+          "writes": 69,
+          "errors": 0
+        }
+      },
+      "launchToFirstFrameMs": 10856.514958,
+      "selectionToJoinMs": 39526.744999974966,
+      "loadingBudget": {
+        "syncReadMs": 336.9200001657009,
+        "otherMs": 39189.824999809265,
+        "otherSpeedupFor20s": 1.9930664473795314,
+        "archive": {
+          "hits": 158,
+          "synchronousBatches": 3,
+          "waitMs": 0
+        }
+      },
+      "loading": {
+        "foldedBytes": 5458546,
+        "hashedBytes": 2709540,
+        "comparedNodes": 6482342,
+        "batchedCharacters": 15385778,
+        "steps": 7926470231,
+        "elapsedMs": 39526.744999974966,
+        "readMs": 336.9200001657009
+      },
+      "gameplay": {
+        "fps": 87.18231128993749,
+        "draws": 55200,
+        "steps": 346165574,
+        "p99Ms": 22.599999994039536,
+        "intervals": 600,
+        "pacing": {
+          "budgetMs": 10,
+          "maxMs": 26.390000015497208,
+          "withinBudget": 321,
+          "overBudget": 279
+        }
+      },
+      "shaders": 1189,
+      "errors": []
+    },
+    {
+      "name": "pathwarm1",
+      "browser": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36",
+      "firstFrame": "3a72193fb9344f76f71b63c3496a84e4a516f663c151c9e5ee1a827fa2ba5790",
+      "signatures": [
+        "026b09fe84eb6050116a5869600c1234b358a002340bf5967a7941e94606ff84",
+        "07cfd3d7fb2f7ef43195b1905feb7402d4b419e91e800ecda5343c9b282a245d"
+      ],
+      "wasmFlags": "--no-wasm-lazy-compilation",
+      "effectCache": {
+        "launch": {
+          "restored": 69,
+          "bytes": 914500,
+          "readFiles": 0,
+          "readBytes": 0,
+          "writes": 0,
+          "errors": 0
+        },
+        "game": {
+          "restored": 69,
+          "bytes": 914500,
+          "readFiles": 55,
+          "readBytes": 1567080,
+          "writes": 14,
+          "errors": 0
+        }
+      },
+      "launchToFirstFrameMs": 10591.231875,
+      "selectionToJoinMs": 32947.40500000119,
+      "loadingBudget": {
+        "syncReadMs": 291.5450001358986,
+        "otherMs": 32655.859999865294,
+        "otherSpeedupFor20s": 1.6569467266759608,
+        "archive": {
+          "hits": 158,
+          "synchronousBatches": 3,
+          "waitMs": 0
+        }
+      },
+      "loading": {
+        "foldedBytes": 5397429,
+        "hashedBytes": 2708476,
+        "comparedNodes": 6482452,
+        "batchedCharacters": 15385787,
+        "steps": 6945366828,
+        "elapsedMs": 32947.40500000119,
+        "readMs": 291.5450001358986
+      },
+      "gameplay": {
+        "fps": 58.981159451577206,
+        "draws": 131574,
+        "steps": 780782753,
+        "p99Ms": 25.490000009536743,
+        "intervals": 600,
+        "pacing": {
+          "budgetMs": 10,
+          "maxMs": 30.049999982118607,
+          "withinBudget": 1,
+          "overBudget": 599
+        }
+      },
+      "shaders": 1189,
+      "errors": []
+    },
+    {
+      "name": "pathwarm2",
+      "browser": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36",
+      "firstFrame": "3a72193fb9344f76f71b63c3496a84e4a516f663c151c9e5ee1a827fa2ba5790",
+      "signatures": [
+        "026b09fe84eb6050116a5869600c1234b358a002340bf5967a7941e94606ff84",
+        "07cfd3d7fb2f7ef43195b1905feb7402d4b419e91e800ecda5343c9b282a245d"
+      ],
+      "wasmFlags": "--no-wasm-lazy-compilation",
+      "effectCache": {
+        "launch": {
+          "restored": 69,
+          "bytes": 914500,
+          "readFiles": 0,
+          "readBytes": 0,
+          "writes": 0,
+          "errors": 0
+        },
+        "game": {
+          "restored": 69,
+          "bytes": 914500,
+          "readFiles": 55,
+          "readBytes": 1567080,
+          "writes": 14,
+          "errors": 0
+        }
+      },
+      "launchToFirstFrameMs": 11162.116334,
+      "selectionToJoinMs": 32512.430000007153,
+      "loadingBudget": {
+        "syncReadMs": 267.7500000298023,
+        "otherMs": 32244.67999997735,
+        "otherSpeedupFor20s": 1.6341106564140455,
+        "archive": {
+          "hits": 158,
+          "synchronousBatches": 3,
+          "waitMs": 0
+        }
+      },
+      "loading": {
+        "foldedBytes": 5397403,
+        "hashedBytes": 2703437,
+        "comparedNodes": 6482355,
+        "batchedCharacters": 15385806,
+        "steps": 6944212299,
+        "elapsedMs": 32512.430000007153,
+        "readMs": 267.7500000298023
+      },
+      "gameplay": {
+        "fps": 66.69352933820566,
+        "draws": 146788,
+        "steps": 600705681,
+        "p99Ms": 24.714999973773956,
+        "intervals": 600,
+        "pacing": {
+          "budgetMs": 10,
+          "maxMs": 28.054999977350235,
+          "withinBudget": 6,
+          "overBudget": 594
+        }
+      },
+      "shaders": 1189,
+      "errors": []
+    }
+  ]
+}
