@@ -45,6 +45,13 @@ const workBands=[...bySteps].sort(([a],[b])=>a-b).map(([lower,rows])=>({
 }))
 const game=profile.stages.at(-1)
 assert.equal(game.label,'game')
+const fences=profile.fences
+if(process.argv.includes('--check-fences')){
+    assert.equal(fences.samples,frames.length)
+    assert.ok(Object.values(fences).every(Number.isFinite))
+    assert.ok(fences.ready>=0&&fences.ready<=fences.samples)
+    assert.ok(fences.observedMs>=0&&fences.remainingMs>=0)
+}
 const inline=game.inline
 if(inline){
     for(const row of inline){
@@ -52,6 +59,6 @@ if(inline){
     }
     assert.equal(sum(inline.filter(row=>row.name==='IDirect3DDevice9!DrawIndexedPrimitive'),r=>r.calls),benchResult.draws)
 }
-console.log(JSON.stringify({benchResult,workBands,inline,threads:Object.fromEntries(totals),average:average(frames),
+console.log(JSON.stringify({benchResult,workBands,inline,fences,threads:Object.fromEntries(totals),average:average(frames),
     slowestPercent:average(ordered.slice(0,6)),slowestDecile:average(ordered.slice(0,60)),
     fasterHalf:average(ordered.slice(300)),pending:profile.stages.at(-1).pending},null,2))

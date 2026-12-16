@@ -189,12 +189,30 @@ export async function threaded(canvas,profile){
         if(failure)throw failure
         batch.push(name,header,0,blob,true)
     })
+    let observed
+    function observe(wait){
+        if(!profile?.time||!tail||observed===tail)return
+        observed=tail
+        // Measure the first demand once per submission. A result may be
+        // consumed before the full fence. drain() still joins the latter.
+        const now=()=>performance.timeOrigin+performance.now()
+        const row=[executor.stats.submitted,undefined,now(),undefined]
+        records.push(row)
+        tail.then(finished=>row[1]=finished,()=>{})
+        if(wait)wait.then(()=>row[3]=now(),()=>{})
+        else row[3]=row[2]
+    }
+    function waitQuery(query){
+        if(!query?.waitResult)return drain()
+        const wait=query.waitResult(tail)
+        observe(wait)
+        return wait
+    }
     async function drain(){
         const wait=tail
+        observe(wait)
         tail=undefined
-        const demand=profile?.time&&performance.timeOrigin+performance.now()
-        const finished=await wait
-        if(demand&&finished)records.push([executor.stats.submitted,finished,demand,performance.timeOrigin+performance.now()])
+        await wait
         if(failure)throw failure
     }
     return {command,executor,drain,recordStats,synchronousDraws:true,
@@ -206,6 +224,9 @@ export async function threaded(canvas,profile){
             // alive until the parent Worker is closed by the page.
             return {...await request('verify'),transferBytes:batch.stats}
         },
+        // Present messages are serialized. Leave the full fence intact
+        // for drain() even when a particular result arrives earlier.
+        waitQuery,
         get inFlight(){return !!tail},
         get pendingName(){return pendingName},
         takePending(){const p=pending;pending=null;return p}}

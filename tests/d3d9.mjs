@@ -107,9 +107,25 @@ assert.equal(call(q,6,1),0)
 assert.equal(call(q,7,888,4,0),1)
 const reply=new Uint8Array(16)
 reply[0]=commands.at(-1).fields.request_id;reply[4]=13;reply[12]=1
+const queryObject=video.objects.get(q)
+const fence=Promise.withResolvers()
+let returned=false
+const resultWait=queryObject.waitResult(fence.promise).then(()=>returned=true)
+const stale=reply.slice()
+stale[0]--
+commands.at(-1).meta.writeGuestMemory(0,stale)
+await new Promise(resolve=>setTimeout(resolve,0))
+assert.equal(returned,false)
 commands.at(-1).meta.writeGuestMemory(0,reply)
+await resultWait
+assert.equal(queryObject.waitResult(fence.promise),null)
+fence.resolve()
 assert.equal(call(q,7,888,4,0),0)
 assert.equal(get(888),13)
+assert.equal(call(q,6,1),0)
+await queryObject.waitResult(Promise.resolve())
+assert.equal(call(q,7,888,4,0),1)
+await assert.rejects(queryObject.waitResult(Promise.reject(Error('GPU failed'))),/GPU failed/)
 assert.equal(call(q,2),0)
 assert.equal(call(device,57,7,1),0)
 for(const slot of [26,27]){

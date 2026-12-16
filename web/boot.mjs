@@ -1681,14 +1681,16 @@ export async function load(read,assets,options={}){
                 }
                 if(globalThis.BF2_TRACE && w.count()>=checkpoint){console.error(w.count(),hex(w.last()),recent().at(-1),[...fs.used].at(-1));checkpoint+=1000000}
                 if(status===1){
-                    // A query may be read before the next Present. Retire
-                    // the submitted frame before inspecting its result.
+                    // Threaded responses are published individually. Keep
+                    // the original full drain for non-threaded rendering.
                     if(r[8]===video.queryPC&&options.gpu?.inFlight){
                         const start=timed&&performance.now()
-                        await options.gpu.drain()
+                        const pendingResult=options.gpu.waitQuery?
+                            options.gpu.waitQuery(video.objects.get(get(r[4]+4))):options.gpu.drain()
+                        if(pendingResult)await pendingResult
                         if(timed){
                             const elapsed=performance.now()-start
-                            recordWait('GetData',elapsed)
+                            recordWait(pendingResult?'GetData':'GetDataReady',elapsed)
                             frameMs+=elapsed
                         }
                     }

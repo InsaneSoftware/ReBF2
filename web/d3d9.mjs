@@ -197,7 +197,7 @@ export function graphics({imports,alloc,get,put,view,guest,handles,wideStr,relea
         if(!out)return 0
         if(!slots.length)return 0x8876017c
         const offset=slots.pop(),size=kind===10||kind===12?8:4
-        let serial=0,result=null
+        let serial=0,result=null,notify
         const ptr=object('IDirect3DQuery9',
             ['QueryInterface','AddRef','Release','GetDevice','GetType','GetDataSize','Issue','GetData'],
             [3,1,1,2,1,1,2,4],(i,a,b,c)=>{
@@ -210,7 +210,10 @@ export function graphics({imports,alloc,get,put,view,guest,handles,wideStr,relea
                     gpu.command(a===2?'BeginQuery':'EndQuery',{device_handle:id,resource_handle:ptr,
                         request_id:++serial,response_offset:offset},{writeGuestMemory(_,data){
                             const response=new DataView(data.buffer,data.byteOffset,data.byteLength)
-                            if(response.getUint32(0,true)===serial)result=response
+                            if(response.getUint32(0,true)===serial){
+                                result=response
+                                notify?.()
+                            }
                         }})
                     return 0
                 }
@@ -227,6 +230,13 @@ export function graphics({imports,alloc,get,put,view,guest,handles,wideStr,relea
                     return 0
                 }
             })
+        // A response for this exact issue suffices for GetData. If it
+        // belongs to a later batch, stop at the prior fence as before.
+        objects.get(ptr).waitResult=fence=>{
+            if(result)return null
+            const ready=new Promise(resolve=>notify=resolve)
+            return Promise.race([ready,fence]).finally(()=>{notify=undefined})
+        }
         gpu.command('CreateQuery',{device_handle:id,resource_handle:ptr,query_type:kind,response_offset:offset})
         objects.get(id).refs++
         objects.get(ptr).dispose=()=>{
