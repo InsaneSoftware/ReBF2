@@ -50,3 +50,31 @@ for(const length of [4,16,48,4096]){
     assert.deepEqual(data.slice(0,16),protocol.encode('SetShaderConstantF',{...values,data_offset:16}))
     assert.deepEqual(data.slice(16),blob)
 }
+
+// Compare the real texture decoder with a contiguous capture packet and
+// split header/pixels. Include a non-zero source offset and cube face.
+import {dispatchTexture} from '../web/gpu.mjs'
+for(const format of [21,22,0x31545844,0x35545844]){
+    const compressed=format>22
+    const pitch=compressed?(format===0x31545844?8:16):16
+    const length=compressed?pitch:64
+    const blob=new Uint8Array(length+30).subarray(13,13+length)
+    for(let i=0;i<length;i++)blob[i]=i*47
+    const fields={resource_handle:7,level:1,x:4,y:8,z:2,width:4,height:4,depth:1,
+        row_pitch:pitch,slice_pitch:length,data_bytes:length}
+    const header=protocol.encode('UpdateTexture',fields)
+    const packet=new Uint8Array(header.length+length)
+    packet.set(protocol.encode('UpdateTexture',{...fields,data_offset:header.length}))
+    packet.set(blob,header.length)
+    const uploads=[]
+    Object.assign(executor,{
+        resources:new Map([[7,{gpuTexture:123,format,gpuBytesPerTexel:4}]]),
+        stats:{textureUploads:0,textureBytesUploaded:0},
+        markTextureSubresourceWritten(){},
+        stageTextureUpload(dest,bytes,layout,size){uploads.push([dest,bytes.slice(),layout,size])},
+    })
+    send('UpdateTexture',packet)
+    dispatchTexture(send,header,{blob})
+    assert.equal(uploads.length,2)
+    assert.deepEqual(uploads[0],uploads[1])
+}

@@ -87,6 +87,14 @@ export function presentQueue(executor){
     return {submit,drain,get inFlight(){return !!last}}
 }
 
+// The synchronous texture handler reads fields from the DataView and
+// pixels from bytes.byteOffset + data_offset. Its upload arena copies the
+// source before returning. Captures still require one owned wire packet.
+export function dispatchTexture(dispatch,header,metadata){
+    const view=new DataView(header.buffer,header.byteOffset,header.byteLength)
+    dispatch('UpdateTexture',metadata.blob,metadata,view)
+}
+
 export async function initialize(canvas,capture){
     for(const script of scripts)await import('./gpu/'+script+'.js')
     const executor=new globalThis.D3D9WebGPUExecutor(canvas,{useShaderWorker:false})
@@ -119,6 +127,9 @@ export async function initialize(canvas,capture){
             return
         }
         let data=globalThis.D9WGProtocol.encode(schema,fields)
+        if(!capture&&name==='UpdateTexture'&&metadata?.blob&&
+            !fields.data_offset&&fields.data_bytes===metadata.blob.byteLength)
+            return dispatchTexture(dispatch,data,metadata)
         if(metadata?.blob){
             const payload=data,blob=metadata.blob
             data=new Uint8Array(payload.length+blob.length)

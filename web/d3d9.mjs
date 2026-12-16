@@ -494,11 +494,14 @@ export function graphics({imports,alloc,get,put,view,guest,handles,wideStr,relea
                 const result=to.lock(to.level,tmp+8,0,0,to.face)
                 if(result)return result
                 const len=Math.ceil((r-x)/block)*bytes
-                for(let j=0;j<Math.ceil((b-y)/block);j++){
-                    const read=from.addr()+(y/block+j)*pitch+x/block*bytes
-                    const write=get(tmp+12)+(dy/block+j)*get(tmp+8)+dx/block*bytes
-                    guest.copyWithin(write,read,read+len)
-                }
+                const rows=Math.ceil((b-y)/block),dstPitch=get(tmp+8)
+                const start=from.addr()+y/block*pitch+x/block*bytes
+                const target=get(tmp+12)+dy/block*dstPitch+dx/block*bytes
+                // Preserve top-to-bottom semantics for aliased surfaces.
+                if(len===pitch&&len===dstPitch&&from.addr()!==get(tmp+12))
+                    guest.copyWithin(target,start,start+rows*len)
+                else for(let j=0;j<rows;j++)
+                    guest.copyWithin(target+j*dstPitch,start+j*pitch,start+j*pitch+len)
                 return to.unlock(to.level,to.face)
             }finally{release(tmp)}
         }
