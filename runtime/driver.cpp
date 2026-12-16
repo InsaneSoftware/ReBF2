@@ -1,4 +1,7 @@
 #include "x86.h"
+#ifdef BF2_STATIC_RUNTIME
+#include "adjacent_float.h"
+#endif
 
 using Block = void(*)(X86*);
 Block bf2_lookup(unsigned);
