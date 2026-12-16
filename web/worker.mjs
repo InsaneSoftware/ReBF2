@@ -91,6 +91,9 @@ try {
     const frame=control?async ex=>{
         const number=ex.stats.presents
         if(number===presented)return false
+        // Both ends of the measurement must include completed query
+        // work. Do not leave the last frame pending outside the sample.
+        if(benchAt&&(number-benchAt===300||number-benchAt===900))await gpu.drain()
         times.present(performance.now())
         presented=number
         if(profile&&number===1)vm.measure("startup")

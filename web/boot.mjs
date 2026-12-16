@@ -1490,6 +1490,12 @@ export async function load(read,assets,options={}){
     // entries include synchronous D3D work. Inline services count as Wasm.
     const timed=options.profile?.time
     const hostTimes=new Map(),pendingTimes=new Map()
+    function recordWait(name,ms){
+        let item=pendingTimes.get(name)
+        if(!item)pendingTimes.set(name,item={name,calls:0,ms:0})
+        item.calls++
+        item.ms+=ms
+    }
     let callbackMs=0
     const transitions=histogram&&!timed?new Map():null
     let wasmMs=0,hostMs=0
@@ -1571,6 +1577,17 @@ export async function load(read,assets,options={}){
                 if(timed)wasmMs+=performance.now()-startRun
                 if(globalThis.BF2_TRACE && w.count()>=checkpoint){console.error(w.count(),hex(w.last()),recent().at(-1),[...fs.used].at(-1));checkpoint+=1000000}
                 if(status===1){
+                    // A query may be read before the next Present. Retire
+                    // the submitted frame before inspecting its result.
+                    if(r[8]===video.queryPC&&options.gpu?.inFlight){
+                        const start=timed&&performance.now()
+                        await options.gpu.drain()
+                        if(timed){
+                            const elapsed=performance.now()-start
+                            recordWait('GetData',elapsed)
+                            frameMs+=elapsed
+                        }
+                    }
                     if(timed){
                         const pc=r[8],startHost=performance.now()
                         host()
@@ -1587,13 +1604,7 @@ export async function load(read,assets,options={}){
                         const begin=histogram&&performance.now()
                         await pending
                         const resumedAt=timed&&performance.now()
-                        if(timed){
-                            const name=options.gpu.pendingName
-                            let item=pendingTimes.get(name)
-                            if(!item)pendingTimes.set(name,item={name,calls:0,ms:0})
-                            item.calls++
-                            item.ms+=resumedAt-begin
-                        }
+                        if(timed)recordWait(options.gpu.pendingName,resumedAt-begin)
                         if(options.frame&&await options.frame(options.gpu.executor)){
                             reason='frame limit';break
                         }

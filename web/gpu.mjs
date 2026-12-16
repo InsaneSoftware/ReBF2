@@ -65,6 +65,28 @@ export function stateEncoder(protocol){
     }
 }
 
+// Let the guest prepare one frame while the GPU resolves the previous
+// frame's queries. A real surface readback still suspends the guest at the
+// original command. Never reuse or synthesize a query result.
+export function presentQueue(executor){
+    let last
+    function submit(){
+        const previous=last
+        last=executor.checkpointIdle()
+        // Observe rejection immediately, then propagate it at the next
+        // synchronization point even if no further Present is issued.
+        last.catch(()=>{})
+        return previous??Promise.resolve()
+    }
+    async function drain(){
+        const tail=last
+        last=undefined
+        await tail
+        await executor.checkpointIdle()
+    }
+    return {submit,drain,get inFlight(){return !!last}}
+}
+
 export async function initialize(canvas,capture){
     for(const script of scripts)await import('./gpu/'+script+'.js')
     const executor=new globalThis.D3D9WebGPUExecutor(canvas,{useShaderWorker:false})
@@ -76,6 +98,7 @@ export async function initialize(canvas,capture){
     const dispatch=directDispatch(executor,globalThis.D9WGProtocol.OP)
     const encodeState=!capture&&stateEncoder(globalThis.D9WGProtocol)
     const surfaces=[]
+    const queue=presentQueue(executor)
     let pending,pendingName
     function command(name,fields,metadata){
         const shader=name==='CreateVertexShader'||name==='CreatePixelShader'
@@ -108,7 +131,8 @@ export async function initialize(canvas,capture){
         const result=dispatch(name,data,metadata)
         if(name==='Present'){
             executor.finishFrame(true)
-            pending=executor.checkpointIdle()
+            // Keep menu initialization and capture fully synchronous.
+            pending=(capture||!executor.stats.indexedDrawCalls)?executor.checkpointIdle():queue.submit()
         }else if(result?.then)pending=result
         if(pending)pendingName=name
     }
@@ -122,6 +146,7 @@ export async function initialize(canvas,capture){
         surfaces.push({id,width:color.width,height:color.height,color:color.format,depth:state.depthTexture?.format})
     }
     async function verify(){
+        await queue.drain()
         await device.queue.onSubmittedWorkDone()
         const error=await device.popErrorScope()
         if(error)errors.push(error.message)
@@ -131,5 +156,8 @@ export async function initialize(canvas,capture){
         return {surfaces,errors,features:executor.deviceFeatures,
             stats:{shadersTranslated,shaderTranslationFailures,drawCalls,indexedDrawCalls,presents}}
     }
-    return {create,command,verify,executor,capturing:!!capture,get pendingName(){return pendingName},takePending(){const p=pending;pending=null;return p}}
+    return {create,command,verify,executor,drain:queue.drain,capturing:!!capture,
+        get inFlight(){return queue.inFlight},
+        get pendingName(){return pendingName},
+        takePending(){const p=pending;pending=null;return p}}
 }

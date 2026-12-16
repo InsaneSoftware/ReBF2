@@ -53,6 +53,7 @@ const depths=new Set([75,77,80])
 const textures=new Set([...colors,28,50,51,60,63,0x31545844,0x33545844,0x35545844])
 export function graphics({imports,alloc,get,put,view,guest,handles,wideStr,release,gpu,recordShader}){
     const constantWrites={submitted:0,redundant:0}
+    let queryPC=0
     const objects=new Map(),methods=new Map(),tables=new Map(),events=[]
     function object(type,names,words,run){
         const ptr=alloc(4)
@@ -66,6 +67,7 @@ export function graphics({imports,alloc,get,put,view,guest,handles,wideStr,relea
             if(pc>=0xfff0000)throw Error('trampoline capacity')
             imports.set(pc,[type,name])
             methods.set(pc,{type,i,n:words[i]})
+            if(type==='IDirect3DQuery9'&&name==='GetData')queryPC=pc
             put(table+4*i,pc)
         })
         return ptr
@@ -849,5 +851,5 @@ export function graphics({imports,alloc,get,put,view,guest,handles,wideStr,relea
             return to.unlock(to.level,to.face)
         }finally{release(locked)}
     }
-    return {object,objects,invoke,create,events,constantWrites,coCreate,modes,copySurface,shouldYield(){const v=poll;poll=false;return v}}
+    return {object,objects,invoke,create,events,get queryPC(){return queryPC},constantWrites,coCreate,modes,copySurface,shouldYield(){const v=poll;poll=false;return v}}
 }
