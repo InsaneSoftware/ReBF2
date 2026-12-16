@@ -67,3 +67,35 @@ const dst=new Uint8Array(4194312)
 assert.equal(large.readInto(handle,5000000,dst,1),4194310)
 assert.equal(handle.pos,4194310)
 assert.deepEqual([...dst.slice(-8)],[1,2,2,2,2,2,2,0])
+
+// Alternate single-byte, direct and owned reads around page and EOF
+// boundaries. A failed destination check must not advance the cursor.
+const source=Uint8Array.from({length:131077},(_,i)=>(i*127+255)&255)
+const mixed=mount({list:[{path:'packed',size:source.length}],read:(_,p,n)=>source.subarray(p,p+n)})
+const overlay=mixed.open('mutable',2)
+mixed.write(overlay,source)
+for(const file of [mixed.open('packed',3),overlay]){
+    for(const start of [0,1,65534,65535,65536,131070,source.length,source.length+2]){
+        for(const n of [0,1,2,16,17,65535,65536,65537]){
+            file.pos=start
+            assert.equal(mixed.readByte(file),source[start]??-1)
+            const pos=Math.min(start+1,Math.max(start,source.length))
+            assert.equal(file.pos,pos)
+            const expected=source.slice(pos,pos+n)
+            const target=new Uint8Array(n+2).fill(0xaa)
+            assert.equal(mixed.readInto(file,n,target,1),expected.length)
+            assert.deepEqual(target.slice(1,1+expected.length),expected)
+            assert.equal(target[0],0xaa)
+            assert.equal(target[1+expected.length],0xaa)
+            assert.equal(file.pos,pos+expected.length)
+            const copy=mixed.read(file,2)
+            assert.deepEqual(copy,source.slice(pos+expected.length,pos+expected.length+2))
+            copy.fill(0)
+        }
+    }
+    file.pos=0
+    assert.throws(()=>mixed.readInto(file,2,new Uint8Array(1),0),/outside destination/)
+    assert.equal(file.pos,0)
+    assert.equal(mixed.readByte(file),255)
+    assert.equal(mixed.readByte(file),126)
+}

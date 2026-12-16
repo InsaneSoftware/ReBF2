@@ -128,16 +128,15 @@ export async function load(read,assets,options={}){
         row.lookup+=lookup/2000000
         row.body+=body/2000000
     }
-    const singleByte=new Uint8Array(1)
     env.crt_service=(kind,a,b,c,d)=>{
         if(kind===17)return alloc(a>>>0)
         if(kind===18){release(a>>>0);return 0}
         if(kind===19)return fread(a>>>0,b>>>0,c>>>0,d>>>0)
         if(kind===38){
             const h=handles.get(a>>>0)
-            if(fs.readInto(h,1,singleByte,0))return singleByte[0]
-            h.eof=true
-            return -1
+            const byte=fs.readByte(h)
+            if(byte<0)h.eof=true
+            return byte
         }
         if(kind>=41&&kind<=47)return video.invokeQueued(a>>>0,b>>>0,kind-40)
         throw Error('invalid CRT service')
@@ -491,7 +490,7 @@ export async function load(read,assets,options={}){
             const h=handles.get(b)
             if(!h?.pos||a===0xffffffff){value=-1;break}
             h.pos--
-            if(fs.read(h,1)[0]!== (a&255))throw Error('unsupported differing pushback')
+            if(fs.readByte(h)!==(a&255))throw Error('unsupported differing pushback')
             h.pos--;h.eof=false;value=a&255;break
         }
         case '_fileno':
@@ -935,11 +934,11 @@ export async function load(read,assets,options={}){
             const single=s!=='fgets',h=handles.get(single?a:c)
             let i=0
             while(i<(single?1:b-1)){
-                const data=fs.read(h,1)
-                if(!data.length){h.eof=true;break}
-                if(single){value=data[0];i++;break}
-                guest[a+i++]=data[0]
-                if(data[0]===10)break
+                const byte=fs.readByte(h)
+                if(byte<0){h.eof=true;break}
+                if(single){value=byte;i++;break}
+                guest[a+i++]=byte
+                if(byte===10)break
             }
             if(!i)value=single?-1:0
             else if(!single){guest[a+i]=0;value=a}

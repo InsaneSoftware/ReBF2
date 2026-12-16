@@ -4,6 +4,13 @@ export function mount({list,read}){
         if(!(data instanceof Uint8Array)||data.length!==size)throw Error('invalid asset range '+index)
         return data
     }
+    function cached(h,pos,n){
+        if(!h.cache||pos<h.start||pos+n>h.start+h.cache.length){
+            h.cache=range(h.f.i,pos,Math.min(65536,h.f.size-pos))
+            h.start=pos
+        }
+        return h.cache
+    }
     const spelling=new Map(),files=new Map(),dirs=new Set(),used=new Set()
     const norm=p=>{
         if(p.startsWith(String.raw`\\?`+String.fromCharCode(92)))p=p.slice(4)
@@ -61,29 +68,34 @@ export function mount({list,read}){
             if(profilePath(k))parents(k)
             return {f,pos:0,profile:profilePath(k),dirty:mode===2||mode===5}
         },
-        // Copy cached small reads directly into guest memory. Keep read()
-        // returning an owned array for callers that retain or edit the bytes.
+        readByte(h){
+            const {f,pos}=h
+            if(pos>=f.size)return -1
+            const byte=f.data?f.data[pos]:cached(h,pos,1)[pos-h.start]
+            h.pos=pos+1
+            return byte
+        },
+        // All paths write into the caller's buffer. read() still provides
+        // owned copies for callers retaining or editing the bytes.
         readInto(h,n,dest,offset){
             const {f,pos}=h
             const size=Math.min(n,Math.max(f.size-pos,0))
-            if(offset+size>dest.length)throw Error('read outside destination')
-            if(!f.data&&size>0&&size<65536&&h.cache&&pos>=h.start&&pos+size<=h.start+h.cache.length){
-                const begin=pos-h.start
+            if(offset<0||offset+size>dest.length)throw Error('read outside destination')
+            if(!size)return 0
+            if(size>64*1024*1024)throw Error('large read')
+            if(f.data){
+                dest.set(f.data.subarray(pos,pos+size),offset)
+            }else if(size<65536){
+                const data=cached(h,pos,size),begin=pos-h.start
                 if(size<=16){
-                    for(let i=0;i<size;i++)dest[offset+i]=h.cache[begin+i]
-                }else dest.set(h.cache.subarray(begin,begin+size),offset)
-                h.pos+=size
-                return size
-            }
-            if(!f.data&&size>=65536){
-                if(size>64*1024*1024)throw Error('large read')
+                    for(let i=0;i<size;i++)dest[offset+i]=data[begin+i]
+                }else dest.set(data.subarray(begin,begin+size),offset)
+            }else{
                 for(let j=0;j<size;j+=4194304){
                     dest.set(range(f.i,pos+j,Math.min(size-j,4194304)),offset+j)
                 }
-                h.pos+=size
-                return size
             }
-            dest.set(this.read(h,n),offset)
+            h.pos=pos+size
             return size
         },
         read(h,n){
@@ -92,10 +104,7 @@ export function mount({list,read}){
             if(n>64*1024*1024)throw Error('large read')
             // MSVCRT may read a ZIP directory in very small increments.
             if(!f.data&&n>0&&n<65536){
-                if(!h.cache||pos<h.start||pos+n>h.start+h.cache.length){
-                    h.cache=range(f.i,pos,Math.min(65536,f.size-pos))
-                    h.start=pos
-                }
+                cached(h,pos,n)
                 h.pos+=n
                 return Uint8Array.prototype.slice.call(h.cache,pos-h.start,h.pos-h.start)
             }
