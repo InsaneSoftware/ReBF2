@@ -918,6 +918,59 @@ directory_return = """
 # the outgoing flags. The final block is charged but still runs normally.
 # Require every block, including both sides of a branch, in this group.
 prefixes = [
+    # Skip runs of occupied, nonmatching renderer slots. The index is the
+    # only write and all hoisted loads must be independent of it. Finish
+    # with the original increment and CMP for exact flags at every cut.
+    ('0303b0a8 0303b0b0 0303b0c0 0303b11c', 3, 0,
+     'd23314da3153c8e07f83686e796f5c002f1b885e2d79e7296779859ab0ff4809', """
+            unsigned bp=c->r[5],i=c->r[0];
+            if (bp<sp+20 || bp>GUEST_STACK_TOP || rd32(bp-16)!=i) return false;
+            unsigned base=rd32(bp-12),end=rd32(bp-8),key=rd32(bp-20);
+            if (base>sp-0x280 || i>=end) return false;
+            unsigned table=rd32(base+0x27c);
+            if (table>sp || end>(sp-table)/4) return false;
+            unsigned first=i,last=0;
+            for (unsigned left=bf2_left-3;;left-=4) {
+                unsigned entry=rd32(table+i*4);
+                if (!entry || entry>sp-4 || rd32(entry)==key) break;
+                last=entry;
+                ++i;
+                if (i==end || left<4) break;
+            }
+            if (i==first) return false;
+            --i;
+            if (i!=first) {
+                wr32(bp-16,i);
+                bf2_left-=4*(i-first);
+            }
+            c->r[1]=table;
+            c->r[2]=key;
+            c->r[6]=last;
+"""),
+    # When the requested sample fits in the first run, both indexed and
+    # direct records reach the same scale calculation. SUB there replaces
+    # all flags. Leave floating-point operations on the translated path.
+    ('007ffd90 007ffdaa 007ffdb7 007ffdba 007ffdeb', 3, 20,
+     'e54bbd49fc47ac843d849eb95c6702287bdd6cb5ae5fbd169cf6f8fe3cc511dd', """
+            if (sp>GUEST_STACK_TOP-16 || obj>sp-28) return false;
+            unsigned rec=rd32(obj+4)+(rd32(sp+4)<<4),channel=rd32(sp+12);
+            if (rec>sp-36 || channel>6) return false;
+            unsigned data=rd32(rec+12);
+            if (channel) data+=2u*rd16(rec+2u*channel-2u);
+            if (data>=sp-20) return false;
+            unsigned sample=rd32(sp+8),count=rd8(data)&127u;
+            if (sample>=count) return false;
+            wr32(sp-4,c->r[5]);
+            wr32(sp-8,obj);
+            wr32(sp-12,c->r[3]);
+            wr32(sp-16,c->r[6]);
+            wr32(sp-20,c->r[7]);
+            c->r[2]=c->r[7]=data;
+            c->r[3]=sample;
+            c->r[4]=sp-20;
+            c->r[5]=sp-4;
+            c->r[6]=0;
+"""),
     # One accepted stream character and an in-capacity string append.
     # Resume at the address calculation, which defines all arithmetic flags.
     # The dynamic CRT call still terminates the slice normally.
