@@ -85,6 +85,9 @@ try {
         if(profile&&number===1)vm.measure("startup")
         if(benchAt){
             const age=number-benchAt
+            // Progress only. Never await HTTP or read back pixels in the timed loop.
+            if(age%100===0&&age<900)
+                fetch('./bench-progress',{method:'POST',headers:{'x-frame':String(number),'x-age':String(age)}}).catch(()=>{})
             if(age===150)postMessage({frame:{number,cursor,clicks:[{dx:235,dy:0},{code:'KeyW',frames:35},{dx:165,dy:-10}]}})
             else if(age<300)postMessage({frame:{number,cursor,clicks:[]}})
             if(age===300){

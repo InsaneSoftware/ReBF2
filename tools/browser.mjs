@@ -191,6 +191,10 @@ const server=createServer(async(req,res)=>{
             else writeFileSync(frames+'/'+path+'.rgba',Buffer.concat(parts))
             return res.end()
         }
+        if(benchmark&&path==='bench-progress'&&req.method==='POST'){
+            console.error('benchmark progress',Number(req.headers['x-frame']),Number(req.headers['x-age']))
+            return res.end()
+        }
         if(control&&path==='snapshot'&&req.method==='POST'){
             const data=[]
             for await(const part of req)data.push(part)
