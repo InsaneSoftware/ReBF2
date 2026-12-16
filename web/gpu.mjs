@@ -97,7 +97,7 @@ export function dispatchUpload(dispatch,name,header,metadata){
 
 // A sender must consume reusable headers before returning. The local
 // renderer can additionally borrow upload data for synchronous copies.
-export function commandEncoder(send,encodeState,dispatch){
+export function commandEncoder(send,encodeState,dispatch,upload){
     return function command(name,fields,metadata){
         const shader=name==='CreateVertexShader'||name==='CreatePixelShader'
         if(shader){
@@ -117,10 +117,16 @@ export function commandEncoder(send,encodeState,dispatch){
             return
         }
         let data=globalThis.D9WGProtocol.encode(schema,fields)
-        if(dispatch&&metadata?.blob&&!fields.data_offset&&
+        if((dispatch||upload)&&metadata?.blob&&!fields.data_offset&&
             (name==='UpdateTexture'&&fields.data_bytes===metadata.blob.byteLength||
-             name==='UpdateBuffer'&&fields.byte_count===metadata.blob.byteLength))
+             name==='UpdateBuffer'&&fields.byte_count===metadata.blob.byteLength)){
+            if(upload){
+                const view=new DataView(data.buffer,data.byteOffset,data.length)
+                view.setUint32(globalThis.D9WGProtocol.F[schema].data_offset,data.length,true)
+                return upload(name,data,metadata.blob)
+            }
             return dispatchUpload(dispatch,name,data,metadata)
+        }
         if(metadata?.blob){
             const payload=data,blob=metadata.blob
             data=new Uint8Array(payload.length+blob.length)

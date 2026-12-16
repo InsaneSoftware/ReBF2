@@ -6,7 +6,8 @@ const require=createRequire(import.meta.url)
 const protocol=globalThis.D9WGProtocol=require('../../v86/src/browser/glbridge/d3d9-webgpu/d9wg_protocol.js')
 const messages=[]
 const queue=batches((data,transfer)=>messages.push(structuredClone(data,{transfer})),72)
-const send=commandEncoder((name,bytes,meta)=>queue.push(name,bytes,meta?.id),stateEncoder(protocol))
+const send=commandEncoder((name,bytes,meta)=>queue.push(name,bytes,meta?.id),stateEncoder(protocol),null,
+    (name,header,blob)=>queue.push(name,header,0,blob))
 const expected=[]
 function check(name,fields,blob,id=0){
     send(name,fields,{blob,id})
@@ -26,11 +27,12 @@ for(let i=0;i<100;i++){
     check('SetVertexShaderConstantF',{device_handle:1,vector_count:1},new Uint8Array(16).fill(i))
 }
 check('UpdateBuffer',{resource_handle:2,byte_count:97},new Uint8Array(97).fill(5))
+check('UpdateTexture',{resource_handle:3,data_bytes:33},new Uint8Array(33).fill(11))
 check('ReadbackSurface',{device_handle:1,request_id:9},null,97)
 queue.flush()
 queue.flush()
 const names=[],actual=[]
-for(const msg of messages)unpack(names,msg,(...args)=>actual.push(args))
+for(const msg of messages)unpack(names,msg,(...args)=>{assert.equal(args[1].byteOffset%4,0);actual.push(args)})
 assert.deepEqual(actual,expected)
 assert.throws(()=>unpack([], {data:new Uint8Array(12),add:[]},()=>{}),/invalid/)
 console.log(actual.length,'queued commands matched')

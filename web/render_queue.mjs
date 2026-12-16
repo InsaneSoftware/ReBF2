@@ -11,8 +11,9 @@ export function batches(post,capacity=65536){
         used=0
         add=[]
     }
-    function push(name,payload,id=0){
-        const size=12+Math.ceil(payload.length/4)*4
+    function push(name,payload,id=0,blob){
+        const length=payload.length+(blob?.length??0)
+        const size=12+Math.ceil(length/4)*4
         if(!used||used+size>data.length){
             flush()
             data=new Uint8Array(Math.max(capacity,size))
@@ -23,9 +24,10 @@ export function batches(post,capacity=65536){
             add.push(name)
         }
         view.setUint32(used,names.get(name),true)
-        view.setUint32(used+4,payload.length,true)
+        view.setUint32(used+4,length,true)
         view.setUint32(used+8,id,true)
         data.set(payload,used+12)
+        if(blob)data.set(blob,used+12+payload.length)
         used+=size
     }
     return {push,flush}
@@ -113,7 +115,10 @@ export async function threaded(canvas){
                 })
             }
         }
-    },stateEncoder(globalThis.D9WGProtocol))
+    },stateEncoder(globalThis.D9WGProtocol),null,(name,header,blob)=>{
+        if(failure)throw failure
+        batch.push(name,header,0,blob)
+    })
     async function drain(){
         const wait=tail
         tail=undefined
