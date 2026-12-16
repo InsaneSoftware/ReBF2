@@ -33,6 +33,13 @@ async function runtime(file){
     return {execute,stack,verifySamples}
 }
 const before=await runtime(process.argv[2]),after=await runtime(process.argv[3])
+// A zero tag must not turn an empty slot into a cache hit.
+for(const pc of [0,0x80000000,0xffff0000]){
+    const expected=before.execute(pc,1)
+    assert.equal(expected[0],6)
+    assert.equal(expected[2],0)
+    assert.deepEqual(after.execute(pc,1),expected)
+}
 const slots=new Map(),collisions=[]
 for(const row of cases){
     const tag=Math.imul(row[0],2654435761)>>>16
@@ -66,6 +73,33 @@ for(const n of [...Array(cases.length+5).keys(),1000,10001,targets.length]){
     assert.deepEqual(after.execute(first,n),base)
 }
 assert.deepEqual(before.stack,after.stack)
+// Keep the hash bucket fixed while flipping each individual tag bit.
+// Restrict misses to unmapped high addresses so no translated code runs.
+// Probe a zero tag again after a successful lookup has filled the slot.
+const inverse=0xe8b2f51
+assert.equal(Math.imul(inverse,2654435761),1)
+const bits=new Set()
+let probes=0
+for(const [pc] of cases){
+    const hash=Math.imul(pc,2654435761)
+    const warmed=before.execute(pc,1)
+    assert.equal(warmed[0],0)
+    assert.deepEqual(after.execute(pc,1),warmed)
+    for(let bit=0;bit<=16;bit++){
+        const alias=Math.imul(bit===16?hash&0xffff0000:hash^(1<<bit),inverse)>>>0
+        if(alias<0x80000000)continue
+        assert.equal(Math.imul(alias,2654435761)>>>16,hash>>>16)
+        const miss=before.execute(alias,1)
+        assert.equal(miss[0],6)
+        assert.equal(miss[2],0)
+        assert.deepEqual(after.execute(alias,1),miss)
+        bits.add(bit)
+        probes++
+    }
+    assert.deepEqual(after.execute(pc,1),before.execute(pc,1))
+}
+assert.equal(bits.size,17)
+console.log(probes,'unmapped tag collisions matched')
 before.verifySamples()
 after.verifySamples()
 console.log(cases.length,'return entries,',collisions.length/2,'colliding slots matched')
