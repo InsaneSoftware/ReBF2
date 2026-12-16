@@ -77,5 +77,6 @@ for mid in ['    fpush_int(c, 1);','    fxch(c, 2);','    if (flag) return;',
             '    fcopy(c, 0, 4);','    unknown(c);','    fdrop(c);']:
     seq=pair+mid+'\n'+pops
     assert local_x87(seq)==seq,mid
-for seq in [pair+pops.splitlines()[0],pair*5+pops*5,normal.replace('fpush_st(c, 0)','fpush_st(c, 1)')]:
+assert 'fpush(c, bf2_fp1);' in local_x87(pair+pops.splitlines()[0])
+for seq in [pair*5+pops*5,normal.replace('fpush_st(c, 0)','fpush_st(c, 1)')]:
     assert local_x87(seq)==seq

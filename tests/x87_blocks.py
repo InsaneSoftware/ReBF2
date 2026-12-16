@@ -6,7 +6,7 @@ import sys
 from subprocess import run
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]/'tools'))
-from chain import block, local_x87
+from chain import block, local_x87, switch_group, switch_case
 
 access = re.compile(r'\b(?:rd|wr)f?(?:8|16|32|64)\(')
 address = re.compile(r'\(c->r\[([0-7])\] \+ (0x[0-9a-f]+)u\)|c->r\[([0-7])\]')
@@ -28,11 +28,27 @@ def bounded(body):
     return True
 
 pcs=[]
+live=0
+def consider(pc,body):
+    global live
+    lowered=local_x87(body)
+    if lowered!=body and bounded(body):
+        pcs.append(int(pc,16))
+        if 'fpush(c, bf2_fp' in lowered:
+            live+=1
+
 for module in ('main','stl','d3dx'):
     for unit in sorted(Path('generated/client/src',module,'units').rglob('*.cpp')):
         for m in block.finditer(unit.read_text()):
-            if local_x87(m[2])!=m[2] and bounded(m[2]):
-                pcs.append(int(m[1],16))
-print(len(pcs),'eligible x87 blocks',flush=True)
-assert len(pcs)>100
+            consider(m[1],m[2])
+regular=len(pcs)
+for module in ('d3dx24/units','d3dx24/extra','d3dx/extra'):
+    for unit in sorted(Path('generated/client/src',module).rglob('*.cpp')):
+        for group in switch_group.finditer(unit.read_text()):
+            cases=list(switch_case.finditer(group[0]))
+            for i,m in enumerate(cases):
+                end=cases[i+1].start() if i+1<len(cases) else len(group[0])
+                consider(m[1],group[0][m.end():end])
+print(regular,'regular,',len(pcs)-regular,'switch cases,',live,'with live results',flush=True)
+assert regular>100 and len(pcs)>regular and live>0
 run(['node','tests/x87_local.mjs',*sys.argv[1:],'--blocks'],input=json.dumps(pcs),text=True,check=True)

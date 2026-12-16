@@ -39,9 +39,9 @@ static inline bool bf2_next(X86* c, unsigned target) {
 '''
 
 
-# A straight-line, balanced sequence can keep its temporary x87 stack
+# A straight-line sequence can keep its temporary x87 stack
 # in locals. Only newly pushed values are eligible. No incoming tags or
-# integer shadows can be read, and all touched physical slots end empty.
+# integer shadows can be read, and any live results are pushed back in order.
 _fp_ops = re.compile(r'\b(fpush|fpush_st|fset|fxch|fcopy|fdrop)\(c(?:, (.*))?\);$')
 _fp_reads = re.compile(r'ST\(c, ([0-7])\)')
 _fp_calls = re.compile(r'\b([A-Za-z_]\w*)\s*\(')
@@ -50,7 +50,7 @@ _fp_safe = set('rd8 rd16 rd32 rd64 rdf32 rdf64 wr8 wr16 wr32 wr64 wrf32 wrf64 pa
 
 
 def local_x87(body):
-    if body.count('fpush')<2 or 'fdrop(c);' not in body:
+    if 'fpush' not in body or 'fdrop(c);' not in body:
         return body
     first=body.index('fpush')
     last=body.rindex('fdrop(c);')+len('fdrop(c);')
@@ -101,14 +101,19 @@ def local_x87(body):
             lines.append(line)
     except (TypeError,ValueError):
         return body
-    if depth or peak<2:
+    # A plain load/store is already cheap. Keep at least one arithmetic
+    # operation or a second load before paying for the final stores.
+    if not peak or (peak==1 and 'fset(c,' not in body[first:last] and body[first:last].count('fpush')==1):
         return body
     # Preserve stale contents too: saved CPU snapshots include empty slots.
     decl=''.join(f'double bf2_fp{i};\n' for i in range(1,peak+1))
     stores=[]
-    for i in range(1,peak+1):
+    for i in range(depth+1,peak+1):
         stores.append(f'{{unsigned k=(c->fpu_top-{i}u)&7u; c->st[k]=bf2_fp{i}; '
                       'c->st_bits[k]=0; c->st_exact[k]=0; c->fpu_tag|=3u<<(2*k);}')
+    # Empty slots were addressed relative to the original TOP. Only now
+    # advance it, restoring live tags via the original classification.
+    stores.extend(f'fpush(c, bf2_fp{i});' for i in range(1,depth+1))
     return decl+body[:first]+'\n'.join(lines+stores)+body[last:]
 
 
@@ -653,7 +658,7 @@ def link_switches(source):
         pieces=[group[:cases[0].start()]]
         for i,m in enumerate(cases):
             end=cases[i+1].start() if i+1<len(cases) else len(group)
-            body=group[m.end():end]
+            body=local_x87(group[m.end():end])
             # A CALL's synthetic continuation must still be discarded by
             # the driver. Leave the entire case unchanged if it has a CALL.
             if 'recomp_call(' not in body and 'recomp_shim_call(' not in body:
