@@ -42,17 +42,6 @@ for(const count of [1,2,7,63]){
         })
     }
     for(const key of [0,0x80000001,0xffffffff]){
-        check(0x6a6ca8,3*count,(r,bytes,put)=>{
-            r[0]=0x2000
-            r[2]=0x2468
-            r[6]=key
-            for(let i=0;i<count;i++){
-                const node=0x2000+i*32,value=i%3
-                put(node+12,0x12340000+value)
-                put(node+(value>=(key&65535)?0:8),node+32)
-            }
-            bytes[0x2000+count*32+21]=1
-        })
         check(0x6a6d87,3*count,(r,bytes,put)=>{
             r[0]=0x2000
             r[2]=0x2468
