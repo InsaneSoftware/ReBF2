@@ -49,6 +49,8 @@ GetPixelShaderConstantB DrawRectPatch DrawTriPatch DeletePatch CreateQuery`.spli
 // IDs fit the next 16 bits in ordinary calls. Keep oversized inputs
 // distinct even if the resulting command will be rejected downstream.
 const deviceSlot=Object.fromEntries(deviceNames.map((name,i)=>[name,i]))
+const constantStride=deviceNames.map(name=>
+    /^Set(Vertex|Pixel)ShaderConstant[FIB]$/.test(name)?(name.endsWith('B')?4:16):0)
 function stateKey(i,slot=0,state=0){
     return slot<65536&&state<65536&&slot>=0&&state>=0
         ?i+slot*256+state*16777216:i+'/'+slot+'/'+state
@@ -65,7 +67,7 @@ SetTexture SetRenderState SetSamplerState SetTextureStageState SetIndices SetVer
 SetPixelShader SetVertexDeclaration DrawPrimitive DrawIndexedPrimitive`.split(/\s+/))
 export function graphics({imports,alloc,get,put,view,guest,handles,wideStr,release,gpu,recordShader,bindQueued}){
     const stateSkips=Object.create(null)
-    const constantWrites={submitted:0,redundant:0,reused:0}
+    const constantWrites={submitted:0,redundant:0,reused:0,restored:0}
     let queryPC=0
     const objects=new Map(),methods=new Map(),queued=new Map(),tables=new Map(),events=[]
     function object(type,names,words,run){
@@ -590,6 +592,10 @@ export function graphics({imports,alloc,get,put,view,guest,handles,wideStr,relea
         // Each register points at the most recent owned range containing
         // it. A partial write replaces just those slots, including Apply.
         const constants=new Map()
+        // A CPU-side range belongs to exactly one device, constant type,
+        // start register and length. Only cache small synchronous writes.
+        // The queue copies immediately and state blocks capture by value.
+        const ranges=[]
         function bankFor(name){
             let bank=constants.get(name)
             if(!bank)constants.set(name,bank=[])
@@ -661,6 +667,7 @@ export function graphics({imports,alloc,get,put,view,guest,handles,wideStr,relea
             streamZeroValid=false
             uniqueStages=true
             constants.clear()
+            ranges.length=0
             for(const [k,v] of initial)current.set(k,v)
             pp.splice(0,14,...request)
             textureEpoch++
@@ -741,8 +748,8 @@ export function graphics({imports,alloc,get,put,view,guest,handles,wideStr,relea
                 else apply(key,entry,old)
                 return 0
             }
-            if(/^Set(Vertex|Pixel)ShaderConstant[FIB]$/.test(name)){
-                const bytes=name.endsWith('B')?4:16
+            const bytes=constantStride[i]
+            if(bytes){
                 if(!b||b+c*bytes>guest.length)return invalid
                 if(!recording&&c>0&&c<=256){
                     const bank=bankFor(name)
@@ -755,14 +762,21 @@ export function graphics({imports,alloc,get,put,view,guest,handles,wideStr,relea
                     // Reuse a live range only for a complete replacement.
                     // Capture takes its own snapshot even for one register.
                     const mutable=!!gpu.synchronousDraws&&!gpu.capturing
-                    let entry=bank[a]
-                    if(mutable&&entry?.mutable&&entry.fields.start_register===a&&entry.fields.vector_count===c){
+                    let entry=bank[a],pool
+                    const key=a*16+c-1
+                    if(!mutable||!entry?.mutable||entry.fields.start_register!==a||entry.fields.vector_count!==c){
+                        if(mutable&&a<256&&c<=16)pool=ranges[i]??=[]
+                        entry=pool?.[key]
+                        if(entry)constantWrites.restored++
+                    }
+                    if(entry){
                         entry.meta.blob.set(guest.subarray(b,b+c*bytes))
                         constantWrites.reused++
                     }else{
                         const fields={start_register:a,vector_count:c}
                         const meta={blob:guest.slice(b,b+c*bytes)}
                         entry={name,fields,meta,mutable}
+                        if(pool)pool[key]=entry
                     }
                     submit(name,entry.fields,entry.meta)
                     for(let k=0;k<c;k++)bank[a+k]=entry
