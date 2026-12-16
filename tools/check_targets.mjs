@@ -45,7 +45,8 @@ if(clockFrames){
     gameplay.clock={reads,p50:counts[299],p95:counts[569],max:counts[599]}
     gameplay.pacing={budgetMs,maxMs,withinBudget,overBudget:b.intervals-withinBudget}
 }
-// Only synchronous demand reads block the worker. The residual includes
+// readMs includes synchronous requests and waits for pending archive pages.
+// The residual includes
 // simulation, decoding, rendering and waits. It is not a CPU measurement.
 let loadingBudget
 if(selection.readMs!=null&&join.readMs!=null){
@@ -55,6 +56,14 @@ if(selection.readMs!=null&&join.readMs!=null){
     loadingBudget={syncReadMs,otherMs,
         // At unchanged I/O cost, a nonpositive remainder makes 20 s impossible.
         otherSpeedupFor20s:syncReadMs<20000?otherMs/(20000-syncReadMs):null}
+    if(selection.ahead_waitMs!=null&&join.ahead_waitMs!=null){
+        const waitMs=join.ahead_waitMs-selection.ahead_waitMs
+        assert(Number.isFinite(waitMs)&&waitMs>=0&&waitMs<=syncReadMs+1e-4)
+        const hits=join.ahead_hits-selection.ahead_hits
+        const fallback=join.pageBatches-selection.pageBatches
+        for(const n of [hits,fallback])assert(Number.isSafeInteger(n)&&n>=0)
+        loadingBudget.archive={hits,synchronousBatches:fallback,waitMs}
+    }
 }
 const result={
     launchToFirstFrameMs:launch.launchToFirstFrameMs,

@@ -191,6 +191,12 @@ BF2_D3DX=1 BF2_FRAMES=0 node tools/browser.mjs --benchmark --offline-audio >buil
 node tools/check_targets.mjs build/launch.json build/game.json
 ~~~
 
+本地 D3DX 服务默认启用地图归档和单人脚本预读。在 `./play.sh` 或上述命令前加
+`BF2_PREFETCH=0` 可关闭这两项，保留原有的启动缓存。归档预读需要跨源隔离
+（COOP 和 COEP）和 SharedArrayBuffer，最多使用 12 个 2 MiB 数据槽。
+缺少支持时仍可按需读取。验收记录中的 `loadingBudget.archive.waitMs`
+已计入 `syncReadMs`，计算加载时间时无需重复相加。
+
 `node tests/fast_imports.mjs` 在当前默认 Wasm 上检查内联调用和回退。
 [性能报告](reports/performance.md) 记录了 Chrome 冷启动、进图和无读回的对局采样方法。
 目标检查器未达标时返回 2，执行失败时返回 1。日常游玩用 `./play.sh`，
