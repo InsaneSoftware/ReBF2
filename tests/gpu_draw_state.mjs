@@ -92,3 +92,45 @@ dispatchUpload(send,'UpdateBuffer',protocol.encode('UpdateBuffer',{
 }),{blob})
 blob.fill(0)
 assert.deepEqual(writes,[[4,0,new Uint8Array([7,7,7,2,3,4,5,7]),true]])
+
+if(process.argv.includes('--bench')){
+    // Compare wire preparation with identical fields and the same
+    // synchronous consumer. No GPU submission or game FPS is timed here.
+    const name='DrawIndexedPrimitive'
+    const args={device_handle:1,primitive_type:4,base_vertex_index:-5,
+        min_vertex_index:0,vertex_count:128,start_index:4,primitive_count:12}
+    const header=protocol.encode('UpdateBuffer',{resource_handle:32,destination_offset:3,
+        byte_count:65536,lock_flags:0x1000})
+    const source=new Uint8Array(65536).fill(42)
+    const offset=protocol.F.UpdateBuffer.data_offset
+    const oldHeader=header.slice()
+    new DataView(oldHeader.buffer).setUint32(offset,header.length,true)
+    const sample=(name,n,base,next)=>{
+        const times=[[],[]],tasks=[base,next]
+        let sum=0
+        for(let round=0;round<15;round++){
+            for(const k of [round%2,1-round%2]){
+                const start=performance.now()
+                for(let i=0;i<n;i++)sum+=tasks[k](i)
+                if(round>=6)times[k].push(performance.now()-start)
+            }
+        }
+        assert.ok(sum)
+        console.log(name,n,'median ms',times.map(row=>row.sort((a,b)=>a-b)[4]))
+    }
+    sample('draw encode',100000,
+        i=>{args.start_index=i;return protocol.encode(name,args)[protocol.F[name].start_index]},
+        i=>{args.start_index=i;return encodeState(name,args).data[protocol.F[name].start_index]})
+    const sink=new Uint8Array(source.length)
+    function consume(bytes,view){
+        const start=view.getUint32(offset,true)
+        sink.set(bytes.subarray(start,start+sink.length))
+        return sink[0]
+    }
+    sample('64 KiB buffer with shadow copy',1024,()=>{
+        const packet=new Uint8Array(oldHeader.length+source.length)
+        packet.set(oldHeader)
+        packet.set(source.slice(),oldHeader.length)
+        return consume(packet,new DataView(packet.buffer))
+    },()=>consume(source,new DataView(header.buffer)))
+}
