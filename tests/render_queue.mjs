@@ -79,3 +79,30 @@ reuse.recycle([...Array.from({length:32},()=>new ArrayBuffer(128)),new ArrayBuff
 reuse.push('SetTexture',new Uint8Array(16),0,null,true)
 reuse.flush()
 assert.equal(reuse.stats.reused,128)
+
+import {repeatedDiscard} from '../web/render_queue.mjs'
+const size=524288,seen=new WeakSet(),fields=protocol.F.UpdateBuffer
+const shadow=new Uint8Array(size).fill(0x71)
+const resource={kind:1,byteCount:size,shadow}
+const ex={resources:new Map([[9,resource]])}
+const offset=protocol.STRUCTS.UpdateBuffer.size
+const raw=new Uint8Array(offset+size+8).subarray(8)
+raw.set(protocol.encode('UpdateBuffer',{resource_handle:9,lock_flags:0x2000,byte_count:size,data_offset:offset}))
+raw.set(shadow,offset)
+const same=()=>repeatedDiscard(ex,raw,fields,seen)
+assert.equal(same(),false)
+assert.equal(same(),true)
+for(const i of [0,12345,size-1]){
+    shadow[i]^=1
+    assert.equal(same(),false)
+    shadow[i]^=1
+}
+const header=new DataView(raw.buffer,raw.byteOffset)
+for(const [key,value] of [['destination_offset',4],['lock_flags',0x1000],['byte_count',size-4]]){
+    const old=header.getUint32(fields[key],true)
+    header.setUint32(fields[key],value,true)
+    assert.equal(same(),false)
+    header.setUint32(fields[key],old,true)
+}
+ex.resources.set(9,{...resource})
+assert.equal(same(),false)

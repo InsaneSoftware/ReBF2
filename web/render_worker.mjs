@@ -1,12 +1,19 @@
 import {initialize} from './gpu.mjs'
-import {unpack} from './render_queue.mjs'
+import {unpack,repeatedDiscard} from './render_queue.mjs'
 import {pixels} from './replay.mjs'
 
 let gpu,work=Promise.resolve()
-const names=[],buffers=[]
+const names=[],buffers=[],seen=new WeakSet()
+let redundantBuffers=0
 let retained=0
 function fail(e){postMessage({error:e.stack||String(e)});self.close()}
 function accept(name,bytes,write){
+    if(name==='UpdateBuffer'&&repeatedDiscard(gpu.executor,bytes,globalThis.D9WGProtocol.F.UpdateBuffer,seen)){
+        gpu.executor.advanceDrawState(globalThis.D9WGProtocol.OP.UPDATE_BUFFER,
+            new DataView(bytes.buffer,bytes.byteOffset,bytes.length),0)
+        redundantBuffers++
+        return
+    }
     gpu.accept(name,bytes,write?{writeGuestMemory(offset,bytes){
         postMessage({write,offset,bytes})
     }}:undefined)
@@ -50,7 +57,7 @@ async function handle({data,add,partial,reusable,op,id,canvas,fields,done}){
         postMessage({id,value},[value.buffer])
         return
     }
-    case 'verify':postMessage({id,value:{...await gpu.verify(),partialFlushes:ex.stats.frameFlushes}});return
+    case 'verify':postMessage({id,value:{...await gpu.verify(),redundantBuffers,partialFlushes:ex.stats.frameFlushes}});return
     default:throw Error('unknown render request')
     }
     postMessage({id})

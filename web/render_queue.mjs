@@ -86,6 +86,26 @@ export function unpack(names,{data,add},accept){
     }
 }
 
+// D9WG maintains a byte-exact shadow of each vertex buffer. A full
+// DISCARD with identical bytes cannot change any subsequent draw.
+// Require a prior upload to the same resource, not just the same handle.
+export function repeatedDiscard(ex,bytes,fields,seen){
+    if(bytes.length<524288)return false
+    const view=new DataView(bytes.buffer,bytes.byteOffset,bytes.length)
+    const get=k=>view.getUint32(fields[k],true)
+    const len=get('byte_count'),start=get('data_offset')
+    if(get('lock_flags')!==0x2000||get('destination_offset')||len%4||
+        start+len!==bytes.length||(bytes.byteOffset+start)%4)return false
+    const resource=ex.resources.get(get('resource_handle'))
+    if(resource?.kind!==1||resource.byteCount!==len||resource.shadow?.length!==len||
+        resource.shadow.byteOffset%4)return false
+    if(!seen.has(resource)){seen.add(resource);return false}
+    const source=new Uint32Array(bytes.buffer,bytes.byteOffset+start,len/4)
+    const shadow=new Uint32Array(resource.shadow.buffer,resource.shadow.byteOffset,len/4)
+    for(let i=0;i<source.length;i++)if(source[i]!==shadow[i])return false
+    return true
+}
+
 export async function threaded(canvas,profile){
     const records=[]
     function recordStats(){
