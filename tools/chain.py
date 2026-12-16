@@ -39,6 +39,79 @@ static inline bool bf2_next(X86* c, unsigned target) {
 '''
 
 
+# A straight-line, balanced sequence can keep its temporary x87 stack
+# in locals. Only newly pushed values are eligible. No incoming tags or
+# integer shadows can be read, and all touched physical slots end empty.
+_fp_ops = re.compile(r'\b(fpush|fpush_st|fset|fxch|fcopy|fdrop)\(c(?:, (.*))?\);$')
+_fp_reads = re.compile(r'ST\(c, ([0-7])\)')
+_fp_calls = re.compile(r'\b([A-Za-z_]\w*)\s*\(')
+_fp_safe = set('rd8 rd16 rd32 rd64 rdf32 rdf64 wr8 wr16 wr32 wr64 wrf32 wrf64 parity8 '
+               'fx87 fx87_exact fto_float fdivz fcom fucom sqrt fabs'.split())
+
+
+def local_x87(body):
+    if body.count('fpush')<2 or 'fdrop(c);' not in body:
+        return body
+    first=body.index('fpush')
+    last=body.rindex('fdrop(c);')+len('fdrop(c);')
+    if last<=first or body[body.rfind('\n',0,first)+1:first].strip():
+        return body
+    depth=peak=0
+    lines=[]
+    def slot(index):
+        if not 0<=int(index)<depth:
+            raise ValueError
+        pos=depth-int(index)
+        return f'bf2_fp{pos}'
+    try:
+        for raw in body[first:last].splitlines():
+            if '/*' in raw and not raw.rstrip().endswith('*/'):
+                return body
+            line=raw.partition('/*')[0].strip()
+            if not line:
+                continue
+            if re.search(r'\b(if|for|while|goto|return|switch|break|continue|case|else|do)\b|[?:#]|c->(?!r\[|eflags_)',line):
+                return body
+            line=_fp_reads.sub(lambda m:slot(m[1]),line)
+            line=line.replace('fstsw(c)',f'((c->fpu_sw & ~0x3800u) | (((c->fpu_top-{depth}u)&7u)<<11))')
+            m=_fp_ops.fullmatch(line)
+            if m:
+                op,arg=m.groups()
+                if op in ('fpush','fpush_st'):
+                    value=slot(arg) if op=='fpush_st' else arg
+                    depth+=1
+                    peak=max(peak,depth)
+                    if peak>8 or not value:
+                        return body
+                    line=f'{slot(0)} = {value};'
+                elif op=='fdrop':
+                    if not depth or arg is not None:
+                        return body
+                    depth-=1
+                    continue
+                elif op=='fxch':
+                    line=f'{{double tmp={slot(0)}; {slot(0)}={slot(arg)}; {slot(arg)}=tmp;}}'
+                else:
+                    dst,value=arg.split(', ',1)
+                    if op=='fcopy':
+                        value=slot(value)
+                    line=f'{slot(dst)} = {value};'
+            if set(_fp_calls.findall(line))-_fp_safe or 'ST(' in line:
+                return body
+            lines.append(line)
+    except (TypeError,ValueError):
+        return body
+    if depth or peak<2:
+        return body
+    # Preserve stale contents too: saved CPU snapshots include empty slots.
+    decl=''.join(f'double bf2_fp{i};\n' for i in range(1,peak+1))
+    stores=[]
+    for i in range(1,peak+1):
+        stores.append(f'{{unsigned k=(c->fpu_top-{i}u)&7u; c->st[k]=bf2_fp{i}; '
+                      'c->st_bits[k]=0; c->st_exact[k]=0; c->fpu_tag|=3u<<(2*k);}')
+    return decl+body[:first]+'\n'.join(lines+stores)+body[last:]
+
+
 def chain(source, manifest=None, groups=None, hints=None, external=False, public_sizes=None):
     prefix, boundary, lookup = source.partition('using Block = void(*)(X86*);')
     matches = list(block.finditer(prefix))
@@ -80,7 +153,7 @@ def chain(source, manifest=None, groups=None, hints=None, external=False, public
             return f'if (bf2_next(c,{m[1]}u)) goto L{label}; return;'
 
         for m in group:
-            body = m[2]
+            body = local_x87(m[2])
             if m[1] in local_shortcuts:
                 body = local_shortcuts[m[1]] + body
             targets = [f'{pc:08x}' for pc in hints.get(int(m[1],16),())] if hints else []

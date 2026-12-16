@@ -65,3 +65,17 @@ for extra in [False,True]:
     assert 'recomp_jump(c, 0x1000u); return;' in linked
     assert 'local_0x1002: {' in linked
     assert link_switches(src.replace('0x1002u); return;', '0x9999u); return;')).count('goto local_')==0
+
+from chain import local_x87
+pair = '    fpush(c, 1.0);\n    fpush_st(c, 0);\n'
+pops = '    fdrop(c);\n    fdrop(c);\n'
+normal = pair+'    fset(c, 1, fx87(c, ST(c, 0) + ST(c, 1)));\n'+pops
+assert 'bf2_fp2 = bf2_fp1;' in local_x87(normal)
+assert 'c->st_bits[k]=0' in local_x87(normal)
+for mid in ['    fpush_int(c, 1);','    fxch(c, 2);','    if (flag) return;',
+            '    fcom(c, ST(c, 0), ST(c, 2));','    c->fpu_top=0;',
+            '    fcopy(c, 0, 4);','    unknown(c);','    fdrop(c);']:
+    seq=pair+mid+'\n'+pops
+    assert local_x87(seq)==seq,mid
+for seq in [pair+pops.splitlines()[0],pair*5+pops*5,normal.replace('fpush_st(c, 0)','fpush_st(c, 1)')]:
+    assert local_x87(seq)==seq
