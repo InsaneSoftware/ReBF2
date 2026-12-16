@@ -4,19 +4,44 @@ import {commandEncoder,stateEncoder} from './gpu.mjs'
 // Never transfer Wasm memory or the encoder's reusable scratch buffers.
 export function batches(post,capacity=65536){
     const names=new Map()
+    const pool=[],limit=8*1024*1024
+    let retained=0,reusable=true
+    const stats={allocated:0,reused:0}
+    function recycle(buffers){
+        for(const buffer of buffers){
+            if(!buffer.byteLength||buffer.byteLength>limit)continue
+            while(pool.length>=32||retained+buffer.byteLength>limit)
+                retained-=pool.shift().byteLength
+            pool.push(buffer)
+            retained+=buffer.byteLength
+        }
+    }
+    function acquire(size){
+        for(let i=pool.length-1;i>=0;i--){
+            if(pool[i].byteLength!==size)continue
+            const buffer=pool[i]
+            pool.splice(i,1)
+            retained-=size
+            stats.reused+=size
+            return new Uint8Array(buffer)
+        }
+        stats.allocated+=size
+        return new Uint8Array(size)
+    }
     let data,view,used=0,add=[],drawn=false,submitted=false
     function flush(partial=false){
         if(!used)return
-        post({data:data.subarray(0,used),add,partial},[data.buffer])
+        post({data:data.subarray(0,used),add,partial,reusable},[data.buffer])
         used=0
+        reusable=true
         add=[]
     }
-    function push(name,payload,id=0,blob){
+    function push(name,payload,id=0,blob,borrowed=false){
         const length=payload.length+(blob?.length??0)
         const size=12+Math.ceil(length/4)*4
         if(!used||used+size>data.length){
             flush()
-            data=new Uint8Array(Math.max(capacity,size))
+            data=acquire(Math.max(capacity,size))
             view=new DataView(data.buffer)
         }
         if(!names.has(name)){
@@ -28,6 +53,10 @@ export function batches(post,capacity=65536){
         view.setUint32(used+8,id,true)
         data.set(payload,used+12)
         if(blob)data.set(blob,used+12+payload.length)
+        // Only handlers already allowed to consume borrowed guest views
+        // or reusable state headers are eligible for transfer back.
+        if(!borrowed)reusable=false
+        if(length%4)data.fill(0,used+12+length,used+size)
         used+=size
         // Send the first completed query following indexed geometry to
         // the GPU while the guest continues drawing the rest of the frame.
@@ -40,7 +69,7 @@ export function batches(post,capacity=65536){
             drawn=submitted=false
         }
     }
-    return {push,flush}
+    return {push,flush,recycle,stats}
 }
 
 export function unpack(names,{data,add},accept){
@@ -92,6 +121,7 @@ export async function threaded(canvas,profile){
                 callback(msg.offset,msg.bytes)
                 return
             }
+            if(msg.buffers)batch.recycle(msg.buffers)
             const job=requests.get(msg.id)
             requests.delete(msg.id)
             job.resolve(msg.value)
@@ -114,14 +144,14 @@ export async function threaded(canvas,profile){
         for(const file of ['d3d9_shader_pipeline','d9wg_protocol','d9wg_state'])
             await import('./gpu/'+file+'.js')
     })()])
-    const command=commandEncoder((name,data,meta)=>{
+    const command=commandEncoder((name,data,meta,view)=>{
         if(failure)throw failure
         let write=0
         if(name==='ReadbackSurface'||name==='EndQuery'){
             write=++sequence
             writes.set(write,meta.writeGuestMemory)
         }
-        batch.push(name,data,write)
+        batch.push(name,data,write,null,!!view)
         if(name==='EndQuery')executor.flushRequested=true
         if(name==='ReadbackSurface'||name==='Present'){
             pendingName=name
@@ -137,7 +167,7 @@ export async function threaded(canvas,profile){
         }
     },stateEncoder(globalThis.D9WGProtocol),null,(name,header,blob)=>{
         if(failure)throw failure
-        batch.push(name,header,0,blob)
+        batch.push(name,header,0,blob,true)
     })
     async function drain(){
         const wait=tail
@@ -154,7 +184,7 @@ export async function threaded(canvas,profile){
             await drain()
             // The transferred canvas belongs to the renderer. Keep it
             // alive until the parent Worker is closed by the page.
-            return request('verify')
+            return {...await request('verify'),transferBytes:batch.stats}
         },
         get inFlight(){return !!tail},
         get pendingName(){return pendingName},

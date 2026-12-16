@@ -3,16 +3,21 @@ import {unpack} from './render_queue.mjs'
 import {pixels} from './replay.mjs'
 
 let gpu,work=Promise.resolve()
-const names=[]
+const names=[],buffers=[]
+let retained=0
 function fail(e){postMessage({error:e.stack||String(e)});self.close()}
 function accept(name,bytes,write){
     gpu.accept(name,bytes,write?{writeGuestMemory(offset,bytes){
         postMessage({write,offset,bytes})
     }}:undefined)
 }
-async function handle({data,add,partial,op,id,canvas,fields,done}){
+async function handle({data,add,partial,reusable,op,id,canvas,fields,done}){
     if(data){
         unpack(names,{data,add},accept)
+        if(reusable&&buffers.length<32&&retained+data.buffer.byteLength<=8*1024*1024){
+            buffers.push(data.buffer)
+            retained+=data.buffer.byteLength
+        }
         const ex=gpu.executor
         if(partial&&!ex.recordingOcclusion&&ex.frame?.ops.length)ex.finishFrame(false)
         return
@@ -31,7 +36,9 @@ async function handle({data,add,partial,op,id,canvas,fields,done}){
         const {presents,indexedDrawCalls}=ex.stats
         const {width,height}=ex.backBufferTexture
         const submitted=performance.timeOrigin+performance.now()
-        postMessage({id,value:{presents,indexedDrawCalls,width,height,submitted}})
+        postMessage({id,value:{presents,indexedDrawCalls,width,height,submitted},buffers},buffers)
+        buffers.length=0
+        retained=0
         // The game may run after submission. Settle its query fence only
         // after all results from this submission have been posted.
         await gpu.drain()

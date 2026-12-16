@@ -57,3 +57,25 @@ for(const msg of sent){
 }
 assert.deepEqual(decoded,ops)
 assert.deepEqual(boundaries,[4,11])
+
+// Transfer ownership twice. Only synchronous packets are returned. The
+// last word must not reveal previous contents when the new payload is odd.
+const packets=[]
+const reuse=batches((msg,list)=>packets.push(structuredClone(msg,{transfer:list})),64)
+reuse.push('UpdateBuffer',new Uint8Array(52).fill(0xcc),0,null,true)
+reuse.flush()
+assert.equal(packets[0].reusable,true)
+const first=packets[0].data.buffer
+reuse.recycle(structuredClone([first],{transfer:[first]}))
+assert.equal(first.byteLength,0)
+reuse.push('SetTexture',new Uint8Array(5),0,null,true)
+reuse.flush()
+assert.deepEqual(reuse.stats,{allocated:64,reused:64})
+assert.equal(packets[1].data.at(-1),0)
+reuse.push('EndQuery',new Uint8Array(4),4)
+reuse.flush()
+assert.equal(packets[2].reusable,false)
+reuse.recycle([...Array.from({length:32},()=>new ArrayBuffer(128)),new ArrayBuffer(64)])
+reuse.push('SetTexture',new Uint8Array(16),0,null,true)
+reuse.flush()
+assert.equal(reuse.stats.reused,128)
