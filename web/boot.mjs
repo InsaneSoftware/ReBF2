@@ -1781,5 +1781,5 @@ export async function load(read,assets,options={}){
         events.receive(focus,e)
         input.receive(e)
     }
-    return {receive,resume,execute,records,calls,measure,profileFrame,frameCap,clockReads,steps:()=>w.count(),heapBytes:()=>pool.used(),imports:imports.size,elapsed:()=>Math.round(performance.now()-start)}
+    return {receive,resume,execute,records,calls,measure,profileFrame,frameCap,clockReads,batchedCharacters:()=>w.batched_characters?.()??0,steps:()=>w.count(),heapBytes:()=>pool.used(),imports:imports.size,elapsed:()=>Math.round(performance.now()-start)}
 }

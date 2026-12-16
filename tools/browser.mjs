@@ -238,6 +238,7 @@ const server=createServer(async(req,res)=>{
             const progress={frame:Number(req.headers['x-frame']),elapsedMs:Number(req.headers['x-elapsed']),
                 heapBytes:Number(req.headers['x-heap']),indexedDrawCalls:Number(req.headers['x-draws'])}
             if(benchmark)Object.assign(progress,{steps:Number(req.headers['x-steps']),
+                batchedCharacters:Number(req.headers['x-batched-characters']||0),
                 reads:Number(req.headers['x-reads']),bytes:Number(req.headers['x-bytes']),
                 pageBatches:Number(req.headers['x-page-batches']||0),readMs:Number(req.headers['x-read-ms'])})
             if(omanTest)samples.push(progress)

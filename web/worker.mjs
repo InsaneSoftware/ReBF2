@@ -186,6 +186,7 @@ try {
                 'X-Heap':String(vm.heapBytes()),'X-Draws':String(ex.stats.indexedDrawCalls)}
             if(benchmark){
                 headers['X-Steps']=String(vm.steps())
+                headers['X-Batched-Characters']=String(vm.batchedCharacters())
                 headers['X-Reads']=String(demand.reads)
                 headers['X-Page-Batches']=String(demand.pageBatches||0)
                 headers['X-Bytes']=String(demand.bytes)
