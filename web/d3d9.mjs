@@ -51,7 +51,11 @@ const modes=[[800,600],[1024,768],[1280,720],[1280,960],[1920,1080]]
 const colors=new Set([21,22,23,25,26,32,33,35,36,111,112,113,114,115,116])
 const depths=new Set([75,77,80])
 const textures=new Set([...colors,28,50,51,60,63,0x31545844,0x33545844,0x35545844])
-export function graphics({imports,alloc,get,put,view,guest,handles,wideStr,release,gpu,recordShader}){
+// Queue writes only. Never bind Present, queries, callbacks or readbacks.
+const queuedMethods=new Set(`SetVertexShaderConstantF SetPixelShaderConstantF SetStreamSource
+SetTexture SetRenderState SetSamplerState SetTextureStageState SetIndices SetVertexShader
+SetPixelShader SetVertexDeclaration DrawPrimitive DrawIndexedPrimitive`.split(/\s+/))
+export function graphics({imports,alloc,get,put,view,guest,handles,wideStr,release,gpu,recordShader,bindQueued}){
     const constantWrites={submitted:0,redundant:0}
     let queryPC=0
     const objects=new Map(),methods=new Map(),tables=new Map(),events=[]
@@ -67,6 +71,10 @@ export function graphics({imports,alloc,get,put,view,guest,handles,wideStr,relea
             if(pc>=0xfff0000)throw Error('trampoline capacity')
             imports.set(pc,[type,name])
             methods.set(pc,{type,i,n:words[i]})
+            if(bindQueued&&gpu?.synchronousDraws&&(
+                type==='IDirect3DDevice9'&&queuedMethods.has(name)||
+                (type==='IDirect3DTexture9'||type==='IDirect3DCubeTexture9')&&(i===1||i===2)
+            ))bindQueued(pc,type+'!'+name,words[i])
             if(type==='IDirect3DQuery9'&&name==='GetData')queryPC=pc
             put(table+4*i,pc)
         })

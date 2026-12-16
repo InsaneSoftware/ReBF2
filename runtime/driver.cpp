@@ -153,7 +153,7 @@ int recomp_rep_bulk(X86* c,unsigned width,int stos){
 void recomp_watch_hit(unsigned,unsigned,uint64_t){__builtin_trap();}
 
 #ifdef BF2_FAST_IMPORTS
-// Only immutable CRT/kernel imports are bound. Unsupported arguments,
+// Only immutable import slots are bound. Unsupported arguments,
 // contended locks and diagnostics return to the normal host shim.
 extern "C" __attribute__((export_name("fast_clock"))) unsigned fast_clock(){return 1;}
 // These calls share the Worker allocator and VFS. Keep their ownership
@@ -161,6 +161,7 @@ extern "C" __attribute__((export_name("fast_clock"))) unsigned fast_clock(){retu
 extern "C" unsigned crt_service(unsigned,unsigned,unsigned,unsigned,unsigned);
 extern "C" __attribute__((export_name("fast_crt"))) unsigned fast_crt(){return 1;}
 extern "C" __attribute__((export_name("fast_stream_math"))) unsigned fast_stream_math(){return 1;}
+extern "C" __attribute__((export_name("fast_graphics"))) unsigned fast_graphics(){return 1;}
 static constexpr unsigned slots=4096;
 static uint8_t intrinsic[slots];
 static uint32_t hits[slots];
@@ -272,6 +273,13 @@ static bool fast_import(unsigned pc,unsigned thread){
         break;
     }
     case 38:value=crt_service(kind,a,0,0,0);break;
+    // Synchronous render-queue methods use stdcall, including the receiver.
+    // Keep the original service import so older module fixtures still link.
+    case 41:case 42:case 43:case 44:case 45:case 46:case 47:
+        pop=4u*(kind-39u);
+        if(!valid(sp,pop))return false;
+        value=crt_service(kind,pc,sp,0,0);
+        break;
     case 13:case 14:{
         if(!valid(a,16))return false;
         const unsigned depth=rd32(a+8);

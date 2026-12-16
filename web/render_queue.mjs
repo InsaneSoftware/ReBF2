@@ -197,7 +197,7 @@ export async function threaded(canvas,profile){
         if(demand&&finished)records.push([executor.stats.submitted,finished,demand,performance.timeOrigin+performance.now()])
         if(failure)throw failure
     }
-    return {command,executor,drain,recordStats,
+    return {command,executor,drain,recordStats,synchronousDraws:true,
         create(fields){batch.flush();post({op:'create',fields})},
         pixels:()=>request('pixels'),
         async verify(){

@@ -23,7 +23,9 @@ function call(kind,x=0,y=0,n=0,thread=1,ok=true){
     assert.equal(w.run(100,thread),ok?0:1)
     assert.equal(hits[0],before+Number(ok))
     assert.equal(regs[8],ok?0xfdfff00:pc)
-    assert.equal(regs[4],sp+(ok?((kind>=13&&kind<=16)||kind===32||kind===33?8:4):0))
+    const pop=kind>=41&&kind<=47?4*(kind-39):
+        (kind>=13&&kind<=16)||kind===32||kind===33?8:4
+    assert.equal(regs[4],sp+(ok?pop:0))
     return regs[0]|0
 }
 assert.equal(call(1,65),97)
@@ -185,4 +187,23 @@ if(w.fast_stream_math?.()){
     }
     assert.equal(call(38,0x9000),42)
     assert.deepEqual(service,[38,0x9000,0,0,0])
+}
+
+if(w.fast_graphics?.()){
+    for(let words=1;words<=7;words++){
+        assert.equal(call(40+words,0x6000),42)
+        assert.deepEqual(service,[40+words,pc,sp,0,0])
+    }
+    call(47,0x6000,0,0,0,false)
+    // A setter followed by a draw and a non-inline call must stop on
+    // the latter with exactly two stdcall stack frames consumed.
+    w.enter(pc,sp)
+    w.bind_fast(0,44)
+    w.bind_fast(1,47)
+    put(sp,pc+16)
+    put(sp+20,pc+32)
+    assert.equal(w.run_quantum(100,1,1000),1)
+    assert.deepEqual(service,[47,pc+16,sp+20,0,0])
+    assert.equal(regs[8],pc+32)
+    assert.equal(regs[4],sp+52)
 }

@@ -133,6 +133,11 @@ export async function load(read,assets,options={}){
             h.eof=true
             return -1
         }
+        if(kind>=41&&kind<=47){
+            const result=video.invoke(a>>>0,i=>get((b>>>0)+4*(i+1)))
+            if(result.n!==kind-40||typeof result.value!=='number')throw Error('invalid queued method')
+            return result.value
+        }
         throw Error('invalid CRT service')
     }
     const instance=options.compiled?await WebAssembly.instantiate(options.compiled,{env}):
@@ -282,7 +287,15 @@ export async function load(read,assets,options={}){
         trace.push(...state.trace);Object.assign(calls,state.calls)
         return execute('BF2.exe',true)
     }
-    const video=graphics({imports,alloc,get,put,view,guest,handles,wideStr,release,gpu:options.gpu,recordShader:(event,blob)=>sources.push([event,blob])})
+    const fastCounters=[]
+    const allowFast=w.bind_fast&&!options.save&&!globalThis.BF2_TRACE
+    function bindFast(pc,key,kind){
+        const ptr=w.bind_fast((pc-0xff00000)>>>4,kind)
+        if(ptr)fastCounters.push([key,new Uint32Array(w.memory.buffer,ptr,1)])
+    }
+    const bindQueued=allowFast&&w.fast_graphics?.()?
+        (pc,key,n)=>{if(n>=1&&n<=7)bindFast(pc,key,40+n)}:undefined
+    const video=graphics({imports,bindQueued,alloc,get,put,view,guest,handles,wideStr,release,gpu:options.gpu,recordShader:(event,blob)=>sources.push([event,blob])})
     const events=messages(),translated=new Map()
     const input=directInput({now:()=>performance.now()-start,object:video.object,objects:video.objects,guest,put,get,alloc,release,callback})
     const continuations=[],effects=[],sources=[]
@@ -1477,8 +1490,7 @@ export async function load(read,assets,options={}){
         r[0]=value;r[4]+=4+4*n;r[8]=ret
     }
     // Keep the JS path for older modules, checkpoints and detailed traces.
-    const fastCounters=[]
-    if(w.bind_fast&&!options.save&&!globalThis.BF2_TRACE){
+    if(allowFast){
         const crt=new Map([['tolower',1],['toupper',2],['floor',3],['memset',4],
             ['memcpy',5],['memmove',5],['memcmp',6],['strcmp',7],['_strcmpi',8],
             ['_stricmp',8],['strncmp',9],['_strnicmp',10],['strlen',11]])
@@ -1510,8 +1522,7 @@ export async function load(read,assets,options={}){
             const kind=lib==='kernel32.dll'?kernel.get(s):
                 lib==='msvcr71.dll'||lib==='msvcrt.dll'?crt.get(s):undefined
             if(!kind)continue
-            const ptr=w.bind_fast((pc-0xff00000)>>>4,kind)
-            if(ptr)fastCounters.push([dll+'!'+s,new Uint32Array(w.memory.buffer,ptr,1)])
+            bindFast(pc,dll+'!'+s,kind)
         }
     }
     let delay=null

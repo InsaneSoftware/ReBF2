@@ -7,7 +7,8 @@ const handles=new Map([[1,{width:800,height:624,clientHeight:600}]])
 let fields
 const commands=[]
 const gpu={create:f=>{fields=f},command:(op,fields,meta)=>commands.push({op,fields,meta})}
-const video=graphics({guest,view,get,put,imports,handles,alloc:n=>{heap+=n;return heap-n},
+const queued=new Map()
+const video=graphics({bindQueued:(pc,key,n)=>queued.set(key,[pc,n]),guest,view,get,put,imports,handles,alloc:n=>{heap+=n;return heap-n},
     release:()=>{},gpu})
 function call(ptr,slot,...args){
     const pc=get(get(ptr)+4*slot)
@@ -21,12 +22,18 @@ assert.equal(call(root,4),1)
 assert.equal(call(root,14,0,1,128),0)
 assert.equal(get(128+196),0xfffe0300)
 assert.equal(get(128+204),0xffff0300)
+assert.equal(queued.size,0)
+gpu.synchronousDraws=true
 const pp=512
 ;[0,0,22,1,0,0,1,1,1,1,75,2,0,0x80000000].forEach((v,i)=>put(pp+4*i,v))
 assert.equal(call(root,16,0,1,1,80,pp,640),0)
 assert.equal(fields.width,800)
 assert.equal(fields.height,600)
 const device=get(640)
+assert.deepEqual(queued.get('IDirect3DDevice9!DrawIndexedPrimitive'),[get(get(device)+82*4),7])
+assert.deepEqual(queued.get('IDirect3DDevice9!SetTexture'),[get(get(device)+65*4),3])
+assert.equal(queued.has('IDirect3DDevice9!Present'),false)
+assert.equal(queued.has('IDirect3DDevice9!GetRenderTargetData'),false)
 assert.equal(call(device,48,800),0)
 assert.deepEqual([get(808),get(812),view.getFloat32(820,true)],[800,600,1])
 put(808,320);put(812,200)
@@ -49,6 +56,9 @@ assert.equal(call(device,25,8,1,0,21,1,850,0),0)
 assert.equal(call(device,25,8,1,0,22,1,854,0),0)
 const src=get(850),dst=get(854)
 assert.equal(get(src),get(dst))
+assert.deepEqual(queued.get('IDirect3DCubeTexture9!AddRef'),[get(get(src)+4),1])
+assert.deepEqual(queued.get('IDirect3DCubeTexture9!Release'),[get(get(src)+8),1])
+assert.equal(queued.has('IDirect3DCubeTexture9!LockRect'),false)
 assert.equal(call(src,19,2,0,860,0,0),0)
 assert.equal(get(860),32)
 guest.fill(11,get(864),get(864)+256)
