@@ -77,7 +77,7 @@ with tempfile.TemporaryDirectory(dir=out) as tmp:
         common = ['-DBF2_STATIC_RUNTIME=1','-DRECOMP_STATIC_GUEST_ARENA=1','-I',work]
     chained = not (args.baseline or args.generic or args.no_chain)
     if chained:
-        from chain import chain
+        from chain import chain, link_switches
         common.extend(['-DBF2_CHAIN=1','-DBF2_FAST_IMPORTS=1','-mbulk-memory'])
         exports += ' bind_fast'
     # Only apply the bundled hints to the snapshot used for sampling.
@@ -121,6 +121,9 @@ with tempfile.TemporaryDirectory(dir=out) as tmp:
             translated = chain(path.read_text(), manifest).encode()
             flags = [f for f in flags if f != '-O1']
             opt = ['-O2']
+        if i and chained and path.parent!=work and path.relative_to(src).parts[:2] in (
+                ('d3dx24','units'),('d3dx24','extra'),('d3dx','extra')):
+            translated = link_switches(path.read_text()).encode()
         cached = None
         # Never cache driver.o (a 1 GiB unlinked arena). Relink after
         # every run, and publish only completed object files.

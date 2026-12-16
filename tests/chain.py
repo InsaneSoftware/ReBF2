@@ -47,3 +47,21 @@ assert directory_matches(manifest)
 for path in manifest:
     assert not directory_matches({**manifest, path:'different'})
     assert not directory_matches({key:value for key,value in manifest.items() if key != path})
+
+from chain import link_switches
+# The effect compiler export and its supplementary blocks use different
+# case terminators. Synthetic CALL continuations must not be linked.
+for extra in [False,True]:
+    start=('{ switch(c->eip) {\n' if extra else '{ switch(c->eip){ ')
+    suffix='u' if extra else ''
+    end='return; }\n' if extra else '}\nreturn; '
+    last='return; }\ndefault: __builtin_trap(); } }' if extra else '} return; default: __builtin_trap(); }}'
+    src=('#include "x86.h"\n#include "intrinsics.h"\nvoid fn_00001000(X86 *RECOMP_CTX c) '+start+
+         'case 0x1000'+suffix+': {\n    recomp_jump(c, 0x1002u); return;\n'+end+
+         'case 0x1002'+suffix+': {\n    recomp_call(c, 0x9999u);\n    recomp_jump(c, 0x1000u); return;\n'+last+'\n')
+    linked=link_switches(src)
+    assert 'goto local_0x1002;' in linked
+    assert 'goto local_0x1000;' not in linked
+    assert 'recomp_jump(c, 0x1000u); return;' in linked
+    assert 'local_0x1002: {' in linked
+    assert link_switches(src.replace('0x1002u); return;', '0x9999u); return;')).count('goto local_')==0

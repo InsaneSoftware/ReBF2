@@ -26,12 +26,7 @@ def lower_call(body):
     return body[:tail.start()] + f'        c->eip = {target}; return;\n    }}\n'
 
 
-def chain(source, manifest=None, groups=None, hints=None, external=False, public_sizes=None):
-    prefix, boundary, lookup = source.partition('using Block = void(*)(X86*);')
-    matches = list(block.finditer(prefix))
-    if not matches or not boundary or block.sub('', prefix).strip() != '#include "x86.h"\n#include "intrinsics.h"':
-        raise ValueError('unexpected block file')
-    result = [prefix[:matches[0].start()], '''
+next_helper = '''
 extern unsigned bf2_left, last_pc, fault;
 static inline bool bf2_next(X86* c, unsigned target) {
     c->eip = target;
@@ -41,7 +36,15 @@ static inline bool bf2_next(X86* c, unsigned target) {
     last_pc=target;
     return true;
 }
-''']
+'''
+
+
+def chain(source, manifest=None, groups=None, hints=None, external=False, public_sizes=None):
+    prefix, boundary, lookup = source.partition('using Block = void(*)(X86*);')
+    matches = list(block.finditer(prefix))
+    if not matches or not boundary or block.sub('', prefix).strip() != '#include "x86.h"\n#include "intrinsics.h"':
+        raise ValueError('unexpected block file')
+    result = [prefix[:matches[0].start()], next_helper]
     shortcuts = verified_loops(matches)
     if manifest and 'void fn_0083a340(' in source and directory_matches(manifest):
         shortcuts['0083a340'] = directory_walk
@@ -503,3 +506,45 @@ def verified_prefixes(group):
     }}
 """
     return result
+
+
+# Some exports already group blocks in a switch. Keep their original
+# group names and lookup tables, including any internal instruction labels.
+switch_group = re.compile(
+    r'^void fn_[0-9a-f]{8}\(X86 \*RECOMP_CTX c\) \{ switch\(c->eip\)\s*\{'
+    r'.*?^([}] return; )?default: __builtin_trap\(\); } ?}', re.M | re.S)
+switch_case = re.compile(r'(?:^return; |^|(?<=switch\(c->eip\)\{ ))case (0x[0-9a-f]+)u?: \{',re.M)
+
+
+def link_switches(source):
+    if 'void fn_' not in source or 'switch(c->eip)' not in source:
+        return source
+    include='#include "x86.h"\n#include "intrinsics.h"\n'
+    if not source.startswith(include):
+        raise ValueError('unexpected switch headers')
+
+    def rewrite(match):
+        group=match[0]
+        cases=list(switch_case.finditer(group))
+        labels={m[1] for m in cases}
+        if not cases or len(labels)!=len(cases):
+            raise ValueError('unexpected switch cases')
+        def link(edge):
+            if edge[1] not in labels:
+                return edge[0]
+            return f'if (bf2_next(c,{edge[1]}u)) goto local_{edge[1]}; return;'
+
+        pieces=[group[:cases[0].start()]]
+        for i,m in enumerate(cases):
+            end=cases[i+1].start() if i+1<len(cases) else len(group)
+            body=group[m.end():end]
+            # A CALL's synthetic continuation must still be discarded by
+            # the driver. Leave the entire case unchanged if it has a CALL.
+            if 'recomp_call(' not in body and 'recomp_shim_call(' not in body:
+                body=jump.sub(link,body)
+            pieces.append(m[0][:-1]+'local_'+m[1]+': {'+body)
+        return ''.join(pieces)
+    result,n=switch_group.subn(rewrite,source[len(include):])
+    if not n or n!=source.count('void fn_'):
+        raise ValueError('unrecognized switch group')
+    return include+next_helper+result
