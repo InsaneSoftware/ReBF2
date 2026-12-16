@@ -108,6 +108,69 @@ static inline bool bf2_next(X86* c, unsigned target) {
 # That CMP replaces all arithmetic flags. The entry PC has already been
 # charged by the caller, so last_pc stays unchanged. Fall back to the
 # translated instructions for partial trips, exits and unknown revisions.
+# These blocks span original translation units. Keep them eligible
+# for hot grouping and only apply when a chunk has the entire sequence.
+overlay_loops = [
+    (('00c154cd','00c154d7','00c154ee','00c154fc','00c15515',
+      '00c04fb8','00c04ba2','00c04baa','00c04bb7','00c04fc0',
+      '00c04fc9','00c049f9','00c04a02','00c04a14'),
+     'b9cec3fc482509bed0fd9f1a3445eb0551a75ba48af9e5e01dae70ca275aa027', """
+        // Stream extraction including the two nested streambuf calls.
+        // Keep the terminating byte and any underflow on the original path.
+        auto extract=[&](){
+            constexpr unsigned limit=0x40000000u;
+            unsigned sp=c->r[4],bp=c->r[5],stream=c->r[6],ch=c->r[0];
+            if (bf2_left<14 || ch>255 || ch==c->r[7] ||
+                sp<GUEST_STACK_TOP-GUEST_STACK_SIZE+12 || bp<sp ||
+                bp>GUEST_STACK_TOP-16 || stream>limit-8) return;
+            unsigned vtable=rd32(stream);
+            if (vtable>limit-8) return;
+            unsigned slot=stream+rd32(vtable+4)+40;
+            if (slot>limit-4) return;
+            unsigned buf=rd32(slot);
+            if (buf>limit-52) return;
+            unsigned cursor=rd32(buf+32),remaining=rd32(buf+48);
+            if (cursor>limit-4 || remaining>limit-4) return;
+            unsigned src=rd32(cursor),n=rd32(remaining);
+            unsigned dst=rd32(bp+8),room=rd32(bp+12);
+            if (!src || src>=limit || n<2 || n>limit-src ||
+                room<2 || room>0x7fffffffu) return;
+            unsigned count=bf2_left/14u;
+            if (count>=n) count=n-1;
+            if (count>=room) count=room-1;
+            if (dst>limit-count) return;
+            // Only batch when writes cannot affect the pointers, counters
+            // or input. In particular, a guest may read into its own stack.
+            struct Span { unsigned start, size; };
+            const Span spans[]={{sp-12,12},{bp+8,8},{stream+4,4},
+                {cursor,4},{remaining,4},{dst,count},{src,count+1},
+                {stream,4},{vtable+4,4},{slot,4},{buf+32,4},{buf+48,4}};
+            for (unsigned i=0;i<6;i++)
+                for (unsigned j=i+1;j<12;j++)
+                    if (spans[i].start<spans[j].start+spans[j].size &&
+                        spans[j].start<spans[i].start+spans[i].size) return;
+            unsigned used=0;
+            do {
+                wr8(dst+used,ch);
+                ch=rd8(src+(++used));
+            } while (used<count && ch!=c->r[7]);
+            wr32(bp+8,dst+used);
+            wr32(bp+12,room-used);
+            wr32(stream+4,rd32(stream+4)+used);
+            wr32(cursor,src+used);
+            wr32(remaining,n-used);
+            wr32(sp-4,0xc15515u);
+            wr32(sp-8,stream);
+            wr32(sp-12,0xc04fc0u);
+            c->r[0]=ch;
+            c->r[1]=buf;
+            c->r[2]=src+used;
+            bf2_left-=14*used;
+        };
+        extract();
+"""),
+]
+
 loops = [
     (('0083a356','0083a35a','0083a35e'),
      '9754c9d67bbbe6fdac1649d9dd6aee9d59f74af85f467d65b9de9147dbd29086', """
@@ -263,7 +326,7 @@ loops = [
 def verified_loops(matches):
     bodies = {m[1]: m[0] for m in matches}
     result = {}
-    for pcs, digest, code in loops:
+    for pcs, digest, code in loops + overlay_loops:
         if pcs[0] not in bodies:
             continue
         source = ''.join(bodies.get(pc, '') for pc in pcs)
