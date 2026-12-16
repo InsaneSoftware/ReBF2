@@ -3,7 +3,7 @@ import {timing} from './timing.mjs'
 import {profiles,localAccount} from './profiles.mjs'
 import {load} from './boot.mjs'
 import {initialize} from './gpu.mjs'
-self.onmessage=async ({data:{canvas,threadedGPU,play,benchmark,profileCPU,profileTime,costProfile,sceneCapture,continueAfterCapture,smoke,replayMode,d3dx,frameLimit,account,beforeReload,oman,control,longRun,audioEnabled}})=>{
+self.onmessage=async ({data:{canvas,threadedGPU,play,benchmark,splitLoading,profileCPU,profileTime,costProfile,sceneCapture,continueAfterCapture,smoke,replayMode,d3dx,frameLimit,account,beforeReload,oman,control,longRun,audioEnabled}})=>{
 try {
     const profile=profileCPU||profileTime?{time:!!profileTime,cost:!!costProfile,reads:0,bytes:0,readMs:0}:undefined
     const started=performance.now()
@@ -89,6 +89,7 @@ try {
     // a localhost round trip or nested timer clamping.
     const yieldInput=()=>globalThis.scheduler?.yield?.()??new Promise(done=>setTimeout(done,0))
     let presented=0,sceneFrames=0,benchAt=0,benchResult
+    let selectionFrame
     const cadence=timing(0)
     const frame=control?async ex=>{
         const number=ex.stats.presents
@@ -150,8 +151,12 @@ try {
             }
             clicks=await (await fetch('./snapshot',{method:'POST',headers,body})).json()
             if(clicks==='stop')return true
+            // Optional CPU sampling windows, relative to selection. Keep
+            // the ordinary layout-training profile as a single loading stage.
+            if(splitLoading&&profile&&selectionFrame&&[45,60,75,90].includes(number-selectionFrame))
+                vm.measure('selection+'+(number-selectionFrame))
             if(profile&&Array.isArray(clicks)&&clicks.length){
-                if(clicks[0][0]===726)vm.measure("menu")
+                if(clicks[0][0]===726){selectionFrame=number;vm.measure("menu")}
                 if(clicks[0].code==="Escape")vm.measure("loading")
             }
             if(benchmark&&clicks.benchmark){benchAt=number;clicks=clicks.clicks}
