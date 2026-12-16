@@ -1,0 +1,1315 @@
+{
+  "diagnostics": [
+    {
+      "name": "inline1",
+      "benchResult": {
+        "from": 900,
+        "to": 1500,
+        "elapsed": 13346.89999999106,
+        "fps": 44.954259041455465,
+        "steps": 762593472,
+        "draws": 149761,
+        "presents": 601,
+        "intervals": 600,
+        "p50Ms": 22.900000005960464,
+        "p95Ms": 29.899999991059303,
+        "p99Ms": 35.79999999701977
+      },
+      "workBands": [
+        {
+          "lower": 600000,
+          "upperExclusive": 800000,
+          "frames": 164,
+          "within120Hz": 0,
+          "average": {
+            "ms": 13.688414633364939,
+            "steps": 742577.6951219512,
+            "draws": 244.15243902439025,
+            "wasm": 11.53414634142707,
+            "host": 0.5012195126675978,
+            "switching": 0.056097561084642644,
+            "remaining": 1.5969512181856282
+          }
+        },
+        {
+          "lower": 800000,
+          "upperExclusive": 1000000,
+          "frames": 40,
+          "within120Hz": 0,
+          "average": {
+            "ms": 14.2875,
+            "steps": 872742.825,
+            "draws": 252.3,
+            "wasm": 12.734999997913837,
+            "host": 0.5325000002980232,
+            "switching": 0.042500000447034836,
+            "remaining": 0.9775000013411045
+          }
+        },
+        {
+          "lower": 1000000,
+          "upperExclusive": 1200000,
+          "frames": 52,
+          "within120Hz": 0,
+          "average": {
+            "ms": 21.903846153273033,
+            "steps": 1167220.1923076923,
+            "draws": 245.69230769230768,
+            "wasm": 18.42307692565597,
+            "host": 1.0576923062595038,
+            "switching": 0.08269230677531315,
+            "remaining": 2.3403846145822453
+          }
+        },
+        {
+          "lower": 1200000,
+          "upperExclusive": 1400000,
+          "frames": 123,
+          "within120Hz": 0,
+          "average": {
+            "ms": 23.021138212060542,
+            "steps": 1284317.3902439023,
+            "draws": 246.96747967479675,
+            "wasm": 19.66666666812044,
+            "host": 1.1699186989931556,
+            "switching": 0.09268292821035153,
+            "remaining": 2.091869916736595
+          }
+        },
+        {
+          "lower": 1400000,
+          "upperExclusive": 1600000,
+          "frames": 97,
+          "within120Hz": 0,
+          "average": {
+            "ms": 25.222680413077786,
+            "steps": 1512951.3711340206,
+            "draws": 246.8659793814433,
+            "wasm": 21.995876288905585,
+            "host": 1.321649484874047,
+            "switching": 0.07938144271521225,
+            "remaining": 1.8257731965829416
+          }
+        },
+        {
+          "lower": 1600000,
+          "upperExclusive": 1800000,
+          "frames": 57,
+          "within120Hz": 0,
+          "average": {
+            "ms": 26.8350877194551,
+            "steps": 1671436.8596491227,
+            "draws": 250.71929824561403,
+            "wasm": 23.673684208016645,
+            "host": 1.4666666686534882,
+            "switching": 0.0982456147147898,
+            "remaining": 1.5964912280701755
+          }
+        },
+        {
+          "lower": 1800000,
+          "upperExclusive": 2000000,
+          "frames": 23,
+          "within120Hz": 0,
+          "average": {
+            "ms": 28.773913042052932,
+            "steps": 1916921.1304347827,
+            "draws": 267.0869565217391,
+            "wasm": 25.19130434160647,
+            "host": 1.5391304421684016,
+            "switching": 0.0913043482148129,
+            "remaining": 1.952173910063246
+          }
+        },
+        {
+          "lower": 2000000,
+          "upperExclusive": 2200000,
+          "frames": 32,
+          "within120Hz": 0,
+          "average": {
+            "ms": 29.000000000931323,
+            "steps": 2075823.875,
+            "draws": 274.875,
+            "wasm": 25.768749992828816,
+            "host": 1.4250000067986548,
+            "switching": 0.09062499878928065,
+            "remaining": 1.715625002514571
+          }
+        },
+        {
+          "lower": 2200000,
+          "upperExclusive": 2400000,
+          "frames": 9,
+          "within120Hz": 0,
+          "average": {
+            "ms": 29.188888889220024,
+            "steps": 2286008.222222222,
+            "draws": 274.8888888888889,
+            "wasm": 26.46666666203075,
+            "host": 1.3333333383003871,
+            "switching": 0.11111110779974195,
+            "remaining": 1.2777777810891469
+          }
+        },
+        {
+          "lower": 2400000,
+          "upperExclusive": 2600000,
+          "frames": 1,
+          "within120Hz": 0,
+          "average": {
+            "ms": 33.099999994039536,
+            "steps": 2448135,
+            "draws": 275,
+            "wasm": 30.900000050663948,
+            "host": 1.0999999791383743,
+            "switching": 0.09999999403953552,
+            "remaining": 0.9999999701976776
+          }
+        },
+        {
+          "lower": 3200000,
+          "upperExclusive": 3400000,
+          "frames": 1,
+          "within120Hz": 0,
+          "average": {
+            "ms": 41.5,
+            "steps": 3314516,
+            "draws": 275,
+            "wasm": 38.70000000298023,
+            "host": 1.899999976158142,
+            "switching": 0,
+            "remaining": 0.9000000208616257
+          }
+        },
+        {
+          "lower": 8200000,
+          "upperExclusive": 8400000,
+          "frames": 1,
+          "within120Hz": 0,
+          "average": {
+            "ms": 656.5,
+            "steps": 8354069,
+            "draws": 275,
+            "wasm": 98.50000002980232,
+            "host": 4.599999934434891,
+            "switching": 0.6000000089406967,
+            "remaining": 552.8000000268221
+          }
+        }
+      ],
+      "inline": [
+        {
+          "name": "IDirect3DDevice9!SetVertexShaderConstantF",
+          "calls": 322723,
+          "ms": 238.70000010728836
+        },
+        {
+          "name": "IDirect3DDevice9!SetStreamSource",
+          "calls": 134011,
+          "ms": 115.49999986588955
+        },
+        {
+          "name": "IDirect3DDevice9!SetTexture",
+          "calls": 96119,
+          "ms": 89.1000003516674
+        },
+        {
+          "name": "IDirect3DDevice9!SetRenderState",
+          "calls": 56469,
+          "ms": 80.4999997317791
+        },
+        {
+          "name": "IDirect3DDevice9!DrawIndexedPrimitive",
+          "calls": 149761,
+          "ms": 75.39999997615814
+        },
+        {
+          "name": "IDirect3DTexture9!AddRef",
+          "calls": 279748,
+          "ms": 58.49999997019768
+        },
+        {
+          "name": "IDirect3DDevice9!SetSamplerState",
+          "calls": 69593,
+          "ms": 49.99999991059303
+        },
+        {
+          "name": "IDirect3DTexture9!Release",
+          "calls": 280571,
+          "ms": 47.99999997019768
+        },
+        {
+          "name": "IDirect3DDevice9!SetIndices",
+          "calls": 62468,
+          "ms": 41.600000128149986
+        },
+        {
+          "name": "IDirect3DDevice9!SetPixelShaderConstantF",
+          "calls": 94696,
+          "ms": 31.700000122189522
+        },
+        {
+          "name": "IDirect3DDevice9!SetVertexShader",
+          "calls": 19925,
+          "ms": 24.299999877810478
+        },
+        {
+          "name": "alloc",
+          "calls": 83126,
+          "ms": 23.900000020861626
+        },
+        {
+          "name": "IDirect3DDevice9!SetVertexDeclaration",
+          "calls": 14821,
+          "ms": 14.700000002980232
+        },
+        {
+          "name": "release",
+          "calls": 82709,
+          "ms": 14.600000128149986
+        },
+        {
+          "name": "IDirect3DDevice9!SetPixelShader",
+          "calls": 19925,
+          "ms": 14.30000002682209
+        },
+        {
+          "name": "IDirect3DDevice9!DrawPrimitive",
+          "calls": 22628,
+          "ms": 12
+        },
+        {
+          "name": "IDirect3DDevice9!SetTextureStageState",
+          "calls": 3600,
+          "ms": 3.19999997317791
+        },
+        {
+          "name": "IDirect3DCubeTexture9!Release",
+          "calls": 1200,
+          "ms": 0.19999998807907104
+        },
+        {
+          "name": "IDirect3DCubeTexture9!AddRef",
+          "calls": 1200,
+          "ms": 0.10000000894069672
+        }
+      ],
+      "fences": {
+        "samples": 600,
+        "ready": 114,
+        "fenceMs": 1133.400634765625,
+        "beforeWaitMs": 101.558837890625,
+        "remainingMs": 1059.552978515625,
+        "observedMs": 1073.90234375
+      },
+      "threads": {
+        "1": {
+          "ms": 11064.499999761581,
+          "steps": 762579532,
+          "runs": 265325
+        },
+        "3": {
+          "ms": 0.09999999403953552,
+          "steps": 260,
+          "runs": 26
+        },
+        "4": {
+          "ms": 0.29999999701976776,
+          "steps": 260,
+          "runs": 20
+        },
+        "6": {
+          "ms": 6.400000020861626,
+          "steps": 13420,
+          "runs": 2440
+        }
+      },
+      "average": {
+        "ms": 22.2446666666617,
+        "steps": 1270989.12,
+        "draws": 249.60166666666666,
+        "wasm": 18.45216666628917,
+        "host": 1.024666667431593,
+        "switching": 0.07766666680574418,
+        "remaining": 2.690166666135192
+      },
+      "slowestPercent": {
+        "ms": 143.70000000049671,
+        "steps": 3124499.6666666665,
+        "draws": 259.6666666666667,
+        "wasm": 42.61666666467985,
+        "host": 3.216666648785273,
+        "switching": 0.16666666915019354,
+        "remaining": 97.7000000178814
+      },
+      "slowestDecile": {
+        "ms": 41.61999999955297,
+        "steps": 2008044.4,
+        "draws": 263.26666666666665,
+        "wasm": 27.77999999995033,
+        "host": 1.7799999999503295,
+        "switching": 0.12333333268761634,
+        "remaining": 11.93666666696469
+      },
+      "fasterHalf": {
+        "ms": 16.06266666635871,
+        "steps": 917752.6366666667,
+        "draws": 246.71666666666667,
+        "wasm": 13.795000000099341,
+        "host": 0.6543333337207635,
+        "switching": 0.06166666681567828,
+        "remaining": 1.5516666657229266
+      },
+      "pending": [
+        {
+          "name": "Present",
+          "calls": 600,
+          "ms": 365.8000000566244
+        },
+        {
+          "name": "GetData",
+          "calls": 599,
+          "ms": 1075.4000000208616
+        }
+      ]
+    },
+    {
+      "name": "inline2",
+      "benchResult": {
+        "from": 900,
+        "to": 1500,
+        "elapsed": 11831.29999999702,
+        "fps": 50.71293940650234,
+        "steps": 736577960,
+        "draws": 149991,
+        "presents": 601,
+        "intervals": 600,
+        "p50Ms": 21.599999994039536,
+        "p95Ms": 27.400000005960464,
+        "p99Ms": 31.400000005960464
+      },
+      "workBands": [
+        {
+          "lower": 600000,
+          "upperExclusive": 800000,
+          "frames": 122,
+          "within120Hz": 0,
+          "average": {
+            "ms": 13.134426229679194,
+            "steps": 757106.7704918033,
+            "draws": 244.45901639344262,
+            "wasm": 11.026229507121883,
+            "host": 0.4819672144338733,
+            "switching": 0.05737704856962454,
+            "remaining": 1.5688524595538125
+          }
+        },
+        {
+          "lower": 800000,
+          "upperExclusive": 1000000,
+          "frames": 85,
+          "within120Hz": 0,
+          "average": {
+            "ms": 13.716470587779494,
+            "steps": 896505.3176470589,
+            "draws": 251.03529411764706,
+            "wasm": 12.110588235890164,
+            "host": 0.4564705880249248,
+            "switching": 0.04470588266849518,
+            "remaining": 1.1047058811959098
+          }
+        },
+        {
+          "lower": 1000000,
+          "upperExclusive": 1200000,
+          "frames": 61,
+          "within120Hz": 0,
+          "average": {
+            "ms": 16.891803278786238,
+            "steps": 1089978,
+            "draws": 254.5737704918033,
+            "wasm": 14.865573770687229,
+            "host": 0.6885245916296224,
+            "switching": 0.042622950721959596,
+            "remaining": 1.2950819657474268
+          }
+        },
+        {
+          "lower": 1200000,
+          "upperExclusive": 1400000,
+          "frames": 111,
+          "within120Hz": 0,
+          "average": {
+            "ms": 22.629729729380692,
+            "steps": 1298915.198198198,
+            "draws": 245.21621621621622,
+            "wasm": 19.72612613157646,
+            "host": 1.0873873845950977,
+            "switching": 0.07477477407670235,
+            "remaining": 1.7414414391324327
+          }
+        },
+        {
+          "lower": 1400000,
+          "upperExclusive": 1600000,
+          "frames": 97,
+          "within120Hz": 0,
+          "average": {
+            "ms": 24.222680413077786,
+            "steps": 1500830.4948453608,
+            "draws": 247.55670103092783,
+            "wasm": 21.1278350536049,
+            "host": 1.182474224991405,
+            "switching": 0.08350515457772717,
+            "remaining": 1.828865979903752
+          }
+        },
+        {
+          "lower": 1600000,
+          "upperExclusive": 1800000,
+          "frames": 108,
+          "within120Hz": 0,
+          "average": {
+            "ms": 25.212037036954253,
+            "steps": 1679335.7222222222,
+            "draws": 258.537037037037,
+            "wasm": 22.383333333112574,
+            "host": 1.1703703709774547,
+            "switching": 0.09351851804940789,
+            "remaining": 1.5648148148148149
+          }
+        },
+        {
+          "lower": 1800000,
+          "upperExclusive": 2000000,
+          "frames": 15,
+          "within120Hz": 0,
+          "average": {
+            "ms": 27.57333333293597,
+            "steps": 1874357,
+            "draws": 260.1333333333333,
+            "wasm": 23.833333340287208,
+            "host": 1.3666666597127914,
+            "switching": 0.09333333373069763,
+            "remaining": 2.2799999992052715
+          }
+        },
+        {
+          "lower": 2200000,
+          "upperExclusive": 2400000,
+          "frames": 1,
+          "within120Hz": 0,
+          "average": {
+            "ms": 34.5,
+            "steps": 2275566,
+            "draws": 244,
+            "wasm": 30.80000001192093,
+            "host": 1.6000000089406967,
+            "switching": 0.20000000298023224,
+            "remaining": 1.899999976158142
+          }
+        }
+      ],
+      "inline": [
+        {
+          "name": "IDirect3DDevice9!SetVertexShaderConstantF",
+          "calls": 324175,
+          "ms": 217.09999999403954
+        },
+        {
+          "name": "IDirect3DDevice9!SetStreamSource",
+          "calls": 134764,
+          "ms": 92
+        },
+        {
+          "name": "IDirect3DDevice9!DrawIndexedPrimitive",
+          "calls": 149991,
+          "ms": 72.10000011324883
+        },
+        {
+          "name": "IDirect3DDevice9!SetTexture",
+          "calls": 97290,
+          "ms": 60.99999976158142
+        },
+        {
+          "name": "IDirect3DDevice9!SetRenderState",
+          "calls": 56518,
+          "ms": 56.79999993741512
+        },
+        {
+          "name": "IDirect3DTexture9!AddRef",
+          "calls": 282978,
+          "ms": 50.30000019073486
+        },
+        {
+          "name": "IDirect3DTexture9!Release",
+          "calls": 283785,
+          "ms": 45.39999982714653
+        },
+        {
+          "name": "IDirect3DDevice9!SetIndices",
+          "calls": 62683,
+          "ms": 33.19999997317791
+        },
+        {
+          "name": "IDirect3DDevice9!SetSamplerState",
+          "calls": 69592,
+          "ms": 32.30000025033951
+        },
+        {
+          "name": "IDirect3DDevice9!SetPixelShaderConstantF",
+          "calls": 95173,
+          "ms": 29.5
+        },
+        {
+          "name": "alloc",
+          "calls": 80598,
+          "ms": 17.50000011920929
+        },
+        {
+          "name": "release",
+          "calls": 80395,
+          "ms": 13.999999985098839
+        },
+        {
+          "name": "IDirect3DDevice9!SetVertexShader",
+          "calls": 20178,
+          "ms": 13.000000044703484
+        },
+        {
+          "name": "IDirect3DDevice9!SetPixelShader",
+          "calls": 20178,
+          "ms": 11.200000151991844
+        },
+        {
+          "name": "IDirect3DDevice9!DrawPrimitive",
+          "calls": 23549,
+          "ms": 10.499999970197678
+        },
+        {
+          "name": "IDirect3DDevice9!SetVertexDeclaration",
+          "calls": 14654,
+          "ms": 9.999999910593033
+        },
+        {
+          "name": "IDirect3DDevice9!SetTextureStageState",
+          "calls": 3600,
+          "ms": 1.9999999850988388
+        },
+        {
+          "name": "IDirect3DCubeTexture9!Release",
+          "calls": 1200,
+          "ms": 0.4000000059604645
+        },
+        {
+          "name": "IDirect3DCubeTexture9!AddRef",
+          "calls": 1200,
+          "ms": 0.09999999403953552
+        }
+      ],
+      "fences": {
+        "samples": 1,
+        "ready": 0,
+        "fenceMs": 0,
+        "beforeWaitMs": -0.19970703125,
+        "remainingMs": 0.19970703125,
+        "observedMs": 0.099853515625
+      },
+      "threads": {
+        "1": {
+          "ms": 10319.700000792742,
+          "steps": 736565114,
+          "runs": 228201
+        },
+        "3": {
+          "ms": 0.10000000894069672,
+          "steps": 230,
+          "runs": 23
+        },
+        "4": {
+          "ms": 0.10000000894069672,
+          "steps": 208,
+          "runs": 16
+        },
+        "6": {
+          "ms": 6.200000017881393,
+          "steps": 12408,
+          "runs": 2256
+        }
+      },
+      "average": {
+        "ms": 19.718666666671634,
+        "steps": 1227629.9333333333,
+        "draws": 249.985,
+        "wasm": 17.210166668047506,
+        "host": 0.8724999995281298,
+        "switching": 0.06916666636864344,
+        "remaining": 1.5668333327273527
+      },
+      "slowestPercent": {
+        "ms": 33.86666666716337,
+        "steps": 1765170.5,
+        "draws": 249.66666666666666,
+        "wasm": 27.08333335320155,
+        "host": 1.9166666641831398,
+        "switching": 0.09999999900658925,
+        "remaining": 4.766666650772095
+      },
+      "slowestDecile": {
+        "ms": 28.33666666721304,
+        "steps": 1634699.6,
+        "draws": 254.4,
+        "wasm": 23.49000000655651,
+        "host": 1.368333326280117,
+        "switching": 0.10666666626930237,
+        "remaining": 3.371666668107112
+      },
+      "fasterHalf": {
+        "ms": 14.897333333194256,
+        "steps": 919249.78,
+        "draws": 248.44,
+        "wasm": 12.898666667938233,
+        "host": 0.5699999997019768,
+        "switching": 0.0513333331545194,
+        "remaining": 1.3773333323995272
+      },
+      "pending": [
+        {
+          "name": "Present",
+          "calls": 600,
+          "ms": 316.10000006854534
+        },
+        {
+          "name": "GetData",
+          "calls": 1767,
+          "ms": 474.89999987185
+        },
+        {
+          "name": "GetDataReady",
+          "calls": 30,
+          "ms": 0
+        }
+      ]
+    },
+    {
+      "name": "inline3",
+      "benchResult": {
+        "from": 915,
+        "to": 1515,
+        "elapsed": 11753.39999999106,
+        "fps": 51.04905814491606,
+        "steps": 716956097,
+        "draws": 150232,
+        "presents": 601,
+        "intervals": 600,
+        "p50Ms": 21.69999998807907,
+        "p95Ms": 26.399999991059303,
+        "p99Ms": 30.5
+      },
+      "workBands": [
+        {
+          "lower": 600000,
+          "upperExclusive": 800000,
+          "frames": 166,
+          "within120Hz": 0,
+          "average": {
+            "ms": 13.267469880092575,
+            "steps": 757658.8493975904,
+            "draws": 244,
+            "wasm": 11.169879519346967,
+            "host": 0.4596385529421898,
+            "switching": 0.05421686818800777,
+            "remaining": 1.5837349396154106
+          }
+        },
+        {
+          "lower": 800000,
+          "upperExclusive": 1000000,
+          "frames": 55,
+          "within120Hz": 0,
+          "average": {
+            "ms": 14.20181818143888,
+            "steps": 921774.490909091,
+            "draws": 255.72727272727272,
+            "wasm": 12.658181819319726,
+            "host": 0.5290909057313745,
+            "switching": 0.052727272022854196,
+            "remaining": 0.9618181843649257
+          }
+        },
+        {
+          "lower": 1000000,
+          "upperExclusive": 1200000,
+          "frames": 42,
+          "within120Hz": 0,
+          "average": {
+            "ms": 17.895238096160547,
+            "steps": 1151662.8333333333,
+            "draws": 261.45238095238096,
+            "wasm": 15.895238096160549,
+            "host": 0.7761904756937709,
+            "switching": 0.06904762025390353,
+            "remaining": 1.1547619040523256
+          }
+        },
+        {
+          "lower": 1200000,
+          "upperExclusive": 1400000,
+          "frames": 171,
+          "within120Hz": 0,
+          "average": {
+            "ms": 22.7409356720092,
+            "steps": 1291212.9532163742,
+            "draws": 244.140350877193,
+            "wasm": 19.695906432748536,
+            "host": 1.1988304071781928,
+            "switching": 0.07719298317069896,
+            "remaining": 1.7690058489117706
+          }
+        },
+        {
+          "lower": 1400000,
+          "upperExclusive": 1600000,
+          "frames": 84,
+          "within120Hz": 0,
+          "average": {
+            "ms": 24.12142857146405,
+            "steps": 1506426.7738095238,
+            "draws": 252.4047619047619,
+            "wasm": 21.359523811865422,
+            "host": 1.2607142843660855,
+            "switching": 0.07499999907754716,
+            "remaining": 1.4261904761549973
+          }
+        },
+        {
+          "lower": 1600000,
+          "upperExclusive": 1800000,
+          "frames": 51,
+          "within120Hz": 0,
+          "average": {
+            "ms": 25.57843137254902,
+            "steps": 1706264.862745098,
+            "draws": 261.8235294117647,
+            "wasm": 22.743137253850115,
+            "host": 1.4764705893455767,
+            "switching": 0.09803921568627451,
+            "remaining": 1.2607843136670542
+          }
+        },
+        {
+          "lower": 1800000,
+          "upperExclusive": 2000000,
+          "frames": 29,
+          "within120Hz": 0,
+          "average": {
+            "ms": 25.717241378179914,
+            "steps": 1851118.0344827587,
+            "draws": 270.1034482758621,
+            "wasm": 23.193103455777827,
+            "host": 1.3344827525574585,
+            "switching": 0.0965517240351644,
+            "remaining": 1.093103445809463
+          }
+        },
+        {
+          "lower": 2000000,
+          "upperExclusive": 2200000,
+          "frames": 2,
+          "within120Hz": 0,
+          "average": {
+            "ms": 26.549999997019768,
+            "steps": 2039048.5,
+            "draws": 273,
+            "wasm": 24.49999998509884,
+            "host": 1.4500000104308128,
+            "switching": 0.05000000447034836,
+            "remaining": 0.5499999970197678
+          }
+        }
+      ],
+      "inline": [
+        {
+          "name": "IDirect3DDevice9!SetVertexShaderConstantF",
+          "calls": 324474,
+          "ms": 199.30000033974648
+        },
+        {
+          "name": "IDirect3DDevice9!SetStreamSource",
+          "calls": 134023,
+          "ms": 98.10000015795231
+        },
+        {
+          "name": "IDirect3DDevice9!DrawIndexedPrimitive",
+          "calls": 150232,
+          "ms": 92.60000045597553
+        },
+        {
+          "name": "IDirect3DDevice9!SetTexture",
+          "calls": 97209,
+          "ms": 65.6999998241663
+        },
+        {
+          "name": "IDirect3DDevice9!SetRenderState",
+          "calls": 56505,
+          "ms": 61.39999993145466
+        },
+        {
+          "name": "IDirect3DTexture9!AddRef",
+          "calls": 283593,
+          "ms": 56.09999990463257
+        },
+        {
+          "name": "IDirect3DTexture9!Release",
+          "calls": 284334,
+          "ms": 45.500000074505806
+        },
+        {
+          "name": "IDirect3DDevice9!SetSamplerState",
+          "calls": 68384,
+          "ms": 30.80000002682209
+        },
+        {
+          "name": "IDirect3DDevice9!SetIndices",
+          "calls": 62642,
+          "ms": 29.799999862909317
+        },
+        {
+          "name": "IDirect3DDevice9!SetPixelShaderConstantF",
+          "calls": 95013,
+          "ms": 25.199999749660492
+        },
+        {
+          "name": "alloc",
+          "calls": 79218,
+          "ms": 16.799999997019768
+        },
+        {
+          "name": "release",
+          "calls": 78797,
+          "ms": 14.900000005960464
+        },
+        {
+          "name": "IDirect3DDevice9!SetVertexShader",
+          "calls": 19889,
+          "ms": 14.400000035762787
+        },
+        {
+          "name": "IDirect3DDevice9!SetVertexDeclaration",
+          "calls": 14864,
+          "ms": 13.299999922513962
+        },
+        {
+          "name": "IDirect3DDevice9!DrawPrimitive",
+          "calls": 23404,
+          "ms": 11.39999994635582
+        },
+        {
+          "name": "IDirect3DDevice9!SetPixelShader",
+          "calls": 19889,
+          "ms": 9.200000017881393
+        },
+        {
+          "name": "IDirect3DDevice9!SetTextureStageState",
+          "calls": 3600,
+          "ms": 2.6999999582767487
+        },
+        {
+          "name": "IDirect3DCubeTexture9!Release",
+          "calls": 1200,
+          "ms": 0.19999998807907104
+        },
+        {
+          "name": "IDirect3DCubeTexture9!AddRef",
+          "calls": 1200,
+          "ms": 0.09999999403953552
+        }
+      ],
+      "fences": {
+        "samples": 600,
+        "ready": 129,
+        "fenceMs": 471.299560546875,
+        "beforeWaitMs": 145.19580078125,
+        "remainingMs": 348.802978515625,
+        "observedMs": 406.00146484375
+      },
+      "threads": {
+        "1": {
+          "ms": 10255.500000610948,
+          "steps": 716943285,
+          "runs": 256125
+        },
+        "3": {
+          "ms": 0.20000000298023224,
+          "steps": 240,
+          "runs": 24
+        },
+        "4": {
+          "ms": 0,
+          "steps": 208,
+          "runs": 16
+        },
+        "6": {
+          "ms": 6.000000029802322,
+          "steps": 12364,
+          "runs": 2248
+        }
+      },
+      "average": {
+        "ms": 19.5889999999851,
+        "steps": 1194926.8283333334,
+        "draws": 250.38666666666666,
+        "wasm": 17.102833334406217,
+        "host": 0.94299999833107,
+        "switching": 0.07033333363632362,
+        "remaining": 1.4728333336114883
+      },
+      "slowestPercent": {
+        "ms": 34.65000000099341,
+        "steps": 1686523.8333333333,
+        "draws": 247.33333333333334,
+        "wasm": 27.44999999552965,
+        "host": 3.0833333308498063,
+        "switching": 0.06666666766007741,
+        "remaining": 4.0500000069538755
+      },
+      "slowestDecile": {
+        "ms": 27.389999999602637,
+        "steps": 1589568.25,
+        "draws": 254.65,
+        "wasm": 23.72833333487312,
+        "host": 1.5816666647791862,
+        "switching": 0.09666666636864345,
+        "remaining": 1.983333333581686
+      },
+      "fasterHalf": {
+        "ms": 15.019000000307956,
+        "steps": 909178.6633333333,
+        "draws": 248.55333333333334,
+        "wasm": 12.95166666790843,
+        "host": 0.5873333316544692,
+        "switching": 0.059666667232910794,
+        "remaining": 1.4203333335121473
+      },
+      "pending": [
+        {
+          "name": "Present",
+          "calls": 600,
+          "ms": 270.00000008940697
+        },
+        {
+          "name": "GetData",
+          "calls": 1742,
+          "ms": 438.4000001102686
+        },
+        {
+          "name": "GetDataReady",
+          "calls": 55,
+          "ms": 0.10000000894069672
+        }
+      ]
+    }
+  ],
+  "runs": [
+    {
+      "name": "state1",
+      "demand": {
+        "reads": 502,
+        "bytes": 369897181,
+        "readMs": 2404.7000000029802,
+        "steps": 7950046586
+      },
+      "launchToFirstFrameMs": 13096.560500000001,
+      "selectionToJoinMs": 52168.90000000596,
+      "gameplay": {
+        "from": 915,
+        "to": 1515,
+        "elapsed": 11366.60000000894,
+        "fps": 52.78623335030071,
+        "steps": 793869064,
+        "draws": 130895,
+        "presents": 601,
+        "intervals": 600,
+        "p50Ms": 21.399999991059303,
+        "p95Ms": 25.299999997019768,
+        "p99Ms": 28.400000005960464
+      },
+      "meets": {
+        "startup": true,
+        "load": true,
+        "fps": false
+      },
+      "firstFrame": "3a72193fb9344f76f71b63c3496a84e4a516f663c151c9e5ee1a827fa2ba5790",
+      "startup": {
+        "compileMs": 1165,
+        "prefetchBytes": 33447568,
+        "readyMs": 1278.7999999970198
+      },
+      "peakTreeRSSKiB": 2034336,
+      "input": {
+        "mouse": {
+          "queued": 9,
+          "read": 9,
+          "dropped": 0,
+          "polls": 1032
+        },
+        "keyboard": {
+          "queued": 6,
+          "read": 6,
+          "dropped": 0,
+          "polls": 1156
+        }
+      },
+      "audio": {
+        "uploads": 2756,
+        "bytes": 57431084,
+        "plays": 255,
+        "errors": 0,
+        "signalBuffers": 2756,
+        "listenerGain": 1,
+        "maxPlayingGain": 1
+      },
+      "offlineAudio": {
+        "peak": 0.32827770709991455,
+        "nonzero": 959998,
+        "rate": 48000,
+        "frames": 480000
+      },
+      "gpu": {
+        "shadersTranslated": 1189,
+        "shaderTranslationFailures": 0,
+        "drawCalls": 65055,
+        "indexedDrawCalls": 226494,
+        "presents": 1515,
+        "programCacheHits": 29042,
+        "programBuilds": 262507
+      },
+      "errors": []
+    },
+    {
+      "name": "state2",
+      "demand": {
+        "reads": 502,
+        "bytes": 369897181,
+        "readMs": 2923.3999999910593,
+        "steps": 7953742117
+      },
+      "launchToFirstFrameMs": 13269.9995,
+      "selectionToJoinMs": 54128.29999999702,
+      "gameplay": {
+        "from": 915,
+        "to": 1515,
+        "elapsed": 7333.5,
+        "fps": 81.81632235631008,
+        "steps": 351823622,
+        "draws": 54600,
+        "presents": 601,
+        "intervals": 600,
+        "p50Ms": 9.900000005960464,
+        "p95Ms": 20.200000002980232,
+        "p99Ms": 24.799999997019768
+      },
+      "meets": {
+        "startup": true,
+        "load": true,
+        "fps": false
+      },
+      "firstFrame": "3a72193fb9344f76f71b63c3496a84e4a516f663c151c9e5ee1a827fa2ba5790",
+      "startup": {
+        "compileMs": 1029.9000000059605,
+        "prefetchBytes": 33447568,
+        "readyMs": 1165.4000000059605
+      },
+      "peakTreeRSSKiB": 1917056,
+      "input": {
+        "mouse": {
+          "queued": 9,
+          "read": 9,
+          "dropped": 0,
+          "polls": 1032
+        },
+        "keyboard": {
+          "queued": 6,
+          "read": 6,
+          "dropped": 0,
+          "polls": 1156
+        }
+      },
+      "audio": {
+        "uploads": 2700,
+        "bytes": 57355184,
+        "plays": 264,
+        "errors": 0,
+        "signalBuffers": 2700,
+        "listenerGain": 1,
+        "maxPlayingGain": 1
+      },
+      "offlineAudio": {
+        "peak": 0.32827770709991455,
+        "nonzero": 959998,
+        "rate": 48000,
+        "frames": 480000
+      },
+      "gpu": {
+        "shadersTranslated": 1189,
+        "shaderTranslationFailures": 0,
+        "drawCalls": 54445,
+        "indexedDrawCalls": 125108,
+        "presents": 1515,
+        "programCacheHits": 28472,
+        "programBuilds": 151081
+      },
+      "errors": []
+    },
+    {
+      "name": "state3",
+      "demand": {
+        "reads": 502,
+        "bytes": 369897181,
+        "readMs": 2480.2999998778105,
+        "steps": 7951292206
+      },
+      "launchToFirstFrameMs": 12732.719708,
+      "selectionToJoinMs": 52369.10000000894,
+      "gameplay": {
+        "from": 900,
+        "to": 1500,
+        "elapsed": 13257.199999988079,
+        "fps": 45.25842561027513,
+        "steps": 808625998,
+        "draws": 127672,
+        "presents": 601,
+        "intervals": 600,
+        "p50Ms": 22.200000002980232,
+        "p95Ms": 34.900000005960464,
+        "p99Ms": 55.400000005960464
+      },
+      "meets": {
+        "startup": true,
+        "load": true,
+        "fps": false
+      },
+      "firstFrame": "3a72193fb9344f76f71b63c3496a84e4a516f663c151c9e5ee1a827fa2ba5790",
+      "startup": {
+        "compileMs": 909.2000000029802,
+        "prefetchBytes": 33447568,
+        "readyMs": 1030.0999999940395
+      },
+      "peakTreeRSSKiB": 2137344,
+      "input": {
+        "mouse": {
+          "queued": 9,
+          "read": 9,
+          "dropped": 0,
+          "polls": 1017
+        },
+        "keyboard": {
+          "queued": 6,
+          "read": 6,
+          "dropped": 0,
+          "polls": 1142
+        }
+      },
+      "audio": {
+        "uploads": 2843,
+        "bytes": 57787948,
+        "plays": 384,
+        "errors": 0,
+        "signalBuffers": 2843,
+        "listenerGain": 1,
+        "maxPlayingGain": 1
+      },
+      "offlineAudio": {
+        "peak": 0.3839588165283203,
+        "nonzero": 959998,
+        "rate": 48000,
+        "frames": 480000
+      },
+      "gpu": {
+        "shadersTranslated": 1189,
+        "shaderTranslationFailures": 0,
+        "drawCalls": 64337,
+        "indexedDrawCalls": 219253,
+        "presents": 1500,
+        "programCacheHits": 29858,
+        "programBuilds": 253732
+      },
+      "errors": []
+    },
+    {
+      "name": "state4",
+      "demand": {
+        "reads": 502,
+        "bytes": 369897181,
+        "readMs": 2910.4999999552965,
+        "steps": 7952166916
+      },
+      "launchToFirstFrameMs": 11862.2435,
+      "selectionToJoinMs": 53170.90000000596,
+      "gameplay": {
+        "from": 915,
+        "to": 1515,
+        "elapsed": 11186.10000000894,
+        "fps": 53.63799715714328,
+        "steps": 756323390,
+        "draws": 129454,
+        "presents": 601,
+        "intervals": 600,
+        "p50Ms": 20.600000008940697,
+        "p95Ms": 25.200000002980232,
+        "p99Ms": 29.099999994039536
+      },
+      "meets": {
+        "startup": true,
+        "load": true,
+        "fps": false
+      },
+      "firstFrame": "3a72193fb9344f76f71b63c3496a84e4a516f663c151c9e5ee1a827fa2ba5790",
+      "startup": {
+        "compileMs": 838.7999999970198,
+        "prefetchBytes": 33447568,
+        "readyMs": 961.4000000059605
+      },
+      "peakTreeRSSKiB": 2084432,
+      "input": {
+        "mouse": {
+          "queued": 9,
+          "read": 9,
+          "dropped": 0,
+          "polls": 1032
+        },
+        "keyboard": {
+          "queued": 6,
+          "read": 6,
+          "dropped": 0,
+          "polls": 1155
+        }
+      },
+      "audio": {
+        "uploads": 2795,
+        "bytes": 57680686,
+        "plays": 371,
+        "errors": 0,
+        "signalBuffers": 2795,
+        "listenerGain": 1,
+        "maxPlayingGain": 1
+      },
+      "offlineAudio": {
+        "peak": 0.3425188660621643,
+        "nonzero": 959998,
+        "rate": 48000,
+        "frames": 480000
+      },
+      "gpu": {
+        "shadersTranslated": 1189,
+        "shaderTranslationFailures": 0,
+        "drawCalls": 63654,
+        "indexedDrawCalls": 225322,
+        "presents": 1515,
+        "programCacheHits": 30407,
+        "programBuilds": 258569
+      },
+      "errors": []
+    }
+  ]
+}
