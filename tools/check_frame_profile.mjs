@@ -31,6 +31,18 @@ assert.equal(frames.at(-1).number,benchResult.to)
 const ordered=[...frames].sort((a,b)=>b.ms-a.ms)
 const average=rows=>Object.fromEntries(
     ['ms','steps','draws','wasm','host','switching','remaining'].map(k=>[k,sum(rows,f=>f[k])/rows.length]))
-console.log(JSON.stringify({benchResult,threads:Object.fromEntries(totals),average:average(frames),
+// Group by work, independent of how long the frame took. Keep these
+// counts diagnostic only, since profiling adds overhead.
+const bySteps=new Map()
+for(const f of frames){
+    const lower=Math.floor(f.steps/200000)*200000
+    if(!bySteps.has(lower))bySteps.set(lower,[])
+    bySteps.get(lower).push(f)
+}
+const workBands=[...bySteps].sort(([a],[b])=>a-b).map(([lower,rows])=>({
+    lower,upperExclusive:lower+200000,frames:rows.length,
+    within120Hz:rows.filter(f=>f.ms<=1000/120).length,average:average(rows)
+}))
+console.log(JSON.stringify({benchResult,workBands,threads:Object.fromEntries(totals),average:average(frames),
     slowestPercent:average(ordered.slice(0,6)),slowestDecile:average(ordered.slice(0,60)),
     fasterHalf:average(ordered.slice(300)),pending:profile.stages.at(-1).pending},null,2))
