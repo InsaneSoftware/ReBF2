@@ -36,6 +36,45 @@ assert.throws(()=>send('Unknown',payload),/no D9WG handler/)
 import {stateEncoder} from '../web/gpu.mjs'
 const protocol=require(root+'d9wg_protocol.js')
 const encodeState=stateEncoder(protocol)
+// Run the real program lookup and setters with only module creation stubbed.
+{
+    const device={streams:new Map(),vsConstF:new Float32Array(1024),psConstF:new Float32Array(896)}
+    const elements=[],pipeline={alphaTest:{enabled:false},depthEnabled:false}
+    const backend=Object.assign(Object.create(D3D9WebGPUExecutor.prototype),{
+        commandSerial:0,programSerial:0,uniformSerial:0,recordingOpcode:0,
+        options:{},debug:{},stats:{programBuilds:0,programCacheHits:0},
+        deviceState:()=>device,
+        buildProgramFor:()=>({vertexModule:{},fragmentModule:{}}),
+        onDrawIndexedPrimitive(){return this.programFor(device,elements,pipeline)},
+    })
+    const dispatch=directDispatch(backend,OP)
+    const draw=()=>dispatch('DrawIndexedPrimitive',Buffer.alloc(28))
+    const initial=draw()
+    for(const [stage,value,registers] of [['Vertex',91,device.vsConstF],['Pixel',42,device.psConstF]]){
+        const vector=Buffer.alloc(16)
+        vector.writeFloatLE(value,12)
+        const packet=encodeState('SetShaderConstantF',{device_handle:1,start_register:9,vector_count:1},vector)
+        const serial=backend.uniformSerial
+        dispatch('Set'+stage+'ShaderConstantF',packet.data)
+        assert.equal(draw(),initial)
+        assert.equal(registers[39],value)
+        assert.equal(backend.uniformSerial,serial+1)
+    }
+    dispatch('SetIndices',protocol.encode('SetIndices',{device_handle:1,buffer_handle:17}))
+    assert.equal(draw(),initial)
+    assert.equal(device.indexBufferHandle,17)
+    initial.fragmentModule._d9wgBroken=true
+    const repaired=draw()
+    assert.notEqual(repaired,initial)
+    dispatch('SetPixelShader',protocol.encode('SetShader',{device_handle:1,shader_handle:2}))
+    const changed=draw()
+    assert.notEqual(changed,repaired)
+    dispatch('SetVertexDeclaration',protocol.encode('SetVertexDeclaration',{device_handle:1,declaration_handle:8}))
+    assert.notEqual(draw(),changed)
+    assert.equal(backend.stats.programCacheHits,3)
+    assert.equal(backend.stats.programBuilds,4)
+}
+
 for(const schema of ['SetRenderState','SetSamplerState','SetTextureStageState','SetTexture',
     'SetStreamSource','SetStreamSourceFreq','SetIndices','SetShader','SetVertexDeclaration','SetShaderConstantF','DrawPrimitive','DrawIndexedPrimitive']){
     const fields=Object.keys(protocol.STRUCTS[schema].fields)

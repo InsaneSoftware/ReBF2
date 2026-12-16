@@ -15,12 +15,19 @@ export function directDispatch(executor,OP){
         if(!cached){
             const opcode=ops.get(name.toUpperCase()),handler=executor['on'+name]
             if(opcode===undefined||!handler)throw Error('no D9WG handler '+name)
-            cached={opcode,handler}
+            // The pinned D9WG setters update fixed-size register files
+            // or the index handle only. Neither changes program selection.
+            // Keep uniform invalidation for every constant update.
+            const dataOnly=name==='SetVertexShaderConstantF'||name==='SetPixelShaderConstantF'||name==='SetIndices'
+            cached={opcode,handler,dataOnly}
             resolved.set(name,cached)
         }
         const {opcode,handler}=cached
         if(opcode<OP.DRAW_PRIMITIVE||opcode>OP.DRAW_INDEXED_PRIMITIVE_UP){
-            executor.advanceDrawState(opcode,view,0)
+            if(cached.dataOnly){
+                ++executor.commandSerial
+                ++executor.uniformSerial
+            }else executor.advanceDrawState(opcode,view,0)
             return handler.call(executor,data,view,0,data.length,metadata)
         }
         // programFor only enables the backend's guarded program cache
