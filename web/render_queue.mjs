@@ -47,7 +47,17 @@ export function unpack(names,{data,add},accept){
     }
 }
 
-export async function threaded(canvas){
+export async function threaded(canvas,profile){
+    const records=[]
+    function recordStats(){
+        if(!profile?.time)return
+        const sample=records.splice(0)
+        return {samples:sample.length,ready:sample.filter(x=>x[1]<=x[2]).length,
+            fenceMs:sample.reduce((n,[s,f])=>n+f-s,0),
+            beforeWaitMs:sample.reduce((n,[s,,d])=>n+d-s,0),
+            remainingMs:sample.reduce((n,[,f,d])=>n+Math.max(0,f-d),0),
+            observedMs:sample.reduce((n,[,,d,r])=>n+r-d,0)}
+    }
     const renderer=new Worker(new URL('./render_worker.mjs',import.meta.url),{type:'module'})
     const post=(msg,transfer=[])=>renderer.postMessage(msg,transfer)
     const batch=batches(post)
@@ -122,10 +132,12 @@ export async function threaded(canvas){
     async function drain(){
         const wait=tail
         tail=undefined
-        await wait
+        const demand=profile?.time&&performance.timeOrigin+performance.now()
+        const finished=await wait
+        if(demand&&finished)records.push([executor.stats.submitted,finished,demand,performance.timeOrigin+performance.now()])
         if(failure)throw failure
     }
-    return {command,executor,drain,
+    return {command,executor,drain,recordStats,
         create(fields){batch.flush();post({op:'create',fields})},
         pixels:()=>request('pixels'),
         async verify(){

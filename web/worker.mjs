@@ -32,7 +32,7 @@ try {
     let capture
     const [gpu,compiled]=await Promise.all([
         threadedGPU&&!sceneCapture&&!smoke&&!replayMode?
-            import('./render_queue.mjs').then(m=>m.threaded(canvas)):
+            import('./render_queue.mjs').then(m=>m.threaded(canvas,profile)):
         initialize(canvas,sceneCapture?{record(name,data){capture?.record(name,data)}}:null),
         compile()
     ])
@@ -108,13 +108,13 @@ try {
             if(age===150)postMessage({frame:{number,cursor,clicks:[{dx:235,dy:0},{code:'KeyW',frames:35},{dx:165,dy:-10}]}})
             else if(age<300)postMessage({frame:{number,cursor,clicks:[]}})
             if(age===300){
-                if(profile)vm.measure("deploy")
+                if(profile){vm.measure("deploy");gpu.recordStats?.()}
                 benchResult={from:number,start:performance.now(),steps:vm.steps(),draws:ex.stats.indexedDrawCalls}
             }
             if(age>=300)cadence.present(performance.now())
             if(age===900){
                 const elapsed=performance.now()-benchResult.start
-                if(profile)vm.measure("game")
+                if(profile){vm.measure("game");profile.fences=gpu.recordStats?.()}
                 benchResult={from:benchResult.from,to:number,elapsed,fps:600000/elapsed,
                     steps:vm.steps()-benchResult.steps,draws:ex.stats.indexedDrawCalls-benchResult.draws,
                     ...cadence.report()}

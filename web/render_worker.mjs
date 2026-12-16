@@ -25,11 +25,12 @@ async function handle({data,add,op,id,canvas,fields,done}){
         await gpu.takePending()
         const {presents,indexedDrawCalls}=ex.stats
         const {width,height}=ex.backBufferTexture
-        postMessage({id,value:{presents,indexedDrawCalls,width,height}})
+        const submitted=performance.timeOrigin+performance.now()
+        postMessage({id,value:{presents,indexedDrawCalls,width,height,submitted}})
         // The game may run after submission. Settle its query fence only
         // after all results from this submission have been posted.
         await gpu.drain()
-        postMessage({id:done})
+        postMessage({id:done,value:performance.timeOrigin+performance.now()})
         return
     }
     case 'pixels':{
