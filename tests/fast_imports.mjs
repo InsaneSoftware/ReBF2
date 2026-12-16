@@ -165,3 +165,24 @@ if(w.fast_crt?.()){
     assert.equal(w.count(),1)
     assert.equal(regs[8],0x7d7296)
 }
+
+if(w.fast_stream_math?.()){
+    for(const [kind,fn] of [[34,Math.acos],[35,Math.asin],[36,Math.pow],[37,Math.sinh]]){
+        w.bind_fast(0,kind)
+        for(const top of [-Infinity,-3,-1,-0,0,0.5,1,3,Infinity,NaN]){
+            w.enter(pc,sp)
+            put(sp,0xfdfff00)
+            w.push_float(-123.5)
+            if(kind===36)w.push_float(2.5)
+            w.push_float(top)
+            assert.equal(w.run(100,1),0)
+            assert.equal(w.pop_float(),kind===36?fn(2.5,top):fn(top))
+            assert.equal(w.pop_float(),-123.5)
+            assert.equal(regs[0],0)
+            assert.equal(regs[4],sp+4)
+            assert.equal(regs[8],0xfdfff00)
+        }
+    }
+    assert.equal(call(38,0x9000),42)
+    assert.deepEqual(service,[38,0x9000,0,0,0])
+}

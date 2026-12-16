@@ -160,6 +160,7 @@ extern "C" __attribute__((export_name("fast_clock"))) unsigned fast_clock(){retu
 // there while bypassing dynamic symbol lookup and generic COM dispatch.
 extern "C" unsigned crt_service(unsigned,unsigned,unsigned,unsigned,unsigned);
 extern "C" __attribute__((export_name("fast_crt"))) unsigned fast_crt(){return 1;}
+extern "C" __attribute__((export_name("fast_stream_math"))) unsigned fast_stream_math(){return 1;}
 static constexpr unsigned slots=4096;
 static uint8_t intrinsic[slots];
 static uint32_t hits[slots];
@@ -258,6 +259,19 @@ static bool fast_import(unsigned pc,unsigned thread){
         wr32(a+4,0xffffffffu);
         pop=8;break;
     case 33:pop=8;break;
+    // The _CI intrinsics take their arguments from ST, not ESP.
+    // Use the same host Math imports and stack operations as boot.mjs.
+    case 34:case 35:case 36:case 37:{
+        double x=ST(&cpu,0);
+        fdrop(&cpu);
+        if(kind==36){
+            double base=ST(&cpu,0);
+            fdrop(&cpu);
+            fpush(&cpu,__builtin_pow(base,x));
+        }else fpush(&cpu,kind==34?__builtin_acos(x):kind==35?__builtin_asin(x):__builtin_sinh(x));
+        break;
+    }
+    case 38:value=crt_service(kind,a,0,0,0);break;
     case 13:case 14:{
         if(!valid(a,16))return false;
         const unsigned depth=rd32(a+8);

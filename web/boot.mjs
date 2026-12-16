@@ -112,10 +112,17 @@ export async function load(read,assets,options={}){
     }
     const start=performance.now()
     const env=Object.assign(Object.create(Math),{ticks:()=>performance.now()*2000000,nextafterf,ldexp:(x,n)=>x*2**n})
+    const singleByte=new Uint8Array(1)
     env.crt_service=(kind,a,b,c,d)=>{
         if(kind===17)return alloc(a>>>0)
         if(kind===18){release(a>>>0);return 0}
         if(kind===19)return fread(a>>>0,b>>>0,c>>>0,d>>>0)
+        if(kind===38){
+            const h=handles.get(a>>>0)
+            if(fs.readInto(h,1,singleByte,0))return singleByte[0]
+            h.eof=true
+            return -1
+        }
         throw Error('invalid CRT service')
     }
     const instance=options.compiled?await WebAssembly.instantiate(options.compiled,{env}):
@@ -1462,6 +1469,11 @@ export async function load(read,assets,options={}){
             crt.set('malloc',17);crt.set('??2@YAPAXI@Z',17)
             crt.set('free',18);crt.set('??3@YAXPAX@Z',18)
             crt.set('fread',19);crt.set('memchr',20)
+        }
+        if(w.fast_stream_math?.()){
+            crt.set('_CIacos',34);crt.set('_CIasin',35)
+            crt.set('_CIpow',36);crt.set('_CIsinh',37)
+            crt.set('getc',38);crt.set('fgetc',38)
         }
         if(w.bind_crt_data?.(ctype,teb+0x400)){
             const names=['isalpha','isalnum','isupper','islower','isxdigit','isdigit',
