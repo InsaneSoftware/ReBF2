@@ -1489,7 +1489,8 @@ export async function load(read,assets,options={}){
     // Wall-time profiling leaves production Wasm batching intact. Host
     // entries include synchronous D3D work. Inline services count as Wasm.
     const timed=options.profile?.time
-    const hostTimes=new Map()
+    const hostTimes=new Map(),pendingTimes=new Map()
+    let callbackMs=0
     const transitions=histogram&&!timed?new Map():null
     let wasmMs=0,hostMs=0
     const stageStart=performance.now()
@@ -1512,6 +1513,9 @@ export async function load(read,assets,options={}){
             stage.hostMs=hostMs
             stage.host=[...hostTimes.values()].sort((a,b)=>b.ms-a.ms).slice(0,32)
             hostTimes.clear()
+            stage.frameCallbackMs=callbackMs
+            stage.pending=[...pendingTimes.values()]
+            pendingTimes.clear()
         }
         if(transitions){
             // Keep numeric PCs only. Never snapshot RAM or guest arguments.
@@ -1582,10 +1586,22 @@ export async function load(read,assets,options={}){
                     if(pending){
                         const begin=histogram&&performance.now()
                         await pending
+                        const resumedAt=timed&&performance.now()
+                        if(timed){
+                            const name=options.gpu.pendingName
+                            let item=pendingTimes.get(name)
+                            if(!item)pendingTimes.set(name,item={name,calls:0,ms:0})
+                            item.calls++
+                            item.ms+=resumedAt-begin
+                        }
                         if(options.frame&&await options.frame(options.gpu.executor)){
                             reason='frame limit';break
                         }
-                        if(histogram)frameMs+=performance.now()-begin
+                        if(histogram){
+                            const now=performance.now()
+                            frameMs+=now-begin
+                            if(timed)callbackMs+=now-resumedAt
+                        }
                     }
                     if(delay!==null&&threads.count>1){
                         threads.block(()=>undefined,delay,null);delay=null

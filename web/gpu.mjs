@@ -76,7 +76,7 @@ export async function initialize(canvas,capture){
     const dispatch=directDispatch(executor,globalThis.D9WGProtocol.OP)
     const encodeState=!capture&&stateEncoder(globalThis.D9WGProtocol)
     const surfaces=[]
-    let pending
+    let pending,pendingName
     function command(name,fields,metadata){
         const shader=name==='CreateVertexShader'||name==='CreatePixelShader'
         if(shader){
@@ -110,6 +110,7 @@ export async function initialize(canvas,capture){
             executor.finishFrame(true)
             pending=executor.checkpointIdle()
         }else if(result?.then)pending=result
+        if(pending)pendingName=name
     }
     function create(fields){
         const {width,height,device_handle:id}=fields
@@ -130,5 +131,5 @@ export async function initialize(canvas,capture){
         return {surfaces,errors,features:executor.deviceFeatures,
             stats:{shadersTranslated,shaderTranslationFailures,drawCalls,indexedDrawCalls,presents}}
     }
-    return {create,command,verify,executor,capturing:!!capture,takePending(){const p=pending;pending=null;return p}}
+    return {create,command,verify,executor,capturing:!!capture,get pendingName(){return pendingName},takePending(){const p=pending;pending=null;return p}}
 }
