@@ -76,7 +76,7 @@ const overlay=mixed.open('mutable',2)
 mixed.write(overlay,source)
 for(const file of [mixed.open('packed',3),overlay]){
     for(const start of [0,1,65534,65535,65536,131070,source.length,source.length+2]){
-        for(const n of [0,1,2,16,17,65535,65536,65537]){
+        for(const n of [0,1,2,4,16,17,65535,65536,65537]){
             file.pos=start
             assert.equal(mixed.readByte(file),source[start]??-1)
             const pos=Math.min(start+1,Math.max(start,source.length))

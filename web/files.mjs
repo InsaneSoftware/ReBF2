@@ -87,7 +87,13 @@ export function mount({list,read}){
                 dest.set(f.data.subarray(pos,pos+size),offset)
             }else if(size<65536){
                 const data=cached(h,pos,size),begin=pos-h.start
-                if(size<=16){
+                if(size===1)dest[offset]=data[begin]
+                else if(size===4){
+                    dest[offset]=data[begin]
+                    dest[offset+1]=data[begin+1]
+                    dest[offset+2]=data[begin+2]
+                    dest[offset+3]=data[begin+3]
+                }else if(size<=16){
                     for(let i=0;i<size;i++)dest[offset+i]=data[begin+i]
                 }else dest.set(data.subarray(begin,begin+size),offset)
             }else{
