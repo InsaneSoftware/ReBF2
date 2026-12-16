@@ -1,9 +1,9 @@
 import {assetReader} from './asset_cache.mjs'
-import {timing} from './timing.mjs'
+import {timing,clockBursts} from './timing.mjs'
 import {profiles,localAccount} from './profiles.mjs'
 import {load} from './boot.mjs'
 import {initialize} from './gpu.mjs'
-self.onmessage=async ({data:{canvas,threadedGPU,play,benchmark,sampleWorker,splitLoading,profileCPU,profileTime,costProfile,sceneCapture,continueAfterCapture,smoke,replayMode,d3dx,frameLimit,account,beforeReload,oman,control,longRun,audioEnabled}})=>{
+self.onmessage=async ({data:{canvas,threadedGPU,play,benchmark,profileClock,sampleWorker,splitLoading,profileCPU,profileTime,costProfile,sceneCapture,continueAfterCapture,smoke,replayMode,d3dx,frameLimit,account,beforeReload,oman,control,longRun,audioEnabled}})=>{
 try {
     const profile=profileCPU||profileTime?{time:!!profileTime,cost:!!costProfile,reads:0,bytes:0,readMs:0}:undefined
     const started=performance.now()
@@ -108,6 +108,7 @@ try {
     }
     const cadence=timing(0)
     const clockFrames=[]
+    const bursts=profileClock?clockBursts():null,burstFrames=[]
     const frame=control?async ex=>{
         const number=ex.stats.presents
         if(number===presented)return false
@@ -134,6 +135,10 @@ try {
                 const now=performance.now()
                 cadence.present(now)
                 clockFrames.push([now,vm.clockReads(),vm.steps()])
+                if(bursts){
+                    const row=bursts.frame()
+                    if(age>300)burstFrames.push(row)
+                }
                 if(profile)vm.profileFrame(number,ex.stats.indexedDrawCalls)
             }
             if(age===900){
@@ -149,6 +154,11 @@ try {
                         const prev=clockFrames[i]
                         return [now-prev[0],reads-prev[1],steps-prev[2]]
                     })
+                }
+                if(bursts){
+                    if(burstFrames.some((row,i)=>row.reads!==benchResult.clockFrames?.[i]?.[1]))
+                        throw Error('clock profile does not match QPC counters')
+                    benchResult.clockBursts=burstFrames
                 }
                 if(sampleWorker)await sample('stop')
                 const {pixels}=await import('./replay.mjs')
@@ -268,7 +278,7 @@ try {
         const response=await fetch('./'+path)
         if(!response.ok)throw Error(path+' '+response.status)
         return new Uint8Array(await response.arrayBuffer())
-    },{list,read},{gpu,profile,compiled,d3dx,frame,oman,longRun,profiles:store,audio:audioEnabled?sound=>postMessage({sound}):null})
+    },{list,read},{gpu,profile,compiled,clockBursts:bursts,d3dx,frame,oman,longRun,profiles:store,audio:audioEnabled?sound=>postMessage({sound}):null})
     let audioRate=0
     self.onmessage=({data})=>{
         if(data.type==='audioReady')audioRate=data.sampleRate

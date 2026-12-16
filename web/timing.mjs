@@ -17,3 +17,34 @@ export function timing(start){
         }
     }
 }
+
+// Diagnostic only. The span includes scheduling delays between the first
+// and last read. It is not a measurement of time spent inside the clock.
+export function clockBursts(){
+    let active=false,rows=[],reads=0,lastPC,lastSP,lastLimiter,lastStep,lastMs,startStep,startMs,count=0
+    function finish(){
+        if(count>=32){
+            const steps=lastStep-startStep,ms=lastMs-startMs
+            rows.push({pc:lastPC,reads:count,ms,steps,limiter:lastLimiter})
+        }
+        count=0
+    }
+    return {
+        get active(){return active},
+        read(pc,sp,steps,ms,limiter=false){
+            reads++
+            if(count&&(pc!==lastPC||sp!==lastSP||limiter!==lastLimiter||steps-lastStep>64))finish()
+            if(!count){startStep=steps;startMs=ms}
+            count++
+            lastPC=pc;lastSP=sp;lastLimiter=limiter;lastStep=steps;lastMs=ms
+        },
+        frame(){
+            finish()
+            const result={reads,bursts:rows}
+            active=true
+            rows=[]
+            reads=0
+            return result
+        }
+    }
+}

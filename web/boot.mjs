@@ -118,6 +118,19 @@ export async function load(read,assets,options={}){
     }
     const start=performance.now()
     const env=Object.assign(Object.create(Math),{ticks:()=>performance.now()*2000000,nextafterf,ldexp:(x,n)=>x*2**n})
+    const bursts=options.clockBursts
+    const clockSites=bursts&&new Set()
+    if(bursts)env.ticks=()=>{
+        const now=performance.now()
+        if(bursts.active&&clockSites.has(r[8])){
+            // The 1.50 timer pushes EBP, reserves 8 bytes, then pushes
+            // the counter pointer and the import return address.
+            const sp=r[4],pc=get(sp)
+            const limiter=pc===0x433100&&r[5]===sp+16&&sp<=guest.length-24&&get(sp+20)===0x40cbdb
+            bursts.read(pc,sp,w.count(),now,limiter)
+        }
+        return now*2000000
+    }
     const costs=options.profile?.cost?new Map():null
     if(costs)env.dispatch_cost=(pc,steps,lookup,body)=>{
         let row=costs.get(pc)
@@ -327,7 +340,7 @@ export async function load(read,assets,options={}){
         if(ptr){
             const counter=new Uint32Array(w.memory.buffer,ptr,1)
             fastCounters.push([key,counter])
-            if(kind===15)clockCounters.push(counter)
+            if(kind===15){clockCounters.push(counter);clockSites?.add(pc)}
         }
     }
     const bindQueued=allowFast&&w.fast_graphics?.()?
