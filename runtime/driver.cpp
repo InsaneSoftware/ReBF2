@@ -13,11 +13,17 @@ Block d3dx24_extra_lookup(unsigned);
 #endif
 Block extra_lookup(unsigned);
 static X86 cpu;
-alignas(16) static uint8_t arena[GUEST_SIZE + (BF2_FX24 ? 0x30000000u : BF2_D3DX_ENABLED ? 0x10000000u : 0u)];
+#if RECOMP_STATIC_GUEST_ARENA
+#define arena recomp_guest_arena
+#endif
+alignas(16) uint8_t arena[GUEST_SIZE + (BF2_FX24 ? 0x30000000u : BF2_D3DX_ENABLED ? 0x10000000u : 0u)];
 uint8_t *g_mem = arena;
-uint32_t g_watch_len, g_watch_base, g_dirty_count, recomp_frame_watch;
-RecompDirty g_dirty[RECOMP_DIRTY_SLOTS];
+uint32_t g_watch_base;
+#ifndef BF2_STATIC_RUNTIME
+uint32_t g_watch_len, g_dirty_count, recomp_frame_watch;
 const int recomp_resumable_stacks = 1;
+#endif
+RecompDirty g_dirty[RECOMP_DIRTY_SLOTS];
 static unsigned pending, fault, last_pc;
 static uint64_t steps;
 static bool called;
@@ -54,7 +60,9 @@ static Block resolve(unsigned pc) {
 // the synthetic continuation jump. RET already pops the guest return PC.
 void recomp_call(X86*, unsigned t) { called=true; pending=t; }
 void recomp_shim_call(X86*c,unsigned t){recomp_call(c,t);}
+#ifndef BF2_STATIC_RUNTIME
 void recomp_jump(X86*c,unsigned t){if(!called)c->eip=t;}
+#endif
 void recomp_unknown_call(X86*,unsigned){if(!called)fault=2;}
 void recomp_callback_return(X86*){}
 int recomp_is_call_return(unsigned){__builtin_trap();}

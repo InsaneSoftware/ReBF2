@@ -10,6 +10,7 @@ import tempfile
 
 root = Path(__file__).resolve().parents[1]
 parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument('--generic', action='store_true', help='retain general-purpose recompiler hooks')
 parser.add_argument('--baseline', action='store_true', help='use original per-module optimization flags')
 parser.add_argument('--src', type=Path, default=root/'generated/client/src')
 parser.add_argument('--out', type=Path, default=root/'build/web')
@@ -46,11 +47,34 @@ codec = 'adler32 deflate inffast inflate inftrees trees zutil'
 out.mkdir(parents=True, exist_ok=True)
 with tempfile.TemporaryDirectory(dir=out) as tmp:
     work = Path(tmp)
+    common = []
+    if not args.baseline and not args.generic:
+        # Specialize the shared header in the temporary build tree. The
+        # browser driver never arms debugging hooks and always resumes RET.
+        header = (src/'main/include/x86.h').read_text()
+        for key in ('stl','d3dx','d3dx24'):
+            if (src/key/'include/x86.h').read_text() != header:
+                raise ValueError('incompatible runtime headers')
+        replacements = {
+            'extern uint32_t '+name+';': 'static constexpr uint32_t '+name+' = 0;'
+            for name in ('g_watch_len','g_dirty_count','recomp_frame_watch')
+        }
+        replacements['extern const int recomp_resumable_stacks;'] = 'static constexpr int recomp_resumable_stacks = 1;'
+        # The dispatch loop installs pending after every CALL, overriding
+        # its synthetic continuation. Ordinary jumps can store EIP directly.
+        replacements['void recomp_jump(X86 *c, uint32_t target);'] = (
+            'static inline void recomp_jump(X86 *c, uint32_t target){c->eip=target;}')
+        for before, after in replacements.items():
+            if header.count(before) != 1:
+                raise ValueError('unexpected x86.h declaration: '+before)
+            header = header.replace(before, after)
+        (work/'x86.h').write_text(header)
+        common = ['-DBF2_STATIC_RUNTIME=1','-DRECOMP_STATIC_GUEST_ARENA=1','-I',work]
     def compile_one(item):
         i, (path, flags) = item
         obj = work/f'{i}.o'
         opt = [] if args.baseline or any(str(f).startswith('-O') for f in flags) else ['-O1']
-        run(['em++', *opt, *flags, '-std=c++20', '-I', src/'main/include', '-c', path, '-o', obj], check=True)
+        run(['em++', *common, *opt, *flags, '-std=c++20', '-I', src/'main/include', '-c', path, '-o', obj], check=True)
         return obj
 
     with ThreadPoolExecutor(args.j) as pool:
