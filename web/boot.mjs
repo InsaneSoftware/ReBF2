@@ -1,6 +1,6 @@
 import {isFrameLimiter} from './timing.mjs'
 import {audio,functions as audioFunctions} from './audio.mjs'
-import {compareBytes,tokenizer,ctype1,formatter} from './strings.mjs'
+import {compareBytes,tokenizer,ctype1,formatter,decimalToken} from './strings.mjs'
 import {codec} from './codec.mjs'
 import {scheduler} from './threads.mjs'
 import {offline} from './offline.mjs'
@@ -437,7 +437,15 @@ export async function load(read,assets,options={}){
         case 'malloc':case '??2@YAPAXI@Z':value=alloc(a);break
         case 'free':case '??3@YAXPAX@Z':release(a);break
         case 'GetCurrentThreadId':value=threads.id;break
+        case 'strtol':case 'strtoul':
+            if(!c||c===10){
+                const number=decimalToken(guest,a,false,put,b)
+                if(number!==undefined){value=number;break}
+            }
+            return hostSlow(dll,s,key,sp,ret,a,b,c,d)
         case 'strtod':{
+            const number=decimalToken(guest,a,true,put,b)
+            if(number!==undefined){w.push_float(number);break}
             const match=/^\s*[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?/.exec(str(a))
             if(b)put(b,a+(match?.[0].length||0))
             const x=match?Number(match[0]):0

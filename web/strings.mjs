@@ -131,3 +131,28 @@ export function formatter(guest,view,get,str){
         return n>limit?-1:n
     }
 }
+
+// Accept only complete, short ASCII tokens. Up to 15 digits, both the
+// integer significand and the power of ten are exact doubles. A single
+// division then rounds the decimal once, including signed zero. Leave
+// exponents, trailing characters and non-ASCII whitespace to the CRT path.
+export function decimalToken(bytes,start,floating,put,end){
+    let p=start
+    while(bytes[p]===32&&p-start<16)p++
+    const negative=bytes[p]===45
+    if(negative||bytes[p]===43)p++
+    let value=0,scale=1,digits=0,point=false
+    for(;;){
+        const ch=bytes[p]
+        if(ch>=48&&ch<=57){
+            if(++digits>15)return
+            value=value*10+(ch-48)
+            if(point)scale*=10
+        }else if(floating&&ch===46&&!point)point=true
+        else if(ch===0&&digits)break
+        else return
+        p++
+    }
+    if(end)put(end,p)
+    return (negative?-value:value)/scale
+}
