@@ -40,3 +40,10 @@ assert lower_call(direct) == push + '        c->eip = 0x5500u; return;\n    }\n'
 assert lower_call(indirect) == push + '        c->eip = t_; return;\n    }\n'
 for special in (direct[len(push):], direct + '    return;\n', indirect.replace('t_); else', 'a_); else'), direct + indirect):
     assert lower_call(special) == special
+
+from chain import directory_matches, directory_units
+manifest = {'main/units/BF2/'+unit+'.cpp': digest for unit, digest in directory_units.items()}
+assert directory_matches(manifest)
+for path in manifest:
+    assert not directory_matches({**manifest, path:'different'})
+    assert not directory_matches({key:value for key,value in manifest.items() if key != path})

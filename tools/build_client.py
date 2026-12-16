@@ -95,7 +95,7 @@ with tempfile.TemporaryDirectory(dir=out) as tmp:
         opt = [] if args.baseline or any(str(f).startswith('-O') for f in flags) else ['-O1']
         translated = None
         if i and chained and path.relative_to(src).parts[:2] in (('main','units'), ('stl','units'), ('d3dx','units')):
-            translated = chain(path.read_text()).encode()
+            translated = chain(path.read_text(), manifest).encode()
             flags = [f for f in flags if f != '-O1']
             opt = ['-O2']
         cached = None

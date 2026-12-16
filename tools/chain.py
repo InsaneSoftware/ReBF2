@@ -26,7 +26,7 @@ def lower_call(body):
     return body[:tail.start()] + f'        c->eip = {target}; return;\n    }}\n'
 
 
-def chain(source):
+def chain(source, manifest=None):
     prefix, boundary, lookup = source.partition('using Block = void(*)(X86*);')
     matches = list(block.finditer(prefix))
     if not matches or not boundary or block.sub('', prefix).strip() != '#include "x86.h"\n#include "intrinsics.h"':
@@ -45,6 +45,9 @@ static inline bool bf2_next(X86* c, unsigned target) {
 }
 ''']
     shortcuts = verified_loops(matches)
+    if manifest and 'void fn_0083a340(' in source and directory_matches(manifest):
+        shortcuts['0083a340'] = directory_walk
+        shortcuts['0083a39b'] = directory_return
     owners = {}
     for pos in range(0, len(matches), 32):
         group = matches[pos:pos+32]
@@ -176,3 +179,86 @@ def verified_loops(matches):
     if (!fault && c->r[R_ESP]>=GUEST_STACK_TOP-GUEST_STACK_SIZE && c->r[R_ESP]<=GUEST_STACK_TOP) {
 """ + code + "    }\n"
     return result
+
+
+# The directory walk crosses translation units. The build has already
+# verified these digests against the source tree, including the comparison
+# and each virtual getter. Other snapshots retain ordinary dispatch.
+directory_units = {
+    '0032e5b4': '7495f4f2cb48ef1b1c216aaf474b2c6e4a36442201b4991ea227793d7faab924',
+    '0024f390': 'fa784024adaf543e27e1d8515228206b5f9bf2e3c5a0211555e76d89e4896ded',
+    '00286ec6': 'caa4f9b7653f2507ab461c72011977f01425253f218b20157c9478482de7f3a4',
+    '0042e63f': '21f21fdadb0fcc945dcb3bfa4b029791c0146cab26363078ce1cc50e5f1e5208',
+    '0002d9f3': '142430d9016bff8b57381a669ee46eee9d202b78fa0b257a230ae99bf4e357df',
+}
+
+
+def directory_matches(manifest):
+    return all(manifest.get('main/units/BF2/'+unit+'.cpp') == digest
+               for unit,digest in directory_units.items())
+
+
+directory_walk = """
+    // Consume complete recursive steps only. No aliasing between the
+    // nodes and the stack frames that are pushed as we descend.
+    if (!fault && bf2_left>=15 && c->r[4]>=GUEST_STACK_TOP-GUEST_STACK_SIZE+24 &&
+            c->r[4]<=GUEST_STACK_TOP-12) {
+        auto external=[](unsigned p) {
+            return p>=65536 && p<=0x3ffff000u &&
+                   (p<GUEST_STACK_TOP-GUEST_STACK_SIZE-4096 || p>GUEST_STACK_TOP);
+        };
+        unsigned sp=c->r[4], key=rd32(sp+8);
+        if (external(key) || (key>sp+8 && key<=GUEST_STACK_TOP-256)) {
+            unsigned len=0;
+            while (len<255 && rd8(key+len) && rd8(key+len)!=47 && rd8(key+len)!=92) ++len;
+            const unsigned base=12+3*len;
+            if (len && len<255 && !rd8(key+len)) {
+                while (bf2_left>=base && sp>=GUEST_STACK_TOP-GUEST_STACK_SIZE+24) {
+                    unsigned node=c->r[1];
+                    if (!external(node)) break;
+                    unsigned next=rd32(node+4), obj=rd32(node+8);
+                    if (!external(next) || !external(obj)) break;
+                    unsigned table=rd32(next), methods=rd32(obj);
+                    if (!external(table) || !external(methods) || rd32(table+64)!=0x83a340u) break;
+                    unsigned offset;
+                    switch(rd32(methods+24)){
+                    case 0x659ed0: offset=24;break;
+                    case 0x433140: offset=36;break;
+                    case 0x68ad50: offset=12;break;
+                    case 0x68e7b0: offset=8;break;
+                    default:offset=0;
+                    }
+                    if (!offset) break;
+                    unsigned name=rd32(obj+offset);
+                    if (!external(name)) break;
+                    unsigned n=0;
+                    while (n<len && rd8(name+n)==rd8(key+n)) ++n;
+                    if (n==len || rd8(name+n)>=rd8(key+n)) break;
+                    // The comparison visits two more blocks per equal byte.
+                    unsigned cost=base+2*n;
+                    if (bf2_left<cost) break;
+                    unsigned arg=rd32(sp+4);
+                    wr32(sp-4,c->r[5]);wr32(sp-8,c->r[6]);wr32(sp-12,c->r[7]);
+                    wr32(sp-16,key);wr32(sp-20,arg);wr32(sp-24,0x83a39bu);
+                    c->r[0]=arg;c->r[1]=next;c->r[2]=table;
+                    c->r[5]=sp-4;c->r[6]=key;c->r[7]=node;
+                    c->r[4]=sp-=24;
+                    // CMP next,0 clears AF. The following TEST rewrites
+                    // the other arithmetic flags before any observable exit.
+                    c->eflags_af=0;
+                    bf2_left-=cost;steps+=cost;
+                }
+            }
+        }
+    }
+"""
+
+directory_return = """
+    while (!fault && bf2_left && c->r[4]>=GUEST_STACK_TOP-GUEST_STACK_SIZE &&
+           c->r[4]<=GUEST_STACK_TOP-24 && rd32(c->r[4]+12u)==0x83a39bu) {
+        unsigned sp=c->r[4];
+        c->r[7]=rd32(sp);c->r[6]=rd32(sp+4);c->r[5]=rd32(sp+8);
+        c->r[4]=sp+24;
+        --bf2_left;++steps;
+    }
+"""
