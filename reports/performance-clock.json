@@ -1,0 +1,355 @@
+{
+  "runs": [
+    {
+      "name": "clockbase",
+      "demand": {
+        "reads": 502,
+        "bytes": 369897181,
+        "readMs": 2569.800000011921,
+        "steps": 7954730165
+      },
+      "launchToFirstFrameMs": 13271.201667,
+      "selectionToJoinMs": 53203.70000000298,
+      "gameplay": {
+        "from": 885,
+        "to": 1485,
+        "elapsed": 17949,
+        "fps": 33.42804613070366,
+        "steps": 584802011,
+        "draws": 53400,
+        "presents": 601,
+        "intervals": 600,
+        "p50Ms": 25.799999997019768,
+        "p95Ms": 70.3999999910593,
+        "p99Ms": 89.5,
+        "clock": {
+          "reads": 1594657,
+          "p50": 134,
+          "p95": 16085,
+          "max": 20715
+        },
+        "pacing": {
+          "budgetMs": 10,
+          "maxMs": 102.79999999701977,
+          "withinBudget": 99,
+          "overBudget": 501
+        }
+      },
+      "meets": {
+        "startup": true,
+        "load": true,
+        "fps": false
+      },
+      "firstFrame": "3a72193fb9344f76f71b63c3496a84e4a516f663c151c9e5ee1a827fa2ba5790",
+      "startup": {
+        "compileMs": 1275.2000000029802,
+        "prefetchBytes": 33447568,
+        "readyMs": 1390.5999999940395
+      },
+      "peakTreeRSSKiB": 1676544,
+      "input": {
+        "mouse": {
+          "queued": 9,
+          "read": 9,
+          "dropped": 0,
+          "polls": 1017
+        },
+        "keyboard": {
+          "queued": 6,
+          "read": 6,
+          "dropped": 0,
+          "polls": 1152
+        }
+      },
+      "audio": {
+        "uploads": 3472,
+        "bytes": 60395022,
+        "plays": 547,
+        "errors": 0,
+        "signalBuffers": 3463,
+        "listenerGain": 1,
+        "maxPlayingGain": 1
+      },
+      "offlineAudio": {
+        "peak": 0.32827770709991455,
+        "nonzero": 959998,
+        "rate": 48000,
+        "frames": 480000
+      },
+      "gpu": {
+        "shadersTranslated": 1189,
+        "shaderTranslationFailures": 0,
+        "drawCalls": 56057,
+        "indexedDrawCalls": 120428,
+        "presents": 1485,
+        "programCacheHits": 26444,
+        "programBuilds": 150041
+      },
+      "errors": []
+    },
+    {
+      "name": "clock240a",
+      "demand": {
+        "reads": 502,
+        "bytes": 369897181,
+        "readMs": 2737.000000089407,
+        "steps": 7953478402
+      },
+      "launchToFirstFrameMs": 12890.977959,
+      "selectionToJoinMs": 52890,
+      "gameplay": {
+        "from": 825,
+        "to": 1425,
+        "elapsed": 31689,
+        "fps": 18.934014957871817,
+        "steps": 1125940161,
+        "draws": 148756,
+        "presents": 601,
+        "intervals": 600,
+        "p50Ms": 39.900000005960464,
+        "p95Ms": 93.30000001192093,
+        "p99Ms": 236.8999999910593,
+        "frameCap": 240,
+        "clock": {
+          "reads": 117945,
+          "p50": 141,
+          "p95": 390,
+          "max": 1195
+        },
+        "pacing": {
+          "budgetMs": 10,
+          "maxMs": 627.2000000029802,
+          "withinBudget": 0,
+          "overBudget": 600
+        }
+      },
+      "meets": {
+        "startup": true,
+        "load": true,
+        "fps": false
+      },
+      "firstFrame": "3a72193fb9344f76f71b63c3496a84e4a516f663c151c9e5ee1a827fa2ba5790",
+      "startup": {
+        "compileMs": 781.5999999940395,
+        "prefetchBytes": 33447568,
+        "readyMs": 886.7999999970198
+      },
+      "peakTreeRSSKiB": 1840624,
+      "input": {
+        "mouse": {
+          "queued": 9,
+          "read": 9,
+          "dropped": 0,
+          "polls": 957
+        },
+        "keyboard": {
+          "queued": 6,
+          "read": 6,
+          "dropped": 0,
+          "polls": 1089
+        }
+      },
+      "audio": {
+        "uploads": 3502,
+        "bytes": 60754218,
+        "plays": 674,
+        "errors": 0,
+        "signalBuffers": 3502,
+        "listenerGain": 1,
+        "maxPlayingGain": 1
+      },
+      "offlineAudio": {
+        "peak": 0.32827770709991455,
+        "nonzero": 959998,
+        "rate": 48000,
+        "frames": 480000
+      },
+      "gpu": {
+        "shadersTranslated": 1189,
+        "shaderTranslationFailures": 0,
+        "drawCalls": 68771,
+        "indexedDrawCalls": 224650,
+        "presents": 1425,
+        "programCacheHits": 34047,
+        "programBuilds": 259374
+      },
+      "errors": []
+    },
+    {
+      "name": "clock100b",
+      "demand": {
+        "reads": 502,
+        "bytes": 369897181,
+        "readMs": 2780.400000050664,
+        "steps": 7952916522
+      },
+      "launchToFirstFrameMs": 13044.888792,
+      "selectionToJoinMs": 53334.29999999702,
+      "gameplay": {
+        "from": 870,
+        "to": 1470,
+        "elapsed": 21906.5,
+        "fps": 27.389131079816494,
+        "steps": 880732482,
+        "draws": 112509,
+        "presents": 601,
+        "intervals": 600,
+        "p50Ms": 33.20000000298023,
+        "p95Ms": 62.599999994039536,
+        "p99Ms": 72.30000001192093,
+        "frameCap": 100,
+        "clock": {
+          "reads": 83319,
+          "p50": 126,
+          "p95": 263,
+          "max": 955
+        },
+        "pacing": {
+          "budgetMs": 10,
+          "maxMs": 439.59999999403954,
+          "withinBudget": 0,
+          "overBudget": 600
+        }
+      },
+      "meets": {
+        "startup": true,
+        "load": true,
+        "fps": false
+      },
+      "firstFrame": "3a72193fb9344f76f71b63c3496a84e4a516f663c151c9e5ee1a827fa2ba5790",
+      "startup": {
+        "compileMs": 877.1000000089407,
+        "prefetchBytes": 33447568,
+        "readyMs": 1007.7000000029802
+      },
+      "peakTreeRSSKiB": 1988608,
+      "input": {
+        "mouse": {
+          "queued": 9,
+          "read": 9,
+          "dropped": 0,
+          "polls": 987
+        },
+        "keyboard": {
+          "queued": 6,
+          "read": 6,
+          "dropped": 0,
+          "polls": 1124
+        }
+      },
+      "audio": {
+        "uploads": 3491,
+        "bytes": 60130748,
+        "plays": 605,
+        "errors": 0,
+        "signalBuffers": 3489,
+        "listenerGain": 1,
+        "maxPlayingGain": 1
+      },
+      "offlineAudio": {
+        "peak": 0.32827770709991455,
+        "nonzero": 959998,
+        "rate": 48000,
+        "frames": 480000
+      },
+      "gpu": {
+        "shadersTranslated": 1189,
+        "shaderTranslationFailures": 0,
+        "drawCalls": 60376,
+        "indexedDrawCalls": 195477,
+        "presents": 1470,
+        "programCacheHits": 28907,
+        "programBuilds": 226946
+      },
+      "errors": []
+    },
+    {
+      "name": "clock100c",
+      "demand": {
+        "reads": 502,
+        "bytes": 369897181,
+        "readMs": 2685.3000000566244,
+        "steps": 7956429654
+      },
+      "launchToFirstFrameMs": 14541.723334,
+      "selectionToJoinMs": 54857.79999999702,
+      "gameplay": {
+        "from": 840,
+        "to": 1440,
+        "elapsed": 18180.80000001192,
+        "fps": 33.001848103472156,
+        "steps": 576355185,
+        "draws": 56229,
+        "presents": 601,
+        "intervals": 600,
+        "p50Ms": 31.100000008940697,
+        "p95Ms": 53.79999999701977,
+        "p99Ms": 63.70000000298023,
+        "frameCap": 100,
+        "clock": {
+          "reads": 1648485,
+          "p50": 133,
+          "p95": 16046,
+          "max": 22182
+        },
+        "pacing": {
+          "budgetMs": 10,
+          "maxMs": 265.90000000596046,
+          "withinBudget": 103,
+          "overBudget": 497
+        }
+      },
+      "meets": {
+        "startup": true,
+        "load": true,
+        "fps": false
+      },
+      "firstFrame": "3a72193fb9344f76f71b63c3496a84e4a516f663c151c9e5ee1a827fa2ba5790",
+      "startup": {
+        "compileMs": 1019.7999999970198,
+        "prefetchBytes": 33447568,
+        "readyMs": 1138.2999999970198
+      },
+      "peakTreeRSSKiB": 1802960,
+      "input": {
+        "mouse": {
+          "queued": 9,
+          "read": 9,
+          "dropped": 0,
+          "polls": 972
+        },
+        "keyboard": {
+          "queued": 6,
+          "read": 6,
+          "dropped": 0,
+          "polls": 1109
+        }
+      },
+      "audio": {
+        "uploads": 3398,
+        "bytes": 60007766,
+        "plays": 459,
+        "errors": 0,
+        "signalBuffers": 3389,
+        "listenerGain": 1,
+        "maxPlayingGain": 1
+      },
+      "offlineAudio": {
+        "peak": 0.3830450773239136,
+        "nonzero": 959998,
+        "rate": 48000,
+        "frames": 480000
+      },
+      "gpu": {
+        "shadersTranslated": 1189,
+        "shaderTranslationFailures": 0,
+        "drawCalls": 52498,
+        "indexedDrawCalls": 114076,
+        "presents": 1440,
+        "programCacheHits": 26180,
+        "programBuilds": 140394
+      },
+      "errors": []
+    }
+  ]
+}
