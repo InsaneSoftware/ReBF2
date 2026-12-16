@@ -13,6 +13,19 @@ assert.equal(threads.id,2)
 assert.equal(get(r[4]+4),123)
 assert.equal(r[8],0x401234)
 assert.equal(get(teb+52),0)
+const saved=t.saved,local=t.local
+for(let i=1;i<=100;i++){
+    r[0]=i
+    put(teb+52,i)
+    assert(threads.schedule())
+    assert.equal(r[0],42)
+    assert.equal(get(teb+52),7)
+    assert(threads.schedule())
+    assert.equal(r[0],i)
+    assert.equal(get(teb+52),i)
+    assert.equal(t.saved,saved)
+    assert.equal(t.local,local)
+}
 put(teb+52,9)
 const h={kind:'CreateEventA',manual:false,signaled:false}
 assert.equal(threads.wait(h,0),258)

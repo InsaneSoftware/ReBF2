@@ -2,7 +2,8 @@
 // guest address space, with distinct stacks, CPU images and TEB contents.
 export function scheduler({cpu,blank,guest,teb,get,put,now=()=>performance.now()}){
     const area=guest.subarray(teb,teb+0x4000)
-    const main={id:1,top:0xf000000,bottom:0xee00000,kind:'thread'}
+    const registers=new DataView(cpu.buffer,cpu.byteOffset,cpu.byteLength)
+    const main={saved:blank.slice(),local:new Uint8Array(area.length),id:1,top:0xf000000,bottom:0xee00000,kind:'thread'}
     const tasks=[main]
     let next=2,current=main
     function create(entry,arg,size,suspended){
@@ -34,8 +35,10 @@ export function scheduler({cpu,blank,guest,teb,get,put,now=()=>performance.now()
     }
     function schedule(){
         if(!current.done){
-            current.saved=cpu.slice()
-            current.local=area.slice()
+            // Keep independent per-thread snapshots across quanta. A wait
+            // may modify the saved return value even on a self-switch.
+            current.saved.set(cpu)
+            current.local.set(area)
         }
         const start=tasks.indexOf(current)
         for(let i=1;i<=tasks.length;i++){
@@ -43,7 +46,7 @@ export function scheduler({cpu,blank,guest,teb,get,put,now=()=>performance.now()
             if(!ready(t))continue
             current=t
             cpu.set(t.saved);area.set(t.local)
-            const sp=new DataView(cpu.buffer,cpu.byteOffset).getUint32(16,true)
+            const sp=registers.getUint32(16,true)
             if(sp<t.bottom||sp>t.top)throw Error('stack overflow thread '+t.id)
             for(let k=tasks.length-1;k>0;k--)if(tasks[k].done)tasks.splice(k,1)
             return true
