@@ -105,6 +105,7 @@ void recomp_watch_hit(unsigned,unsigned,uint64_t){__builtin_trap();}
 #ifdef BF2_FAST_IMPORTS
 // Only immutable CRT/kernel imports are bound. Unsupported arguments,
 // contended locks and diagnostics return to the normal host shim.
+extern "C" __attribute__((export_name("fast_clock"))) unsigned fast_clock(){return 1;}
 static constexpr unsigned slots=4096;
 static uint8_t intrinsic[slots];
 static uint32_t hits[slots];
@@ -160,6 +161,13 @@ static bool fast_import(unsigned pc,unsigned thread){
         if(value==sizeof(arena)-a)return false;
         break;
     case 12:value=thread;break;
+    case 15:case 16:{
+        if(!valid(a,8))return false;
+        // ticks() is the existing 2 GHz RDTSC source. QPC uses 1 MHz.
+        uint64_t us=kind==15?(uint64_t)(ticks()/2000.0):1000000u;
+        wr32(a,(unsigned)us);wr32(a+4,(unsigned)(us>>32));
+        value=1;pop=8;break;
+    }
     case 13:case 14:{
         if(!valid(a,16))return false;
         const unsigned depth=rd32(a+8);

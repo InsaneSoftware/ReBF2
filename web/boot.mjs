@@ -1397,6 +1397,10 @@ export async function load(read,assets,options={}){
             ['_stricmp',8],['strncmp',9],['_strnicmp',10],['strlen',11]])
         const kernel=new Map([['GetCurrentThreadId',12],['EnterCriticalSection',13],
             ['TryEnterCriticalSection',13],['LeaveCriticalSection',14]])
+        if(w.fast_clock?.()){
+            kernel.set('QueryPerformanceCounter',15)
+            kernel.set('QueryPerformanceFrequency',16)
+        }
         for(const [pc,[dll,s]] of imports){
             const lib=dll.toLowerCase()
             const kind=lib==='kernel32.dll'?kernel.get(s):
