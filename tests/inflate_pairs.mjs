@@ -70,6 +70,13 @@ for(const count of [11,12,13,23,24,25,32,95,96,97,127,258]){
         check(count,distance,15,5,0,5,0,0)
     }
 }
+// Exact and offset matches straddling each fixed-width copy threshold.
+for(let count=3;count<=17;count++){
+    for(const distance of [count-1,count,count+1,63]){
+        check(count,distance,14,5,0,5,0,0)
+        check(count,distance,15,5,0,5,0,0,0x6001+count)
+    }
+}
 for(const polls of [4010,4011,4094,4095])check(258,2,0,5,0,5,0,0,0x7100,polls)
 // Alternate literals and overlapping matches. Stop on every budget through
 // multiple symbol transitions, including refills and backedge polls.
@@ -230,7 +237,7 @@ function cycle(vm,count,distance,roots){
     assert.equal(dst[sample],42+(distance-sample%distance)%distance)
     return {result,ms,dst}
 }
-for(const [count,distance,roots=0] of [[6,1],[6,1,1],[6,1,2],[6,1,3],[258,1],[258,3],[258,13],[31,7],[96,7],[96,36]]){
+for(const [count,distance,roots=0] of [[3,32],[4,32],[6,32],[8,32],[12,32],[16,32],[17,32],[6,1],[6,1,1],[6,1,2],[6,1,3],[258,1],[258,3],[258,13],[31,7],[96,7],[96,36]]){
     const timings=[[],[]]
     const measure=process.argv.includes('--bench')
     for(let i=0;i<(measure?31:1);i++){
