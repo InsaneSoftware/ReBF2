@@ -19,3 +19,14 @@ short=false
 assert.equal(read(1,0,60).length,60)
 assert.equal(read(0,page*2,17).length,17)
 assert.throws(()=>read(1,99,2),/invalid/)
+const twoPages=assetReader(list,(i,p,n)=>{
+    calls++
+    return new Uint8Array(n).fill(p/page)
+},page*2)
+calls=0
+twoPages(0,0,4)
+twoPages(0,page,4)
+assert.deepEqual([...twoPages(0,page-2,6)],[0,0,1,1,1,1])
+assert.equal(calls,2)
+assert.deepEqual([...twoPages(0,page*2-1,3)],[1,2,2])
+assert.equal(calls,3)

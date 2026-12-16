@@ -75,6 +75,14 @@ export function mount({list,read}){
                 h.pos+=size
                 return size
             }
+            if(!f.data&&size>=65536){
+                if(size>64*1024*1024)throw Error('large read')
+                for(let j=0;j<size;j+=4194304){
+                    dest.set(range(f.i,pos+j,Math.min(size-j,4194304)),offset+j)
+                }
+                h.pos+=size
+                return size
+            }
             dest.set(this.read(h,n),offset)
             return size
         },
