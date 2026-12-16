@@ -304,10 +304,25 @@ export async function load(read,assets,options={}){
         return execute('BF2.exe',true)
     }
     const fastCounters=[]
+    const clockCounters=[]
+    // Read the same field as the 1.5 game.lockFps getter at 0x5d1fa0.
+    function frameCap(){
+        const engine=get(0x986f48)
+        return engine&&engine<=guest.length-0x98?get(engine+0x94):null
+    }
+    function clockReads(){
+        let total=0
+        for(const counter of clockCounters)total+=counter[0]
+        return clockCounters.length?total:null
+    }
     const allowFast=w.bind_fast&&!options.save&&!globalThis.BF2_TRACE
     function bindFast(pc,key,kind){
         const ptr=w.bind_fast((pc-0xff00000)>>>4,kind)
-        if(ptr)fastCounters.push([key,new Uint32Array(w.memory.buffer,ptr,1)])
+        if(ptr){
+            const counter=new Uint32Array(w.memory.buffer,ptr,1)
+            fastCounters.push([key,counter])
+            if(kind===15)clockCounters.push(counter)
+        }
     }
     const bindQueued=allowFast&&w.fast_graphics?.()?
         (pc,key,n)=>{if(n>=1&&n<=7)bindFast(pc,key,40+n)}:undefined
@@ -1794,5 +1809,5 @@ export async function load(read,assets,options={}){
         events.receive(focus,e)
         input.receive(e)
     }
-    return {receive,resume,execute,records,calls,measure,profileFrame,steps:()=>w.count(),heapBytes:()=>pool.used(),imports:imports.size,elapsed:()=>Math.round(performance.now()-start)}
+    return {receive,resume,execute,records,calls,measure,profileFrame,frameCap,clockReads,steps:()=>w.count(),heapBytes:()=>pool.used(),imports:imports.size,elapsed:()=>Math.round(performance.now()-start)}
 }

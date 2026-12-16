@@ -95,6 +95,7 @@ try {
         if(!response.ok)throw Error('CPU sampler '+stage+' failed')
     }
     const cadence=timing(0)
+    const clockFrames=[]
     const frame=control?async ex=>{
         const number=ex.stats.presents
         if(number===presented)return false
@@ -118,7 +119,9 @@ try {
                 benchResult={from:number,start:performance.now(),steps:vm.steps(),draws:ex.stats.indexedDrawCalls}
             }
             if(age>=300){
-                cadence.present(performance.now())
+                const now=performance.now()
+                cadence.present(now)
+                clockFrames.push([now,vm.clockReads(),vm.steps()])
                 if(profile)vm.profileFrame(number,ex.stats.indexedDrawCalls)
             }
             if(age===900){
@@ -127,7 +130,14 @@ try {
                 benchResult={from:benchResult.from,to:number,elapsed,fps:600000/elapsed,
                     steps:vm.steps()-benchResult.steps,draws:ex.stats.indexedDrawCalls-benchResult.draws,
                     ...cadence.report()}
+                benchResult.frameCap=vm.frameCap()
                 delete benchResult.firstPresentMs
+                if(clockFrames.every(row=>row[1]!==null)){
+                    benchResult.clockFrames=clockFrames.slice(1).map(([now,reads,steps],i)=>{
+                        const prev=clockFrames[i]
+                        return [now-prev[0],reads-prev[1],steps-prev[2]]
+                    })
+                }
                 if(sampleWorker)await sample('stop')
                 const {pixels}=await import('./replay.mjs')
                 await fetch('./frame-0',{method:'POST',body:await (gpu.pixels?gpu.pixels():pixels(ex.device,ex.backBufferTexture))})

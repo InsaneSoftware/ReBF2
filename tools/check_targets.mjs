@@ -19,9 +19,29 @@ assert(load>0&&b.from>at('selected').frame&&b.draws>0&&b.steps>0)
 assert.equal(b.intervals,600)
 assert.equal(b.to-b.from,b.intervals)
 assert.equal(b.to,game.gpu.stats.presents)
+// clockFrames holds deltas after deployment. Keep raw rows in the game
+// file and only publish aggregate counters in the acceptance summary.
+const {clockFrames,...gameplay}=b
+if(clockFrames){
+    assert.equal(clockFrames.length,b.intervals)
+    let steps=0,reads=0,withinBudget=0
+    const counts=[]
+    for(const [ms,qpc,n] of clockFrames){
+        assert(Number.isFinite(ms)&&ms>=0)
+        assert(Number.isSafeInteger(qpc)&&qpc>=0)
+        assert(Number.isSafeInteger(n)&&n>=0)
+        steps+=n
+        reads+=qpc
+        counts.push(qpc)
+        if(ms<=1000/120)withinBudget++
+    }
+    assert.equal(steps,b.steps)
+    counts.sort((a,b)=>a-b)
+    gameplay.clock={reads,p50:counts[299],p95:counts[569],max:counts[599],withinBudget}
+}
 const result={
     launchToFirstFrameMs:launch.launchToFirstFrameMs,
-    selectionToJoinMs:load,gameplay:b,
+    selectionToJoinMs:load,gameplay,
     meets:{startup:launch.launchToFirstFrameMs<20000,load:load<60000,
         fps:b.fps>=120&&b.p99Ms<=1000/120}
 }
