@@ -133,11 +133,7 @@ export async function load(read,assets,options={}){
             h.eof=true
             return -1
         }
-        if(kind>=41&&kind<=47){
-            const result=video.invoke(a>>>0,i=>get((b>>>0)+4*(i+1)))
-            if(result.n!==kind-40||typeof result.value!=='number')throw Error('invalid queued method')
-            return result.value
-        }
+        if(kind>=41&&kind<=47)return video.invokeQueued(a>>>0,b>>>0,kind-40)
         throw Error('invalid CRT service')
     }
     // Inline services run inside w.run(). Report their inclusive time

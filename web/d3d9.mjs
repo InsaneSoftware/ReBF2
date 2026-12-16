@@ -66,7 +66,7 @@ SetPixelShader SetVertexDeclaration DrawPrimitive DrawIndexedPrimitive`.split(/\
 export function graphics({imports,alloc,get,put,view,guest,handles,wideStr,release,gpu,recordShader,bindQueued}){
     const constantWrites={submitted:0,redundant:0,reused:0}
     let queryPC=0
-    const objects=new Map(),methods=new Map(),tables=new Map(),events=[]
+    const objects=new Map(),methods=new Map(),queued=new Map(),tables=new Map(),events=[]
     function object(type,names,words,run){
         const ptr=alloc(4)
         objects.set(ptr,{refs:1,type,run})
@@ -82,7 +82,10 @@ export function graphics({imports,alloc,get,put,view,guest,handles,wideStr,relea
             if(bindQueued&&gpu?.synchronousDraws&&(
                 type==='IDirect3DDevice9'&&queuedMethods.has(name)||
                 (type==='IDirect3DTexture9'||type==='IDirect3DCubeTexture9')&&(i===1||i===2)
-            ))bindQueued(pc,type+'!'+name,words[i])
+            )){
+                queued.set(pc,methods.get(pc))
+                bindQueued(pc,type+'!'+name,words[i])
+            }
             if(type==='IDirect3DQuery9'&&name==='GetData')queryPC=pc
             put(table+4*i,pc)
         })
@@ -92,6 +95,27 @@ export function graphics({imports,alloc,get,put,view,guest,handles,wideStr,relea
         const obj=objects.get(ptr)
         if(!--obj.refs){objects.delete(ptr);obj.dispose?.()}
         return obj.refs
+    }
+    // The Wasm service validates the entire stdcall range before entering
+    // this path. Only synchronous methods registered above can use it.
+    function invokeQueued(pc,sp,n){
+        const method=queued.get(pc)
+        if(!method||method.n!==n)throw Error('invalid queued method')
+        const ptr=get(sp+4),obj=objects.get(ptr)
+        if(!obj||obj.type!==method.type)throw Error('invalid COM receiver')
+        const i=method.i
+        if(i===1)return ++obj.refs
+        if(i===2)return drop(ptr)
+        let value
+        switch(n){
+        case 2:value=obj.run(i,get(sp+8));break
+        case 3:value=obj.run(i,get(sp+8),get(sp+12));break
+        case 4:value=obj.run(i,get(sp+8),get(sp+12),get(sp+16));break
+        case 5:value=obj.run(i,get(sp+8),get(sp+12),get(sp+16),get(sp+20));break
+        case 7:value=obj.run(i,get(sp+8),get(sp+12),get(sp+16),get(sp+20),get(sp+24),get(sp+28));break
+        }
+        if(typeof value!=='number')throw Error('invalid queued result')
+        return value
     }
     function invoke(pc,arg){
         const method=methods.get(pc)
@@ -900,5 +924,5 @@ export function graphics({imports,alloc,get,put,view,guest,handles,wideStr,relea
             return to.unlock(to.level,to.face)
         }finally{release(locked)}
     }
-    return {object,objects,invoke,create,events,get queryPC(){return queryPC},constantWrites,coCreate,modes,copySurface,shouldYield(){const v=poll;poll=false;return v}}
+    return {object,objects,invoke,invokeQueued,create,events,get queryPC(){return queryPC},constantWrites,coCreate,modes,copySurface,shouldYield(){const v=poll;poll=false;return v}}
 }
