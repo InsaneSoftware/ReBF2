@@ -117,7 +117,39 @@ void recomp_cpuid(X86*c){
     }
 }
 void recomp_backedge_poll(){++steps;if(executed()>(BF2_D3DX_ENABLED?120000000000ULL:400000000u))__builtin_trap();}
-int recomp_rep_bulk(X86*,unsigned,int){return 0;} // use inline scalar path
+// REP has no intermediate scheduler boundary. Use bulk memory only when
+// every element lies in the arena and the copy observes the same source
+// bytes as the directional x86 loop. Otherwise let x86.h run that loop.
+int recomp_rep_bulk(X86* c,unsigned width,int stos){
+#ifdef BF2_CHAIN
+    const unsigned count=c->r[R_ECX];
+    if(!count || (width!=1 && width!=2 && width!=4) || count>sizeof(arena)/width)return 0;
+    const unsigned bytes=count*width;
+    const bool reverse=c->eflags_df!=0;
+    const unsigned offset=reverse?bytes-width:0;
+    const unsigned dst=c->r[R_EDI]-offset;
+    if(dst<4096 || dst>sizeof(arena)-bytes)return 0;
+    const unsigned delta=reverse?0u-bytes:bytes;
+    if(stos){
+        const unsigned value=c->r[R_EAX];
+        const unsigned pattern=(value&255u)*0x01010101u;
+        if(width==4 ? value!=pattern : width==2 && uint16_t(value)!=uint16_t(pattern))return 0;
+        memset(arena+dst,value&255u,bytes);
+    }else{
+        const unsigned src=c->r[R_ESI]-offset;
+        if(src<4096 || src>sizeof(arena)-bytes)return 0;
+        // In the other direction overlapping copies propagate new data.
+        if(reverse ? src>dst && src-dst<bytes : dst>src && dst-src<bytes)return 0;
+        memmove(arena+dst,arena+src,bytes);
+        c->r[R_ESI]+=delta;
+    }
+    c->r[R_EDI]+=delta;
+    c->r[R_ECX]=0;
+    return 1;
+#else
+    return 0;
+#endif
+}
 void recomp_watch_hit(unsigned,unsigned,uint64_t){__builtin_trap();}
 
 #ifdef BF2_FAST_IMPORTS
