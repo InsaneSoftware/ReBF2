@@ -563,7 +563,37 @@ def tree_walk(compare):
 """.replace('COMPARE',compare)
 
 
+# Window refills are internal backedges within a single charged block.
+# Run the final iteration normally to materialize the flags and last byte.
+def window_copy(triples=False):
+    guard = 'bp>=4 && bp<=limit && (src+n<=bp-4 || src>=bp) && (dst+n<=bp-4 || dst>=bp)' if triples else 'true'
+    update = 'wr32(bp-4,rd32(bp-4)-skip);' if triples else ''
+    reg, width = (2,3) if triples else (0,1)
+    return f"""
+        const unsigned trips=c->r[{reg}], limit=0x40000000u;
+        if (trips>=3 && trips<=258u/{width} && c->backedge_count<=4096u-trips) {{
+            unsigned src=c->r[1]+1u, dst=c->r[6]+1u, n=trips*{width}u;
+            unsigned skip=n-{width}u, bp=c->r[5];
+            if (src<=limit-n && dst<=limit-n && ({guard}) &&
+                (src+n<=dst || dst+n<=src || dst==src+1)) {{
+                if (dst==src+1) memset(RECOMP_GUEST_BASE+dst,rd8(src),skip);
+                else memcpy(RECOMP_GUEST_BASE+dst,RECOMP_GUEST_BASE+src,skip);
+                {update}
+                c->r[1]+=skip;
+                c->r[6]+=skip;
+                c->r[{reg}]=1;
+                c->backedge_count+=trips-1;
+            }}
+        }}
+"""
+
+
 loops = [
+    (('00747e67',), '81d4c7e17b9a5658f7e4e39b3e2d8f03b3617290de6aeb592374066d7ec3a35e', window_copy()),
+    (('00747e92',), 'e0d1e16429b4bf776d4f0c2f6411f3de42bf3113a5354b49ea04a60e75b19c0f', window_copy()),
+    (('00747eb6',), 'ddd99eece94f7525f09be1ed12f56a64a3b3dcffee65d4f7862b18f7301a8dc3', window_copy()),
+    (('00747ed4',), 'af52ea5bebd1adb11ac7ede19324c70a7ea3f63848059c0f4bf93009559e1091', window_copy()),
+    (('00747f00',), '9107e6b84b7c9b2190438f7a07b552601c90882cd1701ff1604951b8c662efa8', window_copy(True)),
     (('08006f37','08006f3d'),
      '2dc3b9f5532f69ae838f059fcad47c5bba1247c0704ed3e61b89c09960e64aa2', """
         // Scan only complete backedges. Leave LF and the last increment
