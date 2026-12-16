@@ -30,7 +30,7 @@ export function unpack(data){
 }
 export async function effectCache(){
     let entries=new Map(),dirty=false,timer,pending=Promise.resolve()
-    const stats={restored:0,bytes:0,writes:0,errors:0}
+    const stats={restored:0,bytes:0,readFiles:0,readBytes:0,writes:0,errors:0}
     try{
         const res=await fetch('./effects')
         if(res.ok&&res.status!==204){

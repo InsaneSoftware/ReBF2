@@ -18,8 +18,14 @@ for(const invalid of ['../file.cfx','a.con','a.cfx/extra','x.dll','a.cfx\n']){
     const data=await pack(new Map([[name,bytes]])).arrayBuffer()
     assert.throws(()=>unpack(new Uint8Array(data)))
 }
-const fs=mount({list:[],effects:{entries}})
+const stats={readFiles:0,readBytes:0}
+const fs=mount({list:[],effects:{entries,stats}})
 assert.deepEqual(fs.read(fs.open(path.toUpperCase(),3),100),bytes)
+const handle=fs.open(path,3)
+assert.equal(fs.readByte(handle),0)
+assert.equal(fs.readInto(handle,10,new Uint8Array(3),0),3)
+assert.equal(fs.readByte(handle),-1)
+assert.deepEqual(stats,{readFiles:1,readBytes:8})
 assert(fs.dir(path.slice(0,path.lastIndexOf('/'))))
 assert.equal(fs.saveProfiles().length,0)
 const h=fs.open(path,2)

@@ -33,7 +33,11 @@ export function mount({list,read,effects}){
     if(effects)for(const [key,data] of effects.entries){
         if(!effectPath(key))throw Error('invalid shader path')
         parents(key)
-        files.set(key,{size:data.length,data:data.slice()})
+        files.set(key,{size:data.length,data:data.slice(),restored:true})
+    }
+    function countEffectRead(f,n){
+        if(!f.counted){f.counted=true;effects.stats.readFiles++}
+        effects.stats.readBytes+=n
     }
     // Export profile data separately from game files for reload tests.
     const profiles='c:/documents and settings/player/my documents/battlefield 2/profiles/'
@@ -78,6 +82,7 @@ export function mount({list,read,effects}){
             const {f,pos}=h
             if(pos>=f.size)return -1
             const byte=f.data?f.data[pos]:cached(h,pos,1)[pos-h.start]
+            if(f.restored)countEffectRead(f,1)
             h.pos=pos+1
             return byte
         },
@@ -91,6 +96,7 @@ export function mount({list,read,effects}){
             if(size>64*1024*1024)throw Error('large read')
             if(f.data){
                 dest.set(f.data.subarray(pos,pos+size),offset)
+                if(f.restored)countEffectRead(f,size)
             }else if(size<65536){
                 const data=cached(h,pos,size),begin=pos-h.start
                 if(size===1)dest[offset]=data[begin]
@@ -125,6 +131,7 @@ export function mount({list,read,effects}){
                 const len=Math.min(n-j,4194304)
                 out.set(f.data?f.data.subarray(pos+j,pos+j+len):range(f.i,pos+j,len),j)
             }
+            if(f.restored&&n)countEffectRead(f,n)
             h.pos+=n;return out
         },
         write(h,data){
@@ -133,6 +140,7 @@ export function mount({list,read,effects}){
             if(pos+data.length>f.size){
                 const next=new Uint8Array(pos+data.length);next.set(f.data);f.data=next;f.size=next.length
             }
+            if(f.restored)f.restored=false
             f.data.set(data,pos);h.pos+=data.length;h.dirty=true
         }}
 }
