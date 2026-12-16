@@ -85,9 +85,11 @@ export function guestHeap(capacity,save=false){
         list.push(a)
     }
     function alloc(n){
-        n=Math.ceil(Math.max(1,n)/16)*16
+        // Bound the integer fast path before rounding, including calloc
+        // products that could wrap back to a valid small allocation.
+        n=(n>>>0)===n&&n<=0x3fffffff ? ((n+15)&~15)||16 : Math.ceil(Math.max(1,n)/16)*16
         const list=n<=4080?small[n>>>4]:bins.get(n)
-        if(list?.length){
+        if(list&&list.length){
             const a=list.pop()
             live.set(a,n)
             return a

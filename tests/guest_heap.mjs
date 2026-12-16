@@ -65,6 +65,13 @@ assert.throws(()=>actual.release(p+1),/invalid free/)
 assert.equal(actual.alloc(0x6000000),0x10000000)
 assert.equal(actual.used(),actual.top-0xb000000)
 assert.throws(()=>actual.alloc(limit),/heap exhausted/)
+for(const n of [0,1,15,16,17,1.5,16.5,-1,4080,4081,65536,0x5000000]){
+    const vm=guestHeap(limit),ptr=vm.alloc(n)
+    assert.equal(vm.live.get(ptr),Math.ceil(Math.max(1,n)/16)*16)
+}
+for(const n of [0x3fffffff,0x40000000,0x80000000,0xffffffff,2**32,2**32+16,2**40]){
+    assert.throws(()=>guestHeap(limit).alloc(n),/heap exhausted/)
+}
 console.log('100000 allocations matched including checkpoint restore')
 
 if(process.argv.includes('--bench')){
