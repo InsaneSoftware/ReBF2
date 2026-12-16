@@ -99,3 +99,23 @@ for(const file of [mixed.open('packed',3),overlay]){
     assert.equal(mixed.readByte(file),255)
     assert.equal(mixed.readByte(file),126)
 }
+
+// Exact queries must return the same spelling, attributes and sizes as
+// enumeration, including overlay changes and literal regexp punctuation.
+const exact=mount({list:[
+    {path:'Mods/BF2/Cache/test[1]+.Zip',size:128},
+    {path:'Mods/BF2/Cache/test1.Zip',size:256},
+]})
+assert.deepEqual(exact.find('mods/bf2/CACHE'),[{name:'Cache',attr:16,size:0}])
+const found=exact.find('mods/bf2/cache/*.zip')
+assert.deepEqual(exact.find('mods/bf2/cache/TEST[1]+.zip'),[found[0]])
+assert.deepEqual(exact.find('mods/bf2/cache/test1.zip'),[found[1]])
+assert.deepEqual(exact.find('mods/bf2/cache/test11.zip'),[])
+assert.deepEqual(exact.find('mods/bf2/cache/test?.zip'),[found[1]])
+const exactOverlay='mods/bf2/cache/New.CFX'
+assert.deepEqual(exact.find(exactOverlay),[])
+exact.write(exact.open(exactOverlay,2),Uint8Array.of(1,2,3))
+assert.deepEqual(exact.find(exactOverlay),[{name:'new.cfx',attr:32,size:3}])
+assert.deepEqual(exact.find(exactOverlay),exact.find('mods/bf2/cache/*.cfx'))
+exact.open(exactOverlay,2)
+assert.equal(exact.find(exactOverlay)[0].size,0)
