@@ -1038,6 +1038,30 @@ directory_return = """
 # the outgoing flags. The final block is charged but still runs normally.
 # Require every block, including both sides of a branch, in this group.
 prefixes = [
+    # Directory sort compares names obtained through two virtual calls.
+    # The CALL pushes its real return PC before the second lookup. Keep
+    # the general path for a stack write that could change any later load.
+    ('0083a62b 0083a210 00659ed0 00433140 0068ad50 0068e7b0 0083a632', 3, 4,
+     'c1e1d2106a4cab2e1de28935dcddcc42481f67cff1cf28e748f7fbb98ebc00fa', """
+            unsigned node=c->r[6];
+            if (node>limit-12 || (node+12>sp-4 && node+8<sp)) return false;
+            unsigned table=rd32(node);
+            if (table>limit-8 || rd32(table+4)!=0x83a210u) return false;
+            unsigned item=rd32(node+8);
+            if (item>limit-40 || (item+40>sp-4 && item<sp)) return false;
+            unsigned methods=rd32(item);
+            if (methods>limit-28 || (methods+28>sp-4 && methods+24<sp)) return false;
+            unsigned offset;
+            switch (rd32(methods+24)) {
+                case 0x659ed0: offset=24;break;
+                case 0x433140: offset=36;break;
+                case 0x68ad50: offset=12;break;
+                case 0x68e7b0: offset=8;break;
+                default:return false;
+            }
+            wr32(sp-4,0x83a632u);
+            c->r[0]=rd32(item+offset);c->r[1]=item;c->r[2]=table;
+"""),
     # Skip runs of occupied, nonmatching renderer slots. The index is the
     # only write and all hoisted loads must be independent of it. Finish
     # with the original increment and CMP for exact flags at every cut.
