@@ -67,3 +67,43 @@ for(const bits of [0,1,14,15,16,23,31]){
 }
 for(const polls of [4010,4011,4094,4095])check(258,2,0,5,0,5,0,0,0x7100,polls)
 console.log(cases,'inflate pair budgets matched')
+
+// Exercise a long chain of overlapping runs across many scheduler polls.
+// Time only execution, keeping setup and comparisons out of the sample.
+function cycle(vm){
+    let dst
+    vm.prepare(0x747c71,(r,bytes,put)=>{
+        const bp=r[5]=0x4000
+        r[2]=0x10000
+        r[6]=0x300000
+        put(bp-8,r[2])
+        put(bp-64,0x2ffff0)
+        put(bp-48,0x200000)
+        put(bp-52,0x800000)
+        put(bp-32,0x2000)
+        put(bp-36,0x2400)
+        put(0x2000,(6<<16)|0x510)
+        put(0x2400,(1<<16)|0x510)
+        dst=bytes.subarray(0x300000,0x400000)
+        dst.fill(0)
+        dst[0]=42
+    })
+    const start=performance.now()
+    const result=vm.run(2000000)
+    const ms=performance.now()-start
+    assert.equal(result[0],0)
+    assert.equal(dst[700000],42)
+    return {result,ms,dst}
+}
+const timings=[[],[]]
+const measure=process.argv.includes('--bench')
+for(let i=0;i<(measure?31:1);i++){
+    const x=cycle(i%2?before:after),y=cycle(i%2?after:before)
+    assert.deepEqual(x.result,y.result)
+    assert.deepEqual(x.dst,y.dst)
+    if(i>=10){
+        timings[0].push(i%2?x.ms:y.ms)
+        timings[1].push(i%2?y.ms:x.ms)
+    }
+}
+if(measure)console.log('median ms',...timings.map(values=>values.sort((a,b)=>a-b)[10]))
