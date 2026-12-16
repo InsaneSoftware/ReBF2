@@ -45,6 +45,14 @@ SetVertexShaderConstantI GetVertexShaderConstantI SetVertexShaderConstantB GetVe
 SetStreamSourceFreq GetStreamSourceFreq SetIndices GetIndices CreatePixelShader SetPixelShader
 GetPixelShader SetPixelShaderConstantF GetPixelShaderConstantF SetPixelShaderConstantI GetPixelShaderConstantI SetPixelShaderConstantB
 GetPixelShaderConstantB DrawRectPatch DrawTriPatch DeletePatch CreateQuery`.split(/\s+/)
+// Use the device method index as the low byte. D3D stage and sampler
+// IDs fit the next 16 bits in ordinary calls. Keep oversized inputs
+// distinct even if the resulting command will be rejected downstream.
+const deviceSlot=Object.fromEntries(deviceNames.map((name,i)=>[name,i]))
+function stateKey(i,slot=0,state=0){
+    return slot<65536&&state<65536&&slot>=0&&state>=0
+        ?i+slot*256+state*16777216:i+'/'+slot+'/'+state
+}
 const deviceWords=[3, 1, 1, 1, 1, 1, 2, 2, 3, 2, 4, 4, 2, 3, 3, 1, 2, 5, 5, 3, 2, 4, 3, 9, 10, 8, 7, 7, 9, 9, 5, 3, 3, 3, 6, 4, 7, 3, 3, 2, 2, 1, 1, 7, 3, 3, 3, 2, 2, 2, 2, 3, 3, 3, 3, 3, 3, 3, 3, 3, 1, 2, 2, 2, 3, 3, 4, 4, 4, 4, 2, 3, 3, 2, 2, 2, 2, 2, 1, 2, 1, 4, 7, 5, 9, 7, 3, 2, 2, 2, 2, 3, 2, 2, 4, 4, 4, 4, 4, 4, 5, 5, 3, 3, 2, 2, 3, 2, 2, 4, 4, 4, 4, 4, 4, 4, 4, 2, 3]
 const invalid=0x8876086c,unavailable=0x8876086a
 const modes=[[800,600],[1024,768],[1280,720],[1280,960],[1920,1080]]
@@ -483,7 +491,7 @@ export function graphics({imports,alloc,get,put,view,guest,handles,wideStr,relea
                 depth_level:surf?.level||0,width:surf?.size[0]||width,height:surf?.size[1]||height})
             else submit('SetRenderTarget',{target_index:slot,color_texture_handle:surf?.tex||0,
                 color_level:surf?.level||0,color_face:surf?.face||0})
-            if(slot===0)current.set('SetViewport/////',{name:'SetViewport',fields:{
+            if(slot===0)current.set(deviceSlot.SetViewport,{name:'SetViewport',fields:{
                 x:0,y:0,width:surf?.size[0]||width,height:surf?.size[1]||height,min_z:0,max_z:1}})
             const old=bound.get(slot)
             if(implicit)bound.delete(slot)
@@ -561,22 +569,22 @@ export function graphics({imports,alloc,get,put,view,guest,handles,wideStr,relea
         }
         for(const name of ["SetPixelShader","SetVertexShader","SetVertexDeclaration"]){
             const fields=name==="SetVertexDeclaration"?{declaration_handle:0}:{shader_handle:0}
-            current.set(name+"/////",{name,fields})
+            current.set(deviceSlot[name],{name,fields})
         }
         const defaults=globalThis.D9WGState
         if(defaults){
             for(const [state,value] of defaults.renderDefaults(9,!!pp[9]))
-                current.set('SetRenderState/'+state+'////',{name:'SetRenderState',fields:{state,value}})
+                current.set(stateKey(deviceSlot.SetRenderState,state),{name:'SetRenderState',fields:{state,value}})
             for(const [k,value] of defaults.samplerDefaults()){
                 const sampler=k>>6,state=k&63
-                current.set('SetSamplerState/'+state+'//'+sampler+'//',{name:'SetSamplerState',fields:{sampler,state,value}})
+                current.set(stateKey(deviceSlot.SetSamplerState,sampler,state),{name:'SetSamplerState',fields:{sampler,state,value}})
             }
             for(const [k,value] of defaults.textureDefaults()){
                 const stage=k>>6,state=k&63
-                current.set('SetTextureStageState/'+state+'/'+stage+'///',{name:'SetTextureStageState',fields:{stage,state,value}})
+                current.set(stateKey(deviceSlot.SetTextureStageState,stage,state),{name:'SetTextureStageState',fields:{stage,state,value}})
             }
             for(const stage of defaults.SAMPLER_INDICES)
-                current.set('SetTexture//'+stage+'///',{name:'SetTexture',fields:{stage,texture_handle:0}})
+                current.set(stateKey(deviceSlot.SetTexture,stage),{name:'SetTexture',fields:{stage,texture_handle:0}})
         }
         const initial=new Map(current)
         function reset(p){
@@ -606,7 +614,7 @@ export function graphics({imports,alloc,get,put,view,guest,handles,wideStr,relea
         }
         function apply(key,entry){
             gpu.command(entry.name,{device_handle:id,...entry.fields},entry.meta)
-            if(entry.fields.vector_count&&key.includes("ShaderConstant")){
+            if(entry.fields.vector_count){
                 bankFor(entry.name)[entry.fields.start_register]=entry
             }else replace(current,key,entry)
         }
@@ -621,7 +629,7 @@ export function graphics({imports,alloc,get,put,view,guest,handles,wideStr,relea
                     if(i===4){
                         for(const key of entries.keys()){
                             const recorded=entries.get(key)
-                            const constant=key.includes("ShaderConstant")
+                            const constant=!!recorded.fields.vector_count
                             let entry=constant?bankFor(recorded.name)[recorded.fields.start_register]:current.get(key)
                             // Live constant writes can span multiple registers.
                             // Capture only the register named by this block,
@@ -651,8 +659,7 @@ export function graphics({imports,alloc,get,put,view,guest,handles,wideStr,relea
         }
         const id=object('IDirect3DDevice9',deviceNames,deviceWords,(i,a,b,c,d,e,f,g,h)=>{
             const name=deviceNames[i]
-            const send=(fields,meta)=>{
-                const key=[name,fields.state,fields.stage,fields.sampler,fields.stream,fields.start_register].join('/')
+            const send=(fields,key=i,meta)=>{
                 const ref=fields.shader_handle||fields.texture_handle||fields.buffer_handle||fields.declaration_handle
                 if(ref&&!objects.has(ref))return invalid
                 const entry={name,fields,meta,ref}
@@ -686,7 +693,7 @@ export function graphics({imports,alloc,get,put,view,guest,handles,wideStr,relea
                     submit(name,entry.fields,entry.meta)
                     for(let k=0;k<c;k++)bank[a+k]=entry
                 }else{
-                    for(let k=0;k<c;k++)send({start_register:a+k,vector_count:1},{blob:guest.slice(b+k*bytes,b+(k+1)*bytes)})
+                    for(let k=0;k<c;k++)send({start_register:a+k,vector_count:1},stateKey(i,a+k),{blob:guest.slice(b+k*bytes,b+(k+1)*bytes)})
                 }
                 return 0
             }
@@ -776,19 +783,19 @@ export function graphics({imports,alloc,get,put,view,guest,handles,wideStr,relea
             case 'CreateVertexDeclaration':return declaration(a,b)
             case 'SetVertexDeclaration':return send({declaration_handle:a})
             case 'SetIndices':return send({buffer_handle:a})
-            case 'SetStreamSource':return send({stream:a,buffer_handle:b,offset_in_bytes:c,stride:d})
-            case 'SetStreamSourceFreq':return send({stream:a,divider:b})
-            case 'SetRenderState':return send({state:a,value:b})
-            case 'SetSamplerState':return send({sampler:a,state:b,value:c})
-            case 'SetTextureStageState':return send({stage:a,state:b,value:c})
+            case 'SetStreamSource':return send({stream:a,buffer_handle:b,offset_in_bytes:c,stride:d},stateKey(i,a))
+            case 'SetStreamSourceFreq':return send({stream:a,divider:b},stateKey(i,a))
+            case 'SetRenderState':return send({state:a,value:b},stateKey(i,a))
+            case 'SetSamplerState':return send({sampler:a,state:b,value:c},stateKey(i,a,b))
+            case 'SetTextureStageState':return send({stage:a,state:b,value:c},stateKey(i,a,b))
             case 'CreateCubeTexture':return texture(a,a,b,c,d,e,f,g,true)
             case 'CreateTexture':return texture(a,b,c,d,e,f,g,h)
             case 'SetTexture':
                 if(b&&!['IDirect3DTexture9','IDirect3DCubeTexture9'].includes(objects.get(b)?.type))return invalid
-                return send({stage:a,texture_handle:b})
+                return send({stage:a,texture_handle:b},stateKey(i,a))
             case 'GetViewport':{
                 if(!a)return invalid
-                const v=current.get('SetViewport/////')?.fields??{x:0,y:0,width,height,min_z:0,max_z:1}
+                const v=current.get(deviceSlot.SetViewport)?.fields??{x:0,y:0,width,height,min_z:0,max_z:1}
                 words(a,v.x,v.y,v.width,v.height)
                 view.setFloat32(a+16,v.min_z,true);view.setFloat32(a+20,v.max_z,true)
                 return 0
