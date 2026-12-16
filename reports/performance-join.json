@@ -1,0 +1,192 @@
+{
+  "runs": [
+    {
+      "name": "edgerun1",
+      "selectionToJoinMs": 53296.10000000894,
+      "steps": 7953068286,
+      "readMs": 2788.0000001192093,
+      "peakMs": 25003.59999999404,
+      "remainingMs": 28292.5000000149,
+      "ratio": 2.664805000000447,
+      "nonReadRatio": 2.934470137127559
+    },
+    {
+      "name": "edgerun2",
+      "selectionToJoinMs": 50304.70000000298,
+      "steps": 7946606796,
+      "readMs": 2155.899999946356,
+      "peakMs": 24525.59999999404,
+      "remainingMs": 25779.10000000894,
+      "ratio": 2.515235000000149,
+      "nonReadRatio": 2.6983036409744328
+    }
+  ],
+  "diagnostic": {
+    "name": "joincpu1",
+    "from": 285,
+    "to": 480,
+    "window": "selectionToJoin",
+    "durationMs": 57554.706,
+    "samples": 164053,
+    "totals": {
+      "runtime": 15928,
+      "js": 16264,
+      "wasm": 131861
+    },
+    "wasmGroups": {
+      "other": 131861
+    },
+    "top": [
+      {
+        "name": "wasm-function[35]",
+        "kind": "wasm",
+        "count": 30751
+      },
+      {
+        "name": "wasm-function[10842]",
+        "kind": "wasm",
+        "count": 9200
+      },
+      {
+        "name": "(idle)",
+        "kind": "runtime",
+        "count": 6925
+      },
+      {
+        "name": "nextafterf",
+        "kind": "js",
+        "count": 6534
+      },
+      {
+        "name": "send",
+        "kind": "runtime",
+        "count": 6161
+      },
+      {
+        "name": "wasm-function[34869]",
+        "kind": "wasm",
+        "count": 5619
+      },
+      {
+        "name": "wasm-function[34879]",
+        "kind": "wasm",
+        "count": 2429
+      },
+      {
+        "name": "hostSlow",
+        "kind": "js",
+        "count": 1830
+      },
+      {
+        "name": "wasm-function[35125]",
+        "kind": "wasm",
+        "count": 1662
+      },
+      {
+        "name": "wasm-function[34906]",
+        "kind": "wasm",
+        "count": 1635
+      },
+      {
+        "name": "host",
+        "kind": "js",
+        "count": 1186
+      },
+      {
+        "name": "wasm-function[34958]",
+        "kind": "wasm",
+        "count": 1179
+      },
+      {
+        "name": "wasm-function[34891]",
+        "kind": "wasm",
+        "count": 1130
+      },
+      {
+        "name": "execute",
+        "kind": "js",
+        "count": 957
+      },
+      {
+        "name": "wasm-function[35402]",
+        "kind": "wasm",
+        "count": 952
+      },
+      {
+        "name": "wasm-function[10843]",
+        "kind": "wasm",
+        "count": 909
+      },
+      {
+        "name": "wasm-function[36013]",
+        "kind": "wasm",
+        "count": 875
+      },
+      {
+        "name": "wasm-function[35322]",
+        "kind": "wasm",
+        "count": 867
+      },
+      {
+        "name": "wasm-function[35211]",
+        "kind": "wasm",
+        "count": 845
+      },
+      {
+        "name": "wasm-function[28740]",
+        "kind": "wasm",
+        "count": 765
+      },
+      {
+        "name": "wasm-function[35031]",
+        "kind": "wasm",
+        "count": 751
+      },
+      {
+        "name": "wasm-function[10801]",
+        "kind": "wasm",
+        "count": 671
+      },
+      {
+        "name": "postMessage",
+        "kind": "runtime",
+        "count": 653
+      },
+      {
+        "name": "wasm-function[37]",
+        "kind": "wasm",
+        "count": 623
+      },
+      {
+        "name": "wasm-function[35002]",
+        "kind": "wasm",
+        "count": 612
+      },
+      {
+        "name": "wasm-function[35435]",
+        "kind": "wasm",
+        "count": 605
+      },
+      {
+        "name": "wasm-function[13697]",
+        "kind": "wasm",
+        "count": 582
+      },
+      {
+        "name": "decode",
+        "kind": "runtime",
+        "count": 581
+      },
+      {
+        "name": "get",
+        "kind": "js",
+        "count": 579
+      },
+      {
+        "name": "wasm-function[35091]",
+        "kind": "wasm",
+        "count": 543
+      }
+    ]
+  }
+}
