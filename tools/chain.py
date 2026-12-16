@@ -856,8 +856,20 @@ loops = [
                 wr32(bp-8u,input);
                 wr32(bp-12u,distance);
                 wr32(bp-4u,tail);
-                if (distance>=count)
-                    memcpy(RECOMP_GUEST_BASE+output,RECOMP_GUEST_BASE+src,count);
+                if (distance>=count) {
+                    // Fixed-width head and tail loads stay inside the match.
+                    // The stores may overlap each other but never the source.
+                    if (count<4) {
+                        wr16(output,rd16(src));
+                        wr8(output+2,rd8(src+2));
+                    } else if (count<=8) {
+                        wr32(output,rd32(src));
+                        wr32(output+count-4,rd32(src+count-4));
+                    } else if (count<=16) {
+                        wr64(output,rd64(src));
+                        wr64(output+count-8,rd64(src+count-8));
+                    } else memcpy(RECOMP_GUEST_BASE+output,RECOMP_GUEST_BASE+src,count);
+                }
                 else if (count<12)
                     for (unsigned i=0;i<count;i++) wr8(output+i,rd8(src+i));
                 else if (distance==1)
