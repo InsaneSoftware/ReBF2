@@ -1,0 +1,332 @@
+{
+  "revision": "46a60ec",
+  "sha256": "b09aafef41bbec150a5bb57cee780d78ec4d9e5ab9d736460d6e2df964dced7e",
+  "benchMs": [
+    [
+      21.672292,
+      3.149625
+    ],
+    [
+      21.774708,
+      3.134791
+    ],
+    [
+      21.865583,
+      3.131167
+    ]
+  ],
+  "reuse": {
+    "restoredRuns": 2,
+    "files": 69,
+    "shaders": 1189,
+    "unique": 327,
+    "sequenceSha256": "7faca0b57ccd8d7164e0b4105f93a47d394707ff9a43fe4a462feb667bc4e6c1"
+  },
+  "runs": [
+    {
+      "name": "stampwarm1",
+      "launchToFirstFrameMs": 10747.872541,
+      "selectionToJoinMs": 31792.389999985695,
+      "firstFrame": "3a72193fb9344f76f71b63c3496a84e4a516f663c151c9e5ee1a827fa2ba5790",
+      "signatures": [
+        "026b09fe84eb6050116a5869600c1234b358a002340bf5967a7941e94606ff84",
+        "07cfd3d7fb2f7ef43195b1905feb7402d4b419e91e800ecda5343c9b282a245d"
+      ],
+      "effectCache": {
+        "launch": {
+          "restored": 69,
+          "bytes": 914500,
+          "readFiles": 0,
+          "readBytes": 0,
+          "writes": 0,
+          "errors": 0
+        },
+        "game": {
+          "restored": 69,
+          "bytes": 914500,
+          "readFiles": 69,
+          "readBytes": 1805912,
+          "writes": 0,
+          "errors": 0
+        }
+      },
+      "loadingBudget": {
+        "syncReadMs": 302.1450001001358,
+        "otherMs": 31490.24499988556,
+        "otherSpeedupFor20s": 1.59866366160405,
+        "archive": {
+          "hits": 157,
+          "synchronousBatches": 4,
+          "waitMs": 20.78499999642372
+        }
+      },
+      "loading": {
+        "foldedBytes": 5405459,
+        "hashedBytes": 2665988,
+        "comparedNodes": 6482252,
+        "batchedCharacters": 15385770,
+        "steps": 6896973668,
+        "elapsedMs": 31792.389999985695,
+        "readMs": 302.1450001001358
+      },
+      "errors": [],
+      "gameplay": {
+        "steps": 608489551,
+        "draws": 122864,
+        "intervals": 600,
+        "fps": 69.04257510400414,
+        "p99Ms": 23.84000000357628,
+        "pacing": {
+          "budgetMs": 10,
+          "maxMs": 29.444999992847443,
+          "withinBudget": 37,
+          "overBudget": 563
+        }
+      }
+    },
+    {
+      "name": "stampwarm2",
+      "launchToFirstFrameMs": 10546.112875,
+      "selectionToJoinMs": 32143.390000015497,
+      "firstFrame": "3a72193fb9344f76f71b63c3496a84e4a516f663c151c9e5ee1a827fa2ba5790",
+      "signatures": [
+        "026b09fe84eb6050116a5869600c1234b358a002340bf5967a7941e94606ff84",
+        "07cfd3d7fb2f7ef43195b1905feb7402d4b419e91e800ecda5343c9b282a245d"
+      ],
+      "effectCache": {
+        "launch": {
+          "restored": 69,
+          "bytes": 914500,
+          "readFiles": 0,
+          "readBytes": 0,
+          "writes": 0,
+          "errors": 0
+        },
+        "game": {
+          "restored": 69,
+          "bytes": 914500,
+          "readFiles": 69,
+          "readBytes": 1805912,
+          "writes": 0,
+          "errors": 0
+        }
+      },
+      "loadingBudget": {
+        "syncReadMs": 312.0100000798702,
+        "otherMs": 31831.379999935627,
+        "otherSpeedupFor20s": 1.6167917598528219,
+        "archive": {
+          "hits": 158,
+          "synchronousBatches": 3,
+          "waitMs": 0
+        }
+      },
+      "loading": {
+        "foldedBytes": 5405442,
+        "hashedBytes": 2675847,
+        "comparedNodes": 6482396,
+        "batchedCharacters": 15385887,
+        "steps": 6897599492,
+        "elapsedMs": 32143.390000015497,
+        "readMs": 312.0100000798702
+      },
+      "errors": [],
+      "gameplay": {
+        "steps": 345025046,
+        "draws": 54600,
+        "intervals": 600,
+        "fps": 88.60803423800404,
+        "p99Ms": 19.71000000834465,
+        "pacing": {
+          "budgetMs": 10,
+          "maxMs": 27.610000014305115,
+          "withinBudget": 288,
+          "overBudget": 312
+        }
+      }
+    },
+    {
+      "name": "arrayfresh",
+      "launchToFirstFrameMs": 11821.335583,
+      "selectionToJoinMs": 39028.284999996424,
+      "firstFrame": "3a72193fb9344f76f71b63c3496a84e4a516f663c151c9e5ee1a827fa2ba5790",
+      "signatures": [
+        "026b09fe84eb6050116a5869600c1234b358a002340bf5967a7941e94606ff84",
+        "07cfd3d7fb2f7ef43195b1905feb7402d4b419e91e800ecda5343c9b282a245d"
+      ],
+      "effectCache": {
+        "launch": {
+          "restored": 0,
+          "bytes": 0,
+          "readFiles": 0,
+          "readBytes": 0,
+          "writes": 0,
+          "errors": 0
+        },
+        "game": {
+          "restored": 0,
+          "bytes": 0,
+          "readFiles": 0,
+          "readBytes": 0,
+          "writes": 69,
+          "errors": 0
+        }
+      },
+      "loadingBudget": {
+        "syncReadMs": 349.4399999976158,
+        "otherMs": 38678.84499999881,
+        "otherSpeedupFor20s": 1.968332963538653,
+        "archive": {
+          "hits": 158,
+          "synchronousBatches": 3,
+          "waitMs": 5.314999997615814
+        }
+      },
+      "loading": {
+        "foldedBytes": 5458572,
+        "hashedBytes": 2702536,
+        "comparedNodes": 6482299,
+        "batchedCharacters": 15385809,
+        "steps": 7925043379,
+        "elapsedMs": 39028.284999996424,
+        "readMs": 349.4399999976158
+      },
+      "errors": [],
+      "gameplay": {
+        "steps": 811877144,
+        "draws": 131319,
+        "intervals": 600,
+        "fps": 58.460586603167556,
+        "p99Ms": 26.935000002384186,
+        "pacing": {
+          "budgetMs": 10,
+          "maxMs": 37.33500000834465,
+          "withinBudget": 0,
+          "overBudget": 600
+        }
+      }
+    },
+    {
+      "name": "arraywarm1",
+      "launchToFirstFrameMs": 11095.205375,
+      "selectionToJoinMs": 32103.560000002384,
+      "firstFrame": "3a72193fb9344f76f71b63c3496a84e4a516f663c151c9e5ee1a827fa2ba5790",
+      "signatures": [
+        "026b09fe84eb6050116a5869600c1234b358a002340bf5967a7941e94606ff84",
+        "07cfd3d7fb2f7ef43195b1905feb7402d4b419e91e800ecda5343c9b282a245d"
+      ],
+      "effectCache": {
+        "launch": {
+          "restored": 69,
+          "bytes": 914500,
+          "readFiles": 0,
+          "readBytes": 0,
+          "writes": 0,
+          "errors": 0
+        },
+        "game": {
+          "restored": 69,
+          "bytes": 914500,
+          "readFiles": 69,
+          "readBytes": 1805912,
+          "writes": 0,
+          "errors": 0
+        }
+      },
+      "loadingBudget": {
+        "syncReadMs": 305.7800000011921,
+        "otherMs": 31797.780000001192,
+        "otherSpeedupFor20s": 1.6145742253312452,
+        "archive": {
+          "hits": 158,
+          "synchronousBatches": 3,
+          "waitMs": 0
+        }
+      },
+      "loading": {
+        "foldedBytes": 5405496,
+        "hashedBytes": 2668044,
+        "comparedNodes": 6482457,
+        "batchedCharacters": 15385788,
+        "steps": 6896916569,
+        "elapsedMs": 32103.560000002384,
+        "readMs": 305.7800000011921
+      },
+      "errors": [],
+      "gameplay": {
+        "steps": 360780469,
+        "draws": 55800,
+        "intervals": 600,
+        "fps": 85.52551867678046,
+        "p99Ms": 22.9200000166893,
+        "pacing": {
+          "budgetMs": 10,
+          "maxMs": 32.81999999284744,
+          "withinBudget": 326,
+          "overBudget": 274
+        }
+      }
+    },
+    {
+      "name": "arraywarm2",
+      "launchToFirstFrameMs": 10478.021458,
+      "selectionToJoinMs": 31822.07500001788,
+      "firstFrame": "3a72193fb9344f76f71b63c3496a84e4a516f663c151c9e5ee1a827fa2ba5790",
+      "signatures": [
+        "026b09fe84eb6050116a5869600c1234b358a002340bf5967a7941e94606ff84",
+        "07cfd3d7fb2f7ef43195b1905feb7402d4b419e91e800ecda5343c9b282a245d"
+      ],
+      "effectCache": {
+        "launch": {
+          "restored": 69,
+          "bytes": 914500,
+          "readFiles": 0,
+          "readBytes": 0,
+          "writes": 0,
+          "errors": 0
+        },
+        "game": {
+          "restored": 69,
+          "bytes": 914500,
+          "readFiles": 69,
+          "readBytes": 1805912,
+          "writes": 0,
+          "errors": 0
+        }
+      },
+      "loadingBudget": {
+        "syncReadMs": 258.2599998116493,
+        "otherMs": 31563.815000206232,
+        "otherSpeedupFor20s": 1.5988365260562185,
+        "archive": {
+          "hits": 158,
+          "synchronousBatches": 3,
+          "waitMs": 0
+        }
+      },
+      "loading": {
+        "foldedBytes": 5405544,
+        "hashedBytes": 2670091,
+        "comparedNodes": 6482335,
+        "batchedCharacters": 15385758,
+        "steps": 6896678343,
+        "elapsedMs": 31822.07500001788,
+        "readMs": 258.2599998116493
+      },
+      "errors": [],
+      "gameplay": {
+        "steps": 703805425,
+        "draws": 127939,
+        "intervals": 600,
+        "fps": 63.498917343531396,
+        "p99Ms": 26.055000007152557,
+        "pacing": {
+          "budgetMs": 10,
+          "maxMs": 29.844999998807907,
+          "withinBudget": 5,
+          "overBudget": 595
+        }
+      }
+    }
+  ]
+}
