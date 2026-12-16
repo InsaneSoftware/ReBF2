@@ -115,16 +115,51 @@ function equalWords(a,b){
     return true
 }
 
+// Each live copy owns two equal-sized slots. On a mismatch the new
+// bytes become the reference by swapping slots, without another copy.
+// No Wasm guest memory is imported or retained.
+function vertexCopy(blob,module){
+    if(module){
+        try{
+            const {memory,equal}=new WebAssembly.Instance(module).exports
+            const n=blob.length
+            memory.grow(Math.ceil(2*n/65536))
+            let bytes=new Uint8Array(memory.buffer,65536,n)
+            let scratch=new Uint8Array(memory.buffer,65536+n,n)
+            bytes.set(blob)
+            return {simd:true,storage:memory.buffer.byteLength,get bytes(){return bytes},matches(next){
+                scratch.set(next)
+                if(equal(bytes.byteOffset,scratch.byteOffset,n))return true
+                const prev=bytes
+                bytes=scratch
+                scratch=prev
+                return false
+            }}
+        }catch(e){
+            if(!(e instanceof RangeError||e instanceof WebAssembly.LinkError))throw e
+        }
+    }
+    const bytes=new Uint8Array(blob)
+    const words=new Uint32Array(bytes.buffer)
+    return {simd:false,storage:bytes.byteLength,bytes,matches(next){
+        const source=new Uint32Array(next.buffer,next.byteOffset,words.length)
+        if(equalWords(source,words))return true
+        words.set(source)
+        return false
+    }}
+}
+
 // Mirror only large, whole vertex-buffer DISCARDs. Compare every word,
 // never a hash. A private marker preserves command and cache serials in
 // the ordered renderer stream without retransmitting the unchanged blob.
-export function discardMirror(fields,limit=8*1024*1024){
+export function discardMirror(fields,limit=8*1024*1024,simd){
     const sizes=new Map(),copies=new Map()
-    const stats={skipped:0,bytesSaved:0,retained:0,created:0,unknown:0,partial:0,patched:0,full:0,changed:0,miss:0,capacity:0}
+    const stats={skipped:0,bytesSaved:0,retained:0,storage:0,created:0,unknown:0,partial:0,patched:0,full:0,simdChecks:0,changed:0,miss:0,capacity:0}
     function drop(id){
         const copy=copies.get(id)
         if(copy){
             stats.retained-=copy.bytes.byteLength
+            stats.storage-=copy.storage
             copies.delete(id)
         }
     }
@@ -132,7 +167,7 @@ export function discardMirror(fields,limit=8*1024*1024){
         if(name==='Reset'){
             // Managed buffers survive Reset, but must upload again.
             copies.clear()
-            stats.retained=0
+            stats.retained=stats.storage=0
             return
         }
         if(name!=='CreateBuffer'&&name!=='DestroyResource'&&name!=='UpdateBuffer')return
@@ -169,19 +204,19 @@ export function discardMirror(fields,limit=8*1024*1024){
             return false
         }
         stats.full++
-        const words=new Uint32Array(blob.buffer,blob.byteOffset,size/4)
         if(!copy){
             if(stats.retained+size<=limit){
                 stats.miss++
-                const bytes=new Uint8Array(blob)
-                copies.set(id,{bytes,words:new Uint32Array(bytes.buffer)})
+                const snapshot=vertexCopy(blob,simd?.module)
+                copies.set(id,snapshot)
+                stats.storage+=snapshot.storage
                 stats.retained+=size
             }else stats.capacity++
             return false
         }
-        if(!equalWords(words,copy.words)){
+        if(copy.simd)stats.simdChecks++
+        if(!copy.matches(blob)){
             stats.changed++
-            copy.words.set(words)
             return false
         }
         stats.skipped++
@@ -192,6 +227,12 @@ export function discardMirror(fields,limit=8*1024*1024){
 }
 
 export async function threaded(canvas,profile){
+    // Warm up alongside GPU initialization. A missing module or an older
+    // browser keeps the JS comparator and never delays the first frame.
+    const simd={}
+    fetch('./vertex.wasm').then(async response=>{
+        if(response.ok)simd.module=await WebAssembly.compile(await response.arrayBuffer())
+    }).catch(()=>{})
     const records=[]
     function recordStats(){
         if(!profile?.time)return
@@ -249,7 +290,7 @@ export async function threaded(canvas,profile){
         for(const file of ['d3d9_shader_pipeline','d9wg_protocol','d9wg_state'])
             await import('./gpu/'+file+'.js')
     })()])
-    const mirror=discardMirror(globalThis.D9WGProtocol.F)
+    const mirror=discardMirror(globalThis.D9WGProtocol.F,undefined,simd)
     const command=commandEncoder((name,data,meta,view)=>{
         if(failure)throw failure
         let write=0
