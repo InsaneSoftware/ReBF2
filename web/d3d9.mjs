@@ -305,11 +305,14 @@ export function graphics({imports,alloc,get,put,view,guest,handles,wideStr,relea
             }
             put(out,ptr);return 0
         }
-        let readSerial=0
+        let readSerial=0,textureEpoch=0
         function texture(w,h,levels,usage,format,pool,out,shared,cube=false){
             if(!w||!h||w>4096||h>4096||!out||shared)return invalid
             const count=levels||1+Math.floor(Math.log2(Math.max(w,h)))
             const data=new Map(),locks=new Map(),surfaces=new Map()
+            // Only ordinary ARGB default-pool textures have a CPU image
+            // that can stay current across small UpdateSurface copies.
+            const uploaded=!usage&&!pool&&format===21&&!gpu.capturing?new Map():null
             const size=level=>[Math.max(1,w>>level),Math.max(1,h>>level)]
             function desc(level,p,type=1){
                 if(level>=count||!p)return invalid
@@ -347,14 +350,30 @@ export function graphics({imports,alloc,get,put,view,guest,handles,wideStr,relea
                 locks.set(key,{flags,pitch,len,addr,width,height})
                 words(out,pitch,addr+y/block*pitch+x/block*bytes);return 0
             }
-            function unlock(level,face=0){
+            function unlock(level,face=0,region){
                 const key=level+count*face
                 const item=locks.get(key)
                 if(!item)return invalid
                 locks.delete(key)
                 const {flags,pitch,len,addr,width,height}=item
-                if(!(flags&16))gpu.command('UpdateTexture',{resource_handle:tex,level,z:face,width,height,depth:1,
+                if(flags&16)return 0
+                if(region&&uploaded?.get(key)===textureEpoch&&!gpu.capturing){
+                    const {x,y,w,h}=region
+                    const row=w*4,bytes=row*h,first=addr+y*pitch+x*4
+                    if(bytes<len){
+                        const blob=row===pitch?guest.subarray(first,first+bytes):new Uint8Array(bytes)
+                        if(row!==pitch)for(let j=0;j<h;j++){
+                            const start=first+j*pitch
+                            blob.set(guest.subarray(start,start+row),j*row)
+                        }
+                        gpu.command('UpdateTexture',{resource_handle:tex,level,z:face,x,y,width:w,height:h,depth:1,
+                            row_pitch:row,slice_pitch:bytes,data_bytes:bytes},{blob})
+                        return 0
+                    }
+                }
+                gpu.command('UpdateTexture',{resource_handle:tex,level,z:face,width,height,depth:1,
                     row_pitch:pitch,slice_pitch:len,data_bytes:len},{blob:guest.subarray(addr,addr+len)})
+                uploaded?.set(key,textureEpoch)
                 return 0
             }
             function surface(level,out,face=0){
@@ -374,7 +393,7 @@ export function graphics({imports,alloc,get,put,view,guest,handles,wideStr,relea
                     })
                 objects.get(tex).refs++
                 objects.get(ptr).dispose=()=>drop(tex)
-                objects.get(ptr).surface={tex,level,face,format,usage,pool,size:size(level),addr:()=>data.get(key),lock,unlock}
+                objects.get(ptr).surface={tex,level,face,format,usage,pool,size:size(level),addr:()=>data.get(key),lock,unlock,invalidate:()=>uploaded?.delete(key)}
                 surfaces.set(key,ptr);put(out,ptr);return 0
             }
             let priority=0,lod=0
@@ -502,7 +521,7 @@ export function graphics({imports,alloc,get,put,view,guest,handles,wideStr,relea
                     guest.copyWithin(target,start,start+rows*len)
                 else for(let j=0;j<rows;j++)
                     guest.copyWithin(target+j*dstPitch,start+j*pitch,start+j*pitch+len)
-                return to.unlock(to.level,to.face)
+                return to.unlock(to.level,to.face,{x:dx,y:dy,w:r-x,h:b-y})
             }finally{release(tmp)}
         }
         function submit(name,fields={},meta){
@@ -564,6 +583,7 @@ export function graphics({imports,alloc,get,put,view,guest,handles,wideStr,relea
             constants.clear()
             for(const [k,v] of initial)current.set(k,v)
             pp.splice(0,14,...request)
+            textureEpoch++
             gpu.command('Reset',{old_device_handle:id,new_device_handle:id,hwnd:pp[7]||window,
                 x:0,y:0,width,height,backbuffer_format:pp[2],windowed:pp[8],behavior_flags:flags,
                 enable_auto_depth_stencil:pp[9],auto_depth_stencil_format:pp[10],
@@ -696,6 +716,7 @@ export function graphics({imports,alloc,get,put,view,guest,handles,wideStr,relea
                 for(const [label,ptr,rect] of [['source',a,b],['destination',c,d]]){
                     const surf=objects.get(ptr)?.surface
                     if(!surf&&ptr!==targets.get('color'))return invalid
+                    if(label==='destination')surf?.invalidate()
                     fields[label+'_texture_handle']=surf?.tex||0
                     fields[label+'_level']=surf?.level||0
                     fields[label+'_face']=surf?.face||0
