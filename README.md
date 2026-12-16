@@ -64,6 +64,11 @@ node tools/check_frame_profile.mjs build/thread-time.json
 资源目录可不含 EXE 和 DLL。用 `./play.sh` 打开独立 Chrome 窗口。选择 LocalPlayer 登录，点击画面解锁声音。
 本地启动脚本默认请求 Chrome 提前编译 Wasm。若要降低编译期间的内存压力或恢复浏览器自身的策略，
 用 `BF2_WASM_MODE=default ./play.sh`。此设置只影响启动脚本创建的独立进程。
+`./play.sh` 默认把游戏在虚拟文档目录生成的 BF2 着色器文件（.cfx）缓存在
+`build/bf2-effects.bin`，供下一次启动使用。首次进入地图仍需编译。磁盘上只保留一个版本，
+不包含个人配置。资源目录条目、大小、修改时间、着色器归档内容、主模块大小或修改时间、
+初始化数据清单改变时会重新生成。缓存缺失或校验失败也会重新生成。
+使用 `BF2_EFFECT_CACHE=0 ./play.sh` 可禁用读写。关闭游戏后可删除该文件清空缓存。
 完整客户端默认由独立 Worker 执行 WebGPU 命令。用 `BF2_INLINE_GPU=1 ./play.sh`
 可切回同线程渲染。场景录制、回放和 GPU 自检继续使用同线程路径。
 详见[性能复测](reports/performance.md)。
@@ -192,6 +197,11 @@ BF2_WASM_MODE=eager BF2_D3DX=1 BF2_FRAMES=1 node tools/browser.mjs --account >bu
 BF2_WASM_MODE=eager BF2_D3DX=1 BF2_FRAMES=0 node tools/browser.mjs --benchmark --offline-audio >build/game.json
 node tools/check_targets.mjs build/launch.json build/game.json
 ~~~
+
+直接运行 `tools/browser.mjs` 默认禁用持久化着色器缓存。要测量复用效果，
+给首帧和对局命令都设置 `BF2_EFFECT_CACHE=1`，先完成一轮地图加载以生成缓存。
+`startup.effects` 记录本次运行恢复的文件数量、实际读取文件数和字节数、保存次数与错误。
+冷启动 Chrome 和首次生成着色器应分别记录。
 
 对照 Chrome 的 Wasm 编译策略时，可在首帧和对局两条命令前同时指定
 `BF2_WASM_MODE=indirect`（关闭间接调用内联）、`eager`（关闭延迟编译）
