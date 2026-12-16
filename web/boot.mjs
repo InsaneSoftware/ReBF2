@@ -38,6 +38,17 @@ export function allocationSizes(){
             const units=!(a&15)&&pages[a>>>20]?.[(a>>>4)&65535]
             return units?units*16:large.get(a)
         },
+        take(a){
+            const page=pages[a>>>20],slot=(a>>>4)&65535
+            const units=!(a&15)&&page?.[slot]
+            if(units){
+                page[slot]=0
+                return units*16
+            }
+            const size=large.get(a)
+            large.delete(a)
+            return size
+        },
         delete(a){
             const page=pages[a>>>20],slot=(a>>>4)&65535
             if(!(a&15)&&page?.[slot])page[slot]=0
@@ -46,6 +57,49 @@ export function allocationSizes(){
         clear(){pages.length=0;large.clear()}
     }
 }
+// Keep the checkpoint Map authoritative. The small bins are references
+// to its arrays and must be rebuilt after restoring a checkpoint.
+export function guestHeap(capacity,save=false){
+    const live=save?new Map():allocationSizes(),bins=new Map()
+    const small=new Array(256)
+    let heap=0x9000000
+    function reindex(){
+        small.fill(undefined)
+        for(const [n,list] of bins)if(n<=4080)small[n>>>4]=list
+    }
+    function release(a){
+        if(!a)return
+        const n=save?live.get(a):live.take(a)
+        if(!n)throw Error('invalid free '+hex(a))
+        if(save)live.delete(a)
+        let list=n<=4080?small[n>>>4]:bins.get(n)
+        if(!list){
+            list=[]
+            bins.set(n,list)
+            if(n<=4080)small[n>>>4]=list
+        }
+        list.push(a)
+    }
+    function alloc(n){
+        n=Math.ceil(Math.max(1,n)/16)*16
+        const list=n<=4080?small[n>>>4]:bins.get(n)
+        if(list?.length){
+            const a=list.pop()
+            live.set(a,n)
+            return a
+        }
+        // Preserve the original stack, synthetic DLLs, TEB and import page.
+        if(heap<0x10000000&&n>0xe000000-heap)heap=0x10000000
+        if(n>capacity-heap)throw Error('heap exhausted '+n)
+        const a=heap
+        heap+=n
+        live.set(a,n)
+        return a
+    }
+    return {live,bins,release,alloc,reindex,get top(){return heap},set top(value){heap=value},
+        used:()=>heap-0x9000000-(heap>=0x10000000?0x2000000:0)}
+}
+
 export async function load(read,assets,options={}){
     const fs=mount(assets)
     const codecBytes=options.d3dx?await read('codec.wasm'):null
@@ -92,25 +146,8 @@ export async function load(read,assets,options={}){
             for(const key of [s,ord])if(key!=null)symbols.set(name.toLowerCase()+'!'+key,m.base+offset)
         }
     }
-    let heap=0x9000000
-    const live=options.save?new Map():allocationSizes(),bins=new Map(),regions=new Map()
-    function release(a){
-        if(!a)return
-        const size=live.get(a)
-        if(!size)throw Error('invalid free '+hex(a))
-        live.delete(a)
-        if(!bins.has(size))bins.set(size,[])
-        bins.get(size).push(a)
-    }
-    const alloc=n=>{
-        n=Math.ceil(Math.max(1,n)/16)*16
-        const reused=bins.get(n)?.pop()
-        if(reused){live.set(reused,n);return reused}
-        // Preserve the original stack, synthetic DLLs, TEB and import page.
-        if(heap<0x10000000&&n>0xe000000-heap)heap=0x10000000
-        if(n>guest.length-heap)throw Error('heap exhausted '+n)
-        const a=heap;heap+=n;live.set(a,n);return a
-    }
+    const pool=guestHeap(guest.length,!!options.save)
+    const {alloc,release,live,bins}=pool,regions=new Map()
     function text(s){
         const bytes=new TextEncoder().encode(s+'\0'),a=alloc(bytes.length)
         guest.set(bytes,a);return a
@@ -207,7 +244,7 @@ export async function load(read,assets,options={}){
     function saveRoot(){
         if(attaching.length)throw Error('busy loader')
         options.save({cpu:cpuBytes,guest,profiles:fs.saveProfiles(),collections,
-            counters:[heap,focus,cursor,cursorCount,seed,active,serial],callbacks,records,trace:recent(),calls})
+            counters:[pool.top,focus,cursor,cursorCount,seed,active,serial],callbacks,records,trace:recent(),calls})
     }
     function resume(state){
         guest.set(state.guest);cpuBytes.set(state.cpu)
@@ -219,7 +256,8 @@ export async function load(read,assets,options={}){
                 else target.add(item)
             }
         }
-        ;[heap,focus,cursor,cursorCount,seed,active,serial]=state.counters
+        pool.reindex()
+        ;[pool.top,focus,cursor,cursorCount,seed,active,serial]=state.counters
         indexLibraryHandles()
         fs.restoreProfiles(state.profiles)
         callbacks.push(...state.callbacks);records.push(...state.records)
@@ -966,7 +1004,7 @@ export async function load(read,assets,options={}){
         case 'TlsGetValue':value=get(teb+0x1000+4*a);put(teb+52,0);n=1;break
         case 'TlsFree':put(teb+0x1000+4*a,0);n=1;value=1;break
         case 'GlobalMemoryStatus':{
-            const free=guest.length-heap-(heap<0x10000000?0x2000000:0)
+            const free=guest.length-pool.top-(pool.top<0x10000000?0x2000000:0)
             ;[32,Math.floor(100*(1-free/(guest.length-0xb000000))),guest.length,free,guest.length,free,guest.length,free].forEach((x,i)=>put(a+i*4,x))
             n=1;break
         }
@@ -1166,7 +1204,7 @@ export async function load(read,assets,options={}){
             n=process?3:2
             const size=process?40:56
             if(!out||(process?c:b)<size){put(teb+52,122);break}
-            const committed=heap-(heap>=0x10000000?0x2000000:0)
+            const committed=pool.top-(pool.top>=0x10000000?0x2000000:0)
             const pages=Math.ceil(committed/4096),limit=guest.length/4096
             const fields=process?[40,0,committed,committed,0,0,0,0,committed,committed]:
                 [56,pages,limit,pages,limit,limit-pages,0,0,0,0,4096,handles.size,1,threads.count]
@@ -1602,7 +1640,7 @@ export async function load(read,assets,options={}){
         rec.profiles=[...fs.used].filter(k=>k.includes('/battlefield 2/profiles/'))
         rec.omanFiles=[...fs.used].filter(k=>k.startsWith('d:/bf2/mods/bf2/levels/gulf_of_oman/'))
         rec.effects=effects.slice()
-        rec.graphics=video.events.slice();rec.heapBytes=heap-0x9000000-(heap>=0x10000000?0x2000000:0);rec.files=[...fs.used].slice(-12);rec.attached=[...attached]
+        rec.graphics=video.events.slice();rec.heapBytes=pool.used();rec.files=[...fs.used].slice(-12);rec.attached=[...attached]
         if(histogram){
             options.profile.samples=[...histogram.values()].reduce((a,b)=>a+b,0)
             options.profile.top=[...histogram].sort((a,b)=>b[1]-a[1]).slice(0,128).map(([pc,n])=>[hex(pc),n])
@@ -1622,5 +1660,5 @@ export async function load(read,assets,options={}){
         events.receive(focus,e)
         input.receive(e)
     }
-    return {receive,resume,execute,records,calls,measure,steps:()=>w.count(),heapBytes:()=>heap-0x9000000-(heap>=0x10000000?0x2000000:0),imports:imports.size,elapsed:()=>Math.round(performance.now()-start)}
+    return {receive,resume,execute,records,calls,measure,steps:()=>w.count(),heapBytes:()=>pool.used(),imports:imports.size,elapsed:()=>Math.round(performance.now()-start)}
 }
