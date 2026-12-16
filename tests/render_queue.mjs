@@ -36,3 +36,24 @@ for(const msg of messages)unpack(names,msg,(...args)=>{assert.equal(args[1].byte
 assert.deepEqual(actual,expected)
 assert.throws(()=>unpack([], {data:new Uint8Array(12),add:[]},()=>{}),/invalid/)
 console.log(actual.length,'queued commands matched')
+
+// A transfer boundary is not a frame boundary. Never split at a leading
+// query, a second query in one frame or a query after a device reset.
+const sent=[],decoded=[],dictionary=[]
+const q=batches((msg,transfer)=>sent.push(structuredClone(msg,{transfer})),32)
+const ops=['EndQuery','DrawIndexedPrimitive','SetTexture','EndQuery','EndQuery',
+    'DrawIndexedPrimitive','EndQuery','Present','EndQuery','DrawIndexedPrimitive',
+    'EndQuery','Present','DrawIndexedPrimitive','Reset','EndQuery','Present']
+for(const [i,name] of ops.entries())q.push(name,new Uint8Array([i]),i+1)
+q.flush()
+const boundaries=[]
+for(const msg of sent){
+    unpack(dictionary,msg,(name,data,id)=>{
+        assert.equal(data[0],decoded.length)
+        assert.equal(id,decoded.length+1)
+        decoded.push(name)
+    })
+    if(msg.partial)boundaries.push(decoded.length)
+}
+assert.deepEqual(decoded,ops)
+assert.deepEqual(boundaries,[4,11])

@@ -4,10 +4,10 @@ import {commandEncoder,stateEncoder} from './gpu.mjs'
 // Never transfer Wasm memory or the encoder's reusable scratch buffers.
 export function batches(post,capacity=65536){
     const names=new Map()
-    let data,view,used=0,add=[]
-    function flush(){
+    let data,view,used=0,add=[],drawn=false,submitted=false
+    function flush(partial=false){
         if(!used)return
-        post({data:data.subarray(0,used),add},[data.buffer])
+        post({data:data.subarray(0,used),add,partial},[data.buffer])
         used=0
         add=[]
     }
@@ -29,6 +29,16 @@ export function batches(post,capacity=65536){
         data.set(payload,used+12)
         if(blob)data.set(blob,used+12+payload.length)
         used+=size
+        // Send the first completed query following indexed geometry to
+        // the GPU while the guest continues drawing the rest of the frame.
+        // The leading timestamp query alone must not split the frame.
+        if(name==='DrawIndexedPrimitive')drawn=true
+        else if(name==='EndQuery'&&drawn&&!submitted){
+            submitted=true
+            flush(true)
+        }else if(name==='Present'||name==='Reset'){
+            drawn=submitted=false
+        }
     }
     return {push,flush}
 }

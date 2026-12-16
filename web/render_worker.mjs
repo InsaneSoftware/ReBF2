@@ -10,8 +10,13 @@ function accept(name,bytes,write){
         postMessage({write,offset,bytes})
     }}:undefined)
 }
-async function handle({data,add,op,id,canvas,fields,done}){
-    if(data)return unpack(names,{data,add},accept)
+async function handle({data,add,partial,op,id,canvas,fields,done}){
+    if(data){
+        unpack(names,{data,add},accept)
+        const ex=gpu.executor
+        if(partial&&!ex.recordingOcclusion&&ex.frame?.ops.length)ex.finishFrame(false)
+        return
+    }
     if(op==='init')gpu=await initialize(canvas)
     const ex=gpu.executor
     switch(op){
@@ -38,7 +43,7 @@ async function handle({data,add,op,id,canvas,fields,done}){
         postMessage({id,value},[value.buffer])
         return
     }
-    case 'verify':postMessage({id,value:await gpu.verify()});return
+    case 'verify':postMessage({id,value:{...await gpu.verify(),partialFlushes:ex.stats.frameFlushes}});return
     default:throw Error('unknown render request')
     }
     postMessage({id})
