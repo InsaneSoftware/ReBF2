@@ -692,6 +692,22 @@ directory_return = """
 # the outgoing flags. The final block is charged but still runs normally.
 # Require every block, including both sides of a branch, in this group.
 prefixes = [
+    # In-place append. The two arithmetic right shifts compare element
+    # counts. For ordered, aligned offsets below 1 GiB, compare pointers
+    # directly. The resumed ADD replaces all six arithmetic flags.
+    ('004df210 004df21f 004df227 004df22b 004df237', 4, 8,
+     'b302536da3cb78f9b0ad669494f171e2791bf4131ac2c520ce510015f8fa6e06', """
+            if (obj<4096 || obj>limit-16 || !(obj+16<=sp-8 || obj>=sp)) return false;
+            unsigned begin=rd32(obj+4),end=rd32(obj+8),cap=rd32(obj+12);
+            if (begin<4096 || begin>end || end>=cap || cap>limit ||
+                ((begin|end|cap)&3u)) return false;
+            wr32(sp-4,c->r[5]);
+            wr32(sp-8,c->r[6]);
+            c->r[5]=sp-4;
+            c->r[4]=sp-8;
+            c->r[6]=begin;
+            // EAX and EDX are overwritten by MOVs at the resume label.
+"""),
     # Resume after the CRT fill, with the original import/scheduler
     # boundary intact. The caller's SUB defines all six arithmetic flags.
     ('3431 555c 495d 496a 496f 4972 5567 5568 004022ec', 7, 0,
