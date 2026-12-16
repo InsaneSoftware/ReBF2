@@ -1,5 +1,5 @@
 import {createHash,randomUUID} from 'node:crypto'
-import {readFileSync,writeFileSync,renameSync,statSync,unlinkSync} from 'node:fs'
+import {openSync,closeSync,fstatSync,readFileSync,writeFileSync,renameSync,statSync,unlinkSync} from 'node:fs'
 import {limit,unpack} from '../web/effects.mjs'
 
 const hash=(key,data)=>createHash('sha256').update(key).update(data).digest()
@@ -16,12 +16,20 @@ export function cacheKey(catalogue,module,dataRoot){
 }
 export function storage(key,file='build/bf2-effects.bin'){
     return {
-        read(){
+        read(metadata){
+            // Sample the same file as the verified bytes, even when another
+            // local instance atomically replaces the cache during this read.
+            let fd
             try{
-                if(statSync(file).size>limit+32)return
-                const record=readFileSync(file),data=record.subarray(32)
-                if(hash(key,data).equals(record.subarray(0,32)))return data
+                fd=openSync(file,'r')
+                const info=fstatSync(fd)
+                if(info.size>limit+32)return
+                const record=readFileSync(fd),data=record.subarray(32)
+                if(!hash(key,data).equals(record.subarray(0,32)))return
+                if(metadata)metadata.modified=info.mtime.toUTCString()
+                return data
             }catch{ /* Rebuild absent or unreadable entries in the game. */ }
+            finally{if(fd!==undefined)closeSync(fd)}
         },
         write(data){
             unpack(data)
@@ -38,7 +46,8 @@ export function storage(key,file='build/bf2-effects.bin'){
 export async function serveEffects(cache,req,res){
     try{
         if(req.method==='GET'){
-            const data=cache.read()
+            const metadata={},data=cache.read(metadata)
+            if(data&&metadata.modified)res.setHeader('Last-Modified',metadata.modified)
             res.setHeader('Cache-Control','no-store')
             return res.writeHead(data?200:204).end(data)
         }

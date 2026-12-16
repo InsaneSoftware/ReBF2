@@ -29,13 +29,15 @@ export function unpack(data){
     return entries
 }
 export async function effectCache(){
-    let entries=new Map(),dirty=false,timer,pending=Promise.resolve()
+    let modified,entries=new Map(),dirty=false,timer,pending=Promise.resolve()
     const stats={restored:0,bytes:0,readFiles:0,readBytes:0,writes:0,errors:0}
     try{
         const res=await fetch('./effects')
         if(res.ok&&res.status!==204){
             const bytes=new Uint8Array(await res.arrayBuffer())
             entries=unpack(bytes)
+            const stamp=Date.parse(res.headers.get('Last-Modified'))
+            if(stamp>0&&stamp<253402300800000)modified=stamp
             stats.restored=entries.size
             stats.bytes=bytes.length
         }
@@ -51,7 +53,7 @@ export async function effectCache(){
         }
         return pending
     }
-    return {entries,stats,flush,save(path,data){
+    return {entries,modified,stats,flush,save(path,data){
         if(!effectPath(path)||!data.length)return
         entries.set(path,data.slice())
         stats.writes++

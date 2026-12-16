@@ -33,7 +33,13 @@ export function mount({list,read,effects}){
     if(effects)for(const [key,data] of effects.entries){
         if(!effectPath(key))throw Error('invalid shader path')
         parents(key)
-        files.set(key,{size:data.length,data:data.slice(),restored:true})
+        files.set(key,{size:data.length,data:data.slice(),restored:true,modified:effects.modified})
+    }
+    function findItem(key,leaf){
+        const file=files.get(key)
+        const item={name:spelling.get(key)??leaf,attr:dirs.has(key)?16:32,size:file?.size||0}
+        if(file?.restored&&file.modified)item.modified=file.modified
+        return item
     }
     function countEffectRead(f,n){
         if(!f.counted){f.counted=true;effects.stats.readFiles++}
@@ -68,13 +74,13 @@ export function mount({list,read,effects}){
             if(!mask.includes('*')&&!mask.includes('?')){
                 const dir=dirs.has(k),file=files.get(k)
                 if(!dir&&!file)return []
-                const item={name:spelling.get(k)??mask,attr:dir?16:32,size:file?.size||0}
+                const item=findItem(k,mask)
                 return dir&&file?[item,{...item}]:[item]
             }
             const pattern=new RegExp('^'+Array.from(mask==='*.*'?'*':mask,
                 c=>c==='*'?'.*':c==='?'?'.':'\\u'+c.charCodeAt(0).toString(16).padStart(4,'0')).join('')+'$')
             return [...dirs,...files.keys()].filter(x=>x.startsWith(base)&&x.lastIndexOf('/')===j-1&&pattern.test(x.slice(j)))
-                .map(x=>({name:spelling.get(x)??x.slice(j),attr:dirs.has(x)?16:32,size:files.get(x)?.size||0}))
+                .map(x=>findItem(x,x.slice(j)))
         },
         open(p,mode){
             const k=norm(p)

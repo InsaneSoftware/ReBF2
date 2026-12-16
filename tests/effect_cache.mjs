@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
-import {mkdtempSync,rmSync,writeFileSync,readFileSync} from 'node:fs'
+import {mkdtempSync,rmSync,utimesSync,writeFileSync,readFileSync} from 'node:fs'
 import {tmpdir} from 'node:os'
-import {storage,cacheKey} from '../tools/effect_cache.mjs'
+import {storage,cacheKey,serveEffects} from '../tools/effect_cache.mjs'
 import {effectPath,pack,unpack,effectCache} from '../web/effects.mjs'
 import {mount} from '../web/files.mjs'
 const path='c:/documents and settings/player/my documents/battlefield 2/mods/bf2/cache/{00000000-0000-0000-0000-000000000000}_3153_1/test.cfx'
@@ -54,10 +54,23 @@ try{
     damaged[damaged.length-1]^=1
     writeFileSync(file,damaged)
     assert.equal(db.read(),undefined)
+    async function getEffects(){
+        const headers=new Headers()
+        let response,status
+        await serveEffects(db,{method:'GET'},{
+            setHeader:(k,v)=>headers.set(k,v),
+            writeHead(code){status=code;return this},
+            end(data){response=new Response(data??null,{status,headers})}
+        })
+        return response
+    }
+    const miss=await getEffects()
+    assert.equal(miss.status,204)
+    assert.equal(miss.headers.get('Last-Modified'),null)
     let saves=0
     globalThis.fetch=async(url,opts)=>{
         assert.equal(url,'./effects')
-        if(!opts)return new Response(db.read()||null)
+        if(!opts)return getEffects()
         db.write(new Uint8Array(await opts.body.arrayBuffer()))
         saves++
         return new Response(null,{status:204})
@@ -68,10 +81,24 @@ try{
     cold.save(path,bytes)
     await cold.flush()
     assert.equal(saves,1)
+    const stamp=Date.UTC(2025,5,3,1,2,3)
+    utimesSync(file,new Date(stamp),new Date(stamp))
     const warm=await effectCache()
+    assert.equal(warm.modified,stamp)
+    const mounted=mount({list:[],effects:warm})
+    assert.equal(mounted.find(path)[0].modified,stamp)
+    assert.deepEqual(mounted.find(path.replace('test.cfx','*.cfx')),mounted.find(path))
+    mounted.write(mounted.open(path,4),Uint8Array.of(5))
+    assert.equal(mounted.find(path)[0].modified,undefined)
     assert.deepEqual(warm.entries,entries)
     await warm.flush()
     assert.equal(saves,1)
+    for(const headers of [{},{'Last-Modified':'bad date'},{'Last-Modified':'Thu, 01 Jan 1970 00:00:00 GMT'}]){
+        globalThis.fetch=async()=>new Response(packed,{headers})
+        const legacy=await effectCache()
+        assert.equal(legacy.modified,undefined)
+        assert.deepEqual(legacy.entries,entries)
+    }
     globalThis.fetch=async()=>{throw Error('unavailable')}
     const offline=await effectCache()
     offline.save(path,bytes)

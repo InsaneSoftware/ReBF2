@@ -1104,8 +1104,10 @@ export async function load(read,assets,options={}){
             const items=first?fs.find(wide?wideStr(a):str(a)):handles.get(a)
             n=2
             if(!items?.length){put(teb+52,first?2:18);value=first?-1:0;break}
-            const {name,attr,size}=items.shift()
+            const {name,attr,size,modified}=items.shift()
             guest.fill(0,b,b+(wide?592:320));put(b,attr);put(b+32,size)
+            // WIN32_FIND_DATA.ftLastWriteTime counts 100 ns intervals since 1601.
+            if(modified)view.setBigUint64(b+20,(BigInt(modified)+11644473600000n)*10000n,true)
             if(wide)for(let i=0;i<name.length;i++)view.setUint16(b+44+i*2,name.charCodeAt(i),true)
             else guest.set(new TextEncoder().encode(name),b+44)
             if(first){value=serial++;handles.set(value,items)}else value=1
