@@ -22,6 +22,30 @@ function nextafterf(x,y){
     new Uint32Array(f.buffer)[0]+=(x<y)===(x>0)?1:-1
     return f[0]
 }
+// One byte per aligned slot on pages that actually contain small objects.
+// Zero means absent. Large and unaligned allocations keep the sparse map.
+// The diagnostic serializer continues using the original Map format.
+export function allocationSizes(){
+    const pages=[],large=new Map()
+    return {
+        set(a,n){
+            if(n<=4080&&!(a&15)){
+                const page=pages[a>>>20]??=new Uint8Array(65536)
+                page[(a>>>4)&65535]=n>>>4
+            }else large.set(a,n)
+        },
+        get(a){
+            const units=!(a&15)&&pages[a>>>20]?.[(a>>>4)&65535]
+            return units?units*16:large.get(a)
+        },
+        delete(a){
+            const page=pages[a>>>20],slot=(a>>>4)&65535
+            if(!(a&15)&&page?.[slot])page[slot]=0
+            else large.delete(a)
+        },
+        clear(){pages.length=0;large.clear()}
+    }
+}
 export async function load(read,assets,options={}){
     const fs=mount(assets)
     const codecBytes=options.d3dx?await read('codec.wasm'):null
@@ -63,7 +87,7 @@ export async function load(read,assets,options={}){
         }
     }
     let heap=0x9000000
-    const live=new Map(),bins=new Map(),regions=new Map()
+    const live=options.save?new Map():allocationSizes(),bins=new Map(),regions=new Map()
     function release(a){
         if(!a)return
         const size=live.get(a)
@@ -174,7 +198,7 @@ export async function load(read,assets,options={}){
         for(const [name,target] of Object.entries(collections)){
             target.clear()
             for(const item of state.collections[name]){
-                if(target instanceof Map)target.set(...item)
+                if(target instanceof Map||target===live)target.set(...item)
                 else target.add(item)
             }
         }
@@ -695,7 +719,7 @@ export async function load(read,assets,options={}){
         }
         case 'rewind':handles.get(a).pos=0;handles.get(a).eof=false;break
         case 'realloc':{
-            if(a&&!live.has(a))throw Error('unknown realloc')
+            if(a&&!live.get(a))throw Error('unknown realloc')
             if(b){
                 value=alloc(b)
                 if(a)guest.copyWithin(value,a,a+Math.min(live.get(a),b))
