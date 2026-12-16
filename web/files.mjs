@@ -63,6 +63,14 @@ export function mount({list,read,effects}){
         find(p){
             const k=norm(p),j=k.lastIndexOf('/')+1,base=k.slice(0,j),mask=k.slice(j)
             record('find',k)
+            // A literal FindFirstFile needs only one directory and one
+            // file lookup. Resolve the current size after any overlay writes.
+            if(!mask.includes('*')&&!mask.includes('?')){
+                const dir=dirs.has(k),file=files.get(k)
+                if(!dir&&!file)return []
+                const item={name:spelling.get(k)??mask,attr:dir?16:32,size:file?.size||0}
+                return dir&&file?[item,{...item}]:[item]
+            }
             const pattern=new RegExp('^'+Array.from(mask==='*.*'?'*':mask,
                 c=>c==='*'?'.*':c==='?'?'.':'\\u'+c.charCodeAt(0).toString(16).padStart(4,'0')).join('')+'$')
             return [...dirs,...files.keys()].filter(x=>x.startsWith(base)&&x.lastIndexOf('/')===j-1&&pattern.test(x.slice(j)))
