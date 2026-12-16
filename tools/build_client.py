@@ -96,6 +96,8 @@ with tempfile.TemporaryDirectory(dir=out) as tmp:
         translated = None
         if i and chained and path.relative_to(src).parts[:2] in (('main','units'), ('stl','units'), ('d3dx','units')):
             translated = chain(path.read_text()).encode()
+            flags = [f for f in flags if f != '-O1']
+            opt = ['-O2']
         cached = None
         # Never cache driver.o (a 1 GiB unlinked arena). Relink after
         # every run, and publish only completed object files.
