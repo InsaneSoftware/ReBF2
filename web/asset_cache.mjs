@@ -1,7 +1,53 @@
+// Adjacent 256 KiB pages first touched within 24 page visits in each
+// of three loading traces. These only widen demand reads. Never infer
+// bytes from a hint or use the ranges for an archive of a different size.
+const neighbors=new Map()
+function runs(name,size,pairs){
+    const spans=new Map()
+    for(const [a,b] of pairs)for(let i=a;i<=b;i++)spans.set(i,[a,b])
+    neighbors.set('mods/bf2/'+name+'_client.zip',{size,spans})
+}
+runs('common',149828360,[
+    [0,23],[24,25],[35,41],[43,57],[104,105],[119,124],[172,176],[180,187],
+    [208,210],[212,214],[280,281],[295,296],[355,357],[358,380],[396,414],[484,490],
+    [524,528],[531,540],[541,551],[552,566],[569,570],
+])
+runs('objects',641042098,[
+    [48,49],[50,51],[52,58],[60,66],[67,74],[76,89],[94,100],[103,104],
+    [105,107],[191,194],[208,215],[221,224],[226,228],[245,253],[269,270],[277,278],
+    [283,284],[306,307],[342,369],[370,374],[414,417],[420,422],[426,428],[432,434],
+    [438,440],[441,444],[447,449],[468,471],[477,480],[485,493],[495,496],[500,504],
+    [505,508],[513,514],[516,517],[529,531],[537,542],[544,546],[548,562],[564,568],
+    [575,578],[592,595],[618,619],[644,645],[649,651],[660,663],[669,670],[673,675],
+    [676,678],[679,693],[755,758],[759,761],[763,771],[791,792],[793,794],[796,797],
+    [802,803],[808,809],[812,814],[815,820],[822,828],[829,836],[838,842],[843,862],
+    [938,945],[967,979],[1003,1007],[1016,1019],[1021,1025],[1034,1035],[1037,1038],[1048,1049],
+    [1056,1057],[1061,1077],[1088,1089],[1092,1101],[1105,1106],[1155,1156],[1158,1160],[1165,1168],
+    [1170,1172],[1176,1179],[1181,1183],[1190,1194],[1200,1201],[1209,1216],[1323,1324],[1355,1356],
+    [1374,1375],[1426,1435],[1487,1488],[1507,1516],[1531,1540],[1629,1632],[1633,1634],[1635,1640],
+    [1641,1644],[1645,1648],[1649,1657],[1722,1725],[1726,1728],[1729,1733],[1735,1737],[1742,1744],
+    [1745,1749],[1751,1759],[1767,1768],[1777,1778],[1780,1781],[1782,1783],[1788,1790],[1796,1797],
+    [1800,1801],[1802,1804],[1805,1807],[1811,1816],[1828,1829],[1846,1847],[1859,1861],[1863,1865],
+    [1879,1881],[1882,1883],[1894,1898],[1899,1902],[1938,1945],[1947,1951],[1968,1969],[1971,1973],
+    [1974,1975],[1977,1979],[1981,1984],[1988,1992],[1995,1996],[2000,2005],[2009,2010],[2019,2020],
+    [2025,2029],[2030,2031],[2032,2033],[2046,2047],[2051,2055],[2057,2059],[2063,2068],[2078,2080],
+    [2089,2091],[2099,2103],[2105,2108],[2114,2118],[2120,2121],[2123,2124],[2125,2128],[2132,2133],
+    [2134,2137],[2140,2141],[2144,2146],[2147,2149],[2159,2161],[2163,2165],[2169,2171],[2173,2175],
+    [2177,2178],[2179,2182],[2186,2190],[2191,2192],[2196,2198],[2200,2204],[2206,2207],[2219,2220],
+    [2221,2223],[2225,2227],[2230,2234],[2236,2237],[2241,2245],[2246,2247],[2248,2252],[2260,2261],
+    [2267,2268],[2270,2273],[2278,2282],[2284,2287],[2289,2292],[2295,2296],[2297,2298],[2304,2306],
+    [2308,2310],[2312,2314],[2318,2322],[2323,2326],[2328,2330],[2338,2341],[2342,2346],[2347,2351],
+    [2352,2356],[2365,2366],[2370,2371],[2386,2387],[2401,2402],[2408,2410],[2411,2412],[2413,2414],
+])
+
 // Read-only installation files only. Profiles remain in the mutable VFS.
 // Cache exact byte ranges across reopens and coalesce nearby small ZIP reads.
 export function assetReader(list,read,limit=128*1024*1024,seed){
     const cache=new Map()
+    const nearby=list.map(file=>{
+        const hint=neighbors.get(file.path.toLowerCase())
+        return hint?.size===file.size?hint.spans:null
+    })
     let used=0
     const page=262144,streams=new Map()
     function insert(key,block){
@@ -111,15 +157,27 @@ export function assetReader(list,read,limit=128*1024*1024,seed){
                     bytes+=page
                 }
             }
-            block=read(i,base,bytes)
+            let first=base
+            const span=stream&&nearby[i]?.get(base/page)
+            if(span){
+                const max=Math.min(limit,8*page)
+                const missing=p=>!cache.has(i+':'+p+':'+page)&&!shared.has(i+':'+p+':'+page)
+                while(bytes+page<=max&&base+bytes<=span[1]*page&&missing(base+bytes))bytes+=page
+                while(bytes+page<=max&&first>span[0]*page&&missing(first-page)){
+                    first-=page
+                    bytes+=page
+                }
+            }
+            block=read(i,first,bytes)
             if(!(block instanceof Uint8Array)||block.length!==bytes)throw Error('short asset range')
             if(bytes>size){
                 // A retained view would keep the whole batch alive after
                 // eviction. Own each page separately, including Node Buffers.
-                for(let p=page;p<bytes;p+=page){
-                    insert(i+':'+(base+p)+':'+page,Uint8Array.prototype.slice.call(block,p,p+page))
+                for(let p=0;p<bytes;p+=page){
+                    if(first+p===base)continue
+                    insert(i+':'+(first+p)+':'+page,Uint8Array.prototype.slice.call(block,p,p+page))
                 }
-                block=Uint8Array.prototype.slice.call(block,0,page)
+                block=Uint8Array.prototype.slice.call(block,base-first,base-first+page)
             }
             if(size<=limit)insert(key,block)
         }

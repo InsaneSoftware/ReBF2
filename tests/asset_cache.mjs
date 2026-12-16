@@ -115,3 +115,39 @@ let attempts=0
 await assetReader([{...archive[0],size:64*1024*1024+1}],null).warmObjects(()=>attempts++)
 await assetReader(archives,null).warmObjects(()=>attempts++)
 assert.equal(attempts,0)
+
+// Neighbor hints for read-only archives must also work when the requested
+// page sits at the end of a batch or a cached page splits the interval.
+const objects={path:'mods/bf2/Objects_client.zip',size:641042098}
+const common={path:'mods/bf2/Common_client.zip',size:149828360}
+const batchesSeen=[]
+function colored(i,base,n){
+    batchesSeen.push([i,base/page,n/page])
+    const out=Buffer.alloc(n)
+    for(let j=0;j<n;j+=page)out.fill((base+j)/page&255,j,j+page)
+    return out
+}
+const lookup=assetReader([objects,common],colored)
+assert.equal(lookup(0,page*74+50,1)[0],74)
+assert.deepEqual(batchesSeen,[[0,67,8]])
+for(let p=67;p<=74;p++){
+    const result=lookup(0,p*page+13,4)
+    assert.equal(result[0],p)
+    assert.equal(result.buffer.byteLength,page)
+}
+assert.equal(batchesSeen.length,1)
+assert.equal(lookup(1,10*page+4,1)[0],10)
+assert.equal(lookup(1,8*page+4,1)[0],8)
+assert.deepEqual(batchesSeen.slice(-2),[[1,10,8],[1,2,8]])
+assert.deepEqual([...lookup(1,10*page-1,2)],[9,10])
+assert.equal(batchesSeen.length,3)
+const small=assetReader([objects],colored,2*page)
+assert.equal(small(0,page*74,1)[0],74)
+assert.deepEqual(batchesSeen.at(-1),[0,73,2])
+for(const item of [{...objects,size:objects.size-1},{...objects,path:'unknown.zip'}]){
+    const plain=assetReader([item],colored)
+    assert.equal(plain(0,page*74,1)[0],74)
+    assert.deepEqual(batchesSeen.at(-1),[0,74,1])
+}
+const truncatedBatch=assetReader([objects],(i,p,n)=>new Uint8Array(n-1))
+assert.throws(()=>truncatedBatch(0,page*74,1),/short/)
