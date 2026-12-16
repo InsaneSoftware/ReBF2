@@ -68,6 +68,8 @@ node tools/check_frame_profile.mjs build/thread-time.json
 `build/bf2-effects.bin`，供下一次启动使用。首次进入地图仍需编译。磁盘上只保留一个版本，
 不包含个人配置。资源目录条目、大小、修改时间、着色器归档内容、主模块大小或修改时间、
 初始化数据清单改变时会重新生成。缓存缺失或校验失败也会重新生成。
+校验通过后，游戏通过 FindFirstFile 读取的最后写入时间使用缓存文件的实际修改时间，
+精度为秒。所有恢复的条目共享同一个时间，游戏仍可覆盖单个条目。
 使用 `BF2_EFFECT_CACHE=0 ./play.sh` 可禁用读写。关闭游戏后可删除该文件清空缓存。
 完整客户端默认由独立 Worker 执行 WebGPU 命令。用 `BF2_INLINE_GPU=1 ./play.sh`
 可切回同线程渲染。场景录制、回放和 GPU 自检继续使用同线程路径。
@@ -202,6 +204,14 @@ node tools/check_targets.mjs build/launch.json build/game.json
 给首帧和对局命令都设置 `BF2_EFFECT_CACHE=1`，先完成一轮地图加载以生成缓存。
 `startup.effects` 记录本次运行恢复的文件数量、实际读取文件数和字节数、保存次数与错误。
 冷启动 Chrome 和首次生成着色器应分别记录。
+
+同一构建、地图及设置下，保留一份空缓存开始的完整对局记录和至少一份复用记录。
+以下命令检查首次生成的文件是否全部恢复、读取且没有重写，并逐项比较着色器创建顺序、
+阶段、版本、令牌数和字节码 SHA-256。只适用于首次运行中每个条目写入一次的固定场景。
+
+~~~sh
+node tools/check_effect_reuse.mjs build/fresh-game.json build/warm-game.json
+~~~
 
 对照 Chrome 的 Wasm 编译策略时，可在首帧和对局两条命令前同时指定
 `BF2_WASM_MODE=indirect`（关闭间接调用内联）、`eager`（关闭延迟编译）
