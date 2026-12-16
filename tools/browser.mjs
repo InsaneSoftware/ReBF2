@@ -16,8 +16,11 @@ const threadedGPU=process.argv.includes('--render-worker')||
 const sceneCapture=process.argv.includes('--scene-capture')
 const benchmark=process.argv.includes('--benchmark')
 const sampleWorker=process.argv.includes('--sample-worker')
-if(sampleWorker&&(!benchmark||interactive||process.argv.some(a=>a.startsWith('--profile-'))))
-    throw Error('--sample-worker requires a standalone headless benchmark')
+const sampleLoading=process.argv.includes('--sample-loading')
+if(sampleWorker&&sampleLoading)throw Error('choose only one sampling window')
+const cpuSampling=sampleWorker||sampleLoading
+if(cpuSampling&&(!benchmark||interactive||process.argv.some(a=>a.startsWith('--profile-'))))
+    throw Error('CPU sampling requires a standalone headless benchmark')
 let sampler,cpuSamples
 const spawnTest=benchmark||process.argv.includes('--spawn-test')
 const omanTest=sceneCapture||spawnTest||process.argv.includes('--oman-test')?omanControl(spawnTest,benchmark):null
@@ -235,6 +238,17 @@ const server=createServer(async(req,res)=>{
             const input=frames+'/input.json'
             if(!existsSync(input)){
                 const clicks=omanTest?.next(pixels,Number(req.headers['x-frame']))??[]
+                // Use the same verified transitions as check_targets. The worker
+                // is waiting for this response, so no load work escapes the window.
+                if(sampleLoading){
+                    const event=omanTest.history.at(-1)
+                    if(event?.number===progress.frame){
+                        if(event.state==='selection')await sampler.start()
+                        if(event.state==='loading'){
+                            cpuSamples={window:'selectionToJoin',...await sampler.stop()}
+                        }
+                    }
+                }
                 if(benchmark&&omanTest.history.at(-1)?.state==='selected')
                     return res.end(JSON.stringify({benchmark:true,clicks}))
                 return res.end(JSON.stringify(clicks))
@@ -299,10 +313,10 @@ const temporaryProfile=mkdtempSync(tmpdir()+'/bf2-worker-')
 launchTime=performance.now()
 chrome=spawn(process.env.CHROME||'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
     [...(interactive?[]:['--headless=new']),'--no-first-run','--disable-background-networking',
-    ...(sampleWorker?['--remote-debugging-pipe']:[]),
+    ...(cpuSampling?['--remote-debugging-pipe']:[]),
     '--user-data-dir='+temporaryProfile,'http://127.0.0.1:'+server.address().port+prefix],
-    {stdio:['ignore','ignore','inherit',...(sampleWorker?['pipe','pipe']:[])]})
-if(sampleWorker)sampler=workerSampler(chrome,'http://127.0.0.1:'+server.address().port+prefix+'worker.mjs')
+    {stdio:['ignore','ignore','inherit',...(cpuSampling?['pipe','pipe']:[])]})
+if(cpuSampling)sampler=workerSampler(chrome,'http://127.0.0.1:'+server.address().port+prefix+'worker.mjs')
 const sampling=setInterval(sample,memory.intervalMs)
 sampling.unref()
 chrome.once('exit',()=>{
