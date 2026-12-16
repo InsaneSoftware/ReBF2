@@ -71,6 +71,61 @@ for(const count of [11,12,13,23,24,25,32,95,96,97,127,258]){
     }
 }
 for(const polls of [4010,4011,4094,4095])check(258,2,0,5,0,5,0,0,0x7100,polls)
+// Alternate literals and overlapping matches. Stop on every budget through
+// multiple symbol transitions, including refills and backedge polls.
+for(const polls of [0,4094]){
+    for(const count of [3,5,11,96,258]){
+        function setup(r,bytes,put,cpu){
+            const bp=r[5]=0x4000
+            cpu.setUint32(cpu.byteLength-4,polls,true)
+            r[2]=0x3000
+            r[3]=r[7]=0
+            r[6]=0x6000
+            put(bp-8,r[2])
+            put(bp-64,0x5000)
+            put(bp-48,0x3100)
+            put(bp-52,0x7f00)
+            put(bp-32,0x2000)
+            put(bp-36,0x2400)
+            put(bp-56,1)
+            put(0x2000,0x410800)
+            put(0x2004,(count<<16)|0x810)
+            put(0x2400,(3<<16)|0x810)
+            for(let i=0;i<48;i++)bytes.set([0,0,0,1,0],0x3001+i*5)
+        }
+        for(let n=1;n<=192;n++){
+            before.prepare(0x747c71,setup)
+            after.prepare(0x747c71,setup)
+            assert.deepEqual(after.run(n),before.run(n))
+            cases++
+        }
+    }
+}
+// A scratch write may supply the very next input byte or clobber
+// the decoded literal. Compare every budget before leaving this loop.
+for(const overlap of ['input','output','table','none']){
+    function setup(r,bytes,put){
+        const bp=r[5]=0x4000
+        r[2]=overlap==='input'?bp-16:0x3000
+        r[3]=r[7]=0
+        r[6]=overlap==='output'?bp-14:0x6000
+        put(bp-48,0x5000)
+        put(bp-52,0x7000)
+        const table=overlap==='table'?bp-12:0x2000
+        put(bp-32,table)
+        put(table,0x410800)
+        if(overlap!=='table'){
+            put(bp-56,1)
+            put(table+4,0x420800)
+        }
+    }
+    for(let n=1;n<=96;n++){
+        before.prepare(0x747c71,setup)
+        after.prepare(0x747c71,setup)
+        assert.deepEqual(after.run(n),before.run(n))
+        cases++
+    }
+}
 console.log(cases,'inflate pair budgets matched')
 
 // Exercise a long chain of overlapping runs across many scheduler polls.

@@ -733,16 +733,53 @@ loops = [
                 bf2_left-=cost;
                 continue;
             }
-            if (refill) wr32(bp-8u,input);
-            wr32(bp-12u,entry);
-            wr8(output,uint8_t(entry>>16));
+            // Accumulate adjacent literals before spilling their final
+            // state. Only delay scratch stores when the source, destination
+            // and entire decode table cannot touch the active stack frame.
+            unsigned table=rd32(bp-32u), mask=rd32(bp-56u);
+            unsigned inEnd=rd32(bp-48u), outEnd=rd32(bp-52u);
+            bool batch=outEnd<=0x40000000u && inEnd<=0x40000000u && bp>=64u && bp<=0x3fffffffu && mask<32768u &&
+                table<0x3ffe0000u && (table>=bp || table+4u*(mask+1)<=bp-64u) &&
+                (input>=bp || inEnd<=bp-64u) && (output>=bp || outEnd<=bp-64u);
+            if (!batch) {
+                if (refill) wr32(bp-8u,input);
+                wr32(bp-12u,entry);
+            }
+            unsigned left=bf2_left, initial=c->r[2];
+            for (;;) {
+                wr8(output,uint8_t(entry>>16));
+                word>>=length;
+                bits-=length;
+                left-=5u+refill;
+                if (!batch || left<6 || output+1>=outEnd || input>0x3ffffffcu) break;
+                unsigned nbits=bits, nword=word, next=input;
+                refill=bits<15;
+                if (refill) {
+                    next+=2;
+                    if (next>=inEnd) break;
+                    nword+=unsigned(rd16(input+1u))<<bits;
+                    nbits+=16;
+                }
+                unsigned symbol=rd32(table+4u*(nword&mask)), used=(symbol>>8)&255u;
+                if ((symbol&255u) || !used || used>nbits) break;
+                entry=symbol;
+                length=used;
+                word=nword;
+                bits=nbits;
+                input=next;
+                ++output;
+            }
+            if (batch) {
+                if (input!=initial) wr32(bp-8u,input);
+                wr32(bp-12u,entry);
+            }
             c->r[0]=entry>>16;
             c->r[1]=length;
             c->r[2]=input;
-            c->r[3]=word>>length;
+            c->r[3]=word;
             c->r[6]=output;
-            c->r[7]=bits-length;
-            bf2_left-=5u+refill;
+            c->r[7]=bits;
+            bf2_left=left;
         }
 """),
 ]
