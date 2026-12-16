@@ -198,6 +198,7 @@ try {
                 if(cases){
                     headers['X-Folded-Bytes']=String(cases.folded)
                     headers['X-Hashed-Bytes']=String(cases.hashed)
+                    headers['X-Compared-Nodes']=String(cases.nodes)
                 }
                 headers['X-Batched-Characters']=String(vm.batchedCharacters())
                 headers['X-Reads']=String(demand.reads)

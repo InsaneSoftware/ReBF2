@@ -263,6 +263,7 @@ const server=createServer(async(req,res)=>{
             if(benchmark&&req.headers['x-folded-bytes']!==undefined){
                 progress.foldedBytes=Number(req.headers['x-folded-bytes'])
                 progress.hashedBytes=Number(req.headers['x-hashed-bytes'])
+                progress.comparedNodes=Number(req.headers['x-compared-nodes']||0)
             }
             if(benchmark&&req.headers['x-dispatch-reuses']!==undefined){
                 progress.dispatchReuses=Number(req.headers['x-dispatch-reuses'])

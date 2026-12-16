@@ -482,6 +482,7 @@ unsigned run(unsigned budget,unsigned thread) {
 #if defined(BF2_TOKEN_BATCH) && !defined(BF2_COST_PROFILE)
 #include "token_batch.h"
 #include "case_batch.h"
+#include "tree_batch.h"
 #endif
 // Only status 0 can restart here. A real host call, a fault or a task
 // return must reach the scheduler immediately. Keep run() unchanged for
@@ -500,6 +501,11 @@ unsigned run_quantum(unsigned budget,unsigned thread,double stop) {
                                 (last_pc==0x3074e13 && cpu.eip==0x3074e1e))) ||
                  (budget>2 && last_pc==0x6008d41 && cpu.eip==0x6008d50))){
             i+=case_batch(255-i,stop);
+            if(!(steps<stop))return 0;
+        }else if(thread && budget>8 && i<255 &&
+                 ((last_pc==0x4ece10 && cpu.eip==0x4ece18) ||
+                  (last_pc==0x7fbc70 && cpu.eip==0x7fbc78))){
+            i+=tree_batch(255-i,stop);
             if(!(steps<stop))return 0;
         }
 #endif

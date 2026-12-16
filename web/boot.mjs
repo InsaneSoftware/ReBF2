@@ -1854,6 +1854,6 @@ export async function load(read,assets,options={}){
         return {reuses:w.dispatch_reuses()-(start?.reuses??0),misses:w.dispatch_misses()-(start?.misses??0)}
     }
     return {receive,resume,execute,records,calls,measure,profileFrame,frameCap,clockReads,dispatchStats,
-        caseStats:()=>w.folded_bytes&&w.hashed_bytes?{folded:w.folded_bytes(),hashed:w.hashed_bytes()}:null,
+        caseStats:()=>w.folded_bytes&&w.hashed_bytes?{folded:w.folded_bytes(),hashed:w.hashed_bytes(),nodes:w.compared_nodes?.()??0}:null,
         batchedCharacters:()=>w.batched_characters?.()??0,steps:()=>w.count(),heapBytes:()=>pool.used(),imports:imports.size,elapsed:()=>Math.round(performance.now()-start)}
 }
