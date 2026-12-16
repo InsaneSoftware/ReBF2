@@ -29,3 +29,14 @@ except ValueError:
     pass
 else:
     raise AssertionError('accepted incomplete block map')
+
+from chain import lower_call
+push = '        c->r[4] -= 4; wr32(c->r[4], 0x1234u);\n'
+tail = '    }\n    c->eip = 0x1230u; recomp_jump(c, 0x1234u); return;\n'
+direct = push + '        recomp_call(c, 0x5500u);\n' + tail
+indirect = push + ('        if (t_ - GUEST_SHIM_BASE < GUEST_SHIM_END - GUEST_SHIM_BASE && !recomp_frame_watch) '
+                   'recomp_shim_call(c, t_); else recomp_call(c, t_);\n') + tail
+assert lower_call(direct) == push + '        c->eip = 0x5500u; return;\n    }\n'
+assert lower_call(indirect) == push + '        c->eip = t_; return;\n    }\n'
+for special in (direct[len(push):], direct + '    return;\n', indirect.replace('t_); else', 'a_); else'), direct + indirect):
+    assert lower_call(special) == special

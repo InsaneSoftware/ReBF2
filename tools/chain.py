@@ -7,6 +7,25 @@ jump = re.compile(r'recomp_jump\(c, (0x[0-9a-f]+)u\); return;')
 entry = re.compile(r'^(case 0x[0-9a-f]+: return )fn_([0-9a-f]{8});', re.M)
 
 
+# A generated terminal CALL has already pushed the guest return address.
+# The driver ordinarily discards the following artificial jump. Express
+# that here only for the two exact tail forms emitted by the translator.
+call_tail = re.compile(
+    r'        (?:if \(t_ - GUEST_SHIM_BASE < GUEST_SHIM_END - GUEST_SHIM_BASE && !recomp_frame_watch\) '
+    r'recomp_shim_call\(c, t_\); else recomp_call\(c, (t_)\);|recomp_call\(c, (0x[0-9a-f]+u)\);)\n'
+    r'    \}\n    c->eip = 0x[0-9a-f]+u; recomp_jump\(c, 0x[0-9a-f]+u\); return;\n\Z')
+
+
+def lower_call(body):
+    if body.count('recomp_call(') != 1:
+        return body
+    tail = call_tail.search(body)
+    if not tail or not re.search(r'c->r\[4\] -= 4; wr32\(c->r\[4\], 0x[0-9a-f]+u\);\n\Z', body[:tail.start()]):
+        return body
+    target = tail[1] or tail[2]
+    return body[:tail.start()] + f'        c->eip = {target}; return;\n    }}\n'
+
+
 def chain(source):
     prefix, boundary, lookup = source.partition('using Block = void(*)(X86*);')
     matches = list(block.finditer(prefix))
@@ -47,9 +66,9 @@ static inline bool bf2_next(X86* c, unsigned target) {
             body = m[2]
             if m[1] in shortcuts:
                 body = shortcuts[m[1]] + body
-            # CALL records a pending destination for the outer driver.
-            # Never follow its synthetic fallthrough or an indirect edge.
-            if 'recomp_call(' not in body and 'recomp_shim_call(' not in body:
+            if 'recomp_call(' in body or 'recomp_shim_call(' in body:
+                body = lower_call(body)
+            else:
                 body = jump.sub(branch, body)
             result.append(f'L{m[1]}: {{\n{body}return;\n}}\n')
         result.append('}\n')

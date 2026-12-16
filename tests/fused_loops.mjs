@@ -129,3 +129,21 @@ if(process.argv.includes('--bench')){
         put(0x2000,0x410800)
     })
 }
+
+// Direct, register-indirect and import targets at a one-block boundary.
+// Check the guest stack as well as CPU data and the dispatcher's last PC.
+for(const [pc,target,ret] of [[0x5b9db4,0x4c4420,0x5b9db9],[0x7d7294,0x4c4420,0x7d7296],
+                             [0x7d7294,0xff00000,0x7d7296]]){
+    for(const vm of [before,after]){
+        let stack
+        vm.prepare(pc,(r,bytes)=>{
+            r[0]=target
+            stack=new DataView(bytes.buffer,bytes.byteOffset+r[4]-4,4)
+            stack.setUint32(0,0,true)
+        })
+        const [status,last,count,state]=vm.run(1)
+        const regs=new Uint32Array(state.buffer,state.byteOffset,9)
+        assert.deepEqual([status,last,count,regs[4],regs[8],stack.getUint32(0,true)],
+            [0,pc,1,0xefffefc,target,ret])
+    }
+}
