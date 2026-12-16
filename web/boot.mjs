@@ -8,6 +8,34 @@ import {directInput,messages,virtualKey,asciiKey} from './input.mjs'
 import {graphics} from './d3d9.mjs'
 import {mount} from "./files.mjs"
 const hex=x=>'0x'+(x>>>0).toString(16)
+// Keep the last twelve host calls in chronological order on export.
+// Reuse rows in place and detach both snapshots and restored checkpoint data.
+export function importTrace(){
+    const rows=Array.from({length:12},()=>[0,0,''])
+    let next=0,count=0
+    function record(last,ret,key){
+        const row=rows[next]
+        if(row.length!==3)row.length=3
+        row[0]=last;row[1]=ret;row[2]=key
+        if(++next===12)next=0
+        if(count<12)count++
+        return row
+    }
+    function recent(){
+        return Array.from({length:count},(_,i)=>{
+            const row=rows[(next+12-count+i)%12].slice()
+            if(typeof row[0]==='number'){
+                row[0]=hex(row[0]);row[1]=hex(row[1])
+            }
+            return row
+        })
+    }
+    function restore(saved){
+        next=count=0
+        for(const [last,ret,key,...extra] of saved)record(last,ret,key).push(...extra)
+    }
+    return {record,recent,restore,latest:()=>rows[next?next-1:11]}
+}
 // Read binary64 words directly to preserve signaling NaNs and signed zero.
 export function fpclass(lo,hi){
     const exp=(hi>>>20)&2047,frac=(hi&0xfffff)||lo,negative=hi>>>31
@@ -241,7 +269,8 @@ export async function load(read,assets,options={}){
         if(pc>=0xfff0000)throw Error('audio import capacity')
         symbols.set('bf2openal.dll!'+name,pc);imports.set(pc,['bf2openal.dll',name])
     }
-    const records=[],trace=[],calls={},libs=new Map()
+    const records=[],trace=importTrace(),calls={},libs=new Map()
+    const {recent}=trace
     // Index the verified local exports once. Synthetic handles are stable
     // across repeated LoadLibrary calls and restored diagnostic snapshots.
     const exportLibraries=new Set()
@@ -318,7 +347,7 @@ export async function load(read,assets,options={}){
         indexLibraryHandles()
         fs.restoreProfiles(state.profiles)
         callbacks.push(...state.callbacks);records.push(...state.records)
-        trace.push(...state.trace);Object.assign(calls,state.calls)
+        trace.restore(state.trace);Object.assign(calls,state.calls)
         return execute('BF2.exe',true)
     }
     const fastCounters=[]
@@ -358,10 +387,13 @@ export async function load(read,assets,options={}){
     const sockets=offline({guest,view,get,put,str,handles,alloc,teb,next:()=>serial++})
     // Import addresses remain bound for this VM. Defer formatting until
     // diagnostics are consumed, rather than allocating two strings per call.
-    const keys=new Map()
-    function recent(){
-        return trace.map(([last,ret,...args])=>typeof last==='number'
-            ?[hex(last),hex(ret),...args]:[last,ret,...args])
+    const bindings=[]
+    function binding(pc){
+        const index=(pc-0xff00000)>>>4
+        if(pc&15||index>=0xf000)return
+        if(bindings[index])return bindings[index]
+        const pair=imports.get(pc)
+        if(pair?.[1])return bindings[index]={dll:pair[0],s:pair[1],key:pair[0]+'!'+pair[1]}
     }
     function fread(a,b,c,d){
         if(!b||!c)return 0
@@ -387,17 +419,13 @@ export async function load(read,assets,options={}){
             r[0]=base;r[4]=sp+cleanup;r[8]=ret
             return
         }
-        const [dll,s]=imports.get(r[8])??[]
-        if(!s)throw Error('unbound import '+hex(r[8]))
+        const bound=binding(r[8])
+        if(!bound)throw Error('unbound import '+hex(r[8]))
+        const {dll,s,key}=bound
         const sp=r[4],ret=get(sp)
         const a=get(sp+4),b=get(sp+8),c=get(sp+12),d=get(sp+16)
         if(s==="Direct3DCreate9"&&options.save)saveRoot()
-        let key=keys.get(r[8])
-        if(!key){key=dll+'!'+s;keys.set(r[8],key)}
-        const entry=trace.length===12?trace.shift():[]
-        entry.length=3
-        entry[0]=w.last();entry[1]=ret;entry[2]=key
-        trace.push(entry)
+        trace.record(w.last(),ret,key)
         calls[key]=(calls[key]||0)+1
         // Keep common CRT/kernel calls in a small optimizable function.
         // Preserve the same trace, counters and scheduler boundary.
@@ -520,7 +548,7 @@ export async function load(read,assets,options={}){
             break
         case '_stat':case '_wstat':{
             const path=s==='_stat'?str(a):wideStr(a),file=fs.stat(path)
-            trace.at(-1).push(path.slice(0,160))
+            trace.latest().push(path.slice(0,160))
             const directory=fs.dir(path)||dirs.has(norm(path))
             if(!directory&&!file){put(teb+0x400,2);value=-1;break}
             guest.fill(0,b,b+36)
@@ -570,14 +598,14 @@ export async function load(read,assets,options={}){
             break
         case 'LoadImageA':{
             const name=b<65536?b:str(b)
-            n=6;trace.at(-1).push(name)
+            n=6;trace.latest().push(name)
             if(c!==2){put(teb+52,50);break}
             if(arg(5)&16?!fs.stat(name):!a){put(teb+52,1814);break}
             value=serial++;handles.set(value,{cursor:name});break
         }
         case 'LoadCursorFromFileA':{
             const path=str(a)
-            n=1;trace.at(-1).push(path)
+            n=1;trace.latest().push(path)
             if(!fs.stat(path)){put(teb+52,2);break}
             value=serial++;handles.set(value,{cursor:path});break
         }
@@ -587,7 +615,7 @@ export async function load(read,assets,options={}){
         // No Bink decoder or DirectSound backend is installed in this Worker.
         case '_BinkSetSoundSystem@8':n=2;break
         case '_BinkOpen@8':
-            trace.at(-1).push(str(a).slice(0,200))
+            trace.latest().push(str(a).slice(0,200))
             video.events.push({op:'MediaUnavailable',path:str(a).slice(0,200),reason:'Bink decoder unavailable'})
             n=2;break
         case '_BinkGetError@0':value=text('Bink decoder unavailable');break
@@ -966,7 +994,7 @@ export async function load(read,assets,options={}){
         }
         case 'fopen':case '_wfopen':{
             const decode=s==='fopen'?str:wideStr,path=decode(a),mode=decode(b)
-            trace.at(-1).push(path.slice(0,200),mode)
+            trace.latest().push(path.slice(0,200),mode)
             const h=fs.open(path,mode.startsWith('w')?2:mode.startsWith('a')?4:3)
             if(!h){put(teb+0x400,2);break}
             if(mode.startsWith('a'))h.pos=h.f.size
@@ -1012,7 +1040,7 @@ export async function load(read,assets,options={}){
         }
         case 'CreateFileW':case 'CreateFileA':{
             const path=s.endsWith('W')?wideStr(a):str(a)
-            trace.at(-1).push(path)
+            trace.latest().push(path)
             const file=fs.open(path,arg(4))
             if(file){value=serial++;handles.set(value,file)}
             else{value=-1;put(teb+52,2)}
@@ -1243,7 +1271,7 @@ export async function load(read,assets,options={}){
         case 'wcslen':while(view.getUint16(a+value*2,true))value++;break
         case 'LoadLibraryA':case 'LoadLibraryExA':{
             const lib=str(a).split(String.fromCharCode(92)).pop().toLowerCase()
-            trace.at(-1).push(lib)
+            trace.latest().push(lib)
             value=lookup.get(lib)
             if(value&&lib!=='bf2.exe'&&!attached.has(lib)){
                 if(s==='LoadLibraryExA'&&c)throw Error('unsupported load flags '+hex(c))
@@ -1264,7 +1292,7 @@ export async function load(read,assets,options={}){
         case 'GetProcAddress':{
             const lib=librariesByHandle.get(a)
             const sym=b<65536?b:str(b)
-            trace.at(-1).push(lib,sym)
+            trace.latest().push(lib,sym)
             if(lib==='psapi.dll'&&['GetProcessMemoryInfo','GetPerformanceInfo'].includes(sym)&&!symbols.has(lib+'!'+sym)){
                 const pc=0xff00000+imports.size*16
                 if(pc>=0xfff0000)throw Error('import capacity')
@@ -1310,7 +1338,7 @@ export async function load(read,assets,options={}){
             value=1;break
         }
         case 'GetModuleFileNameExA':throw Error('module enumeration')
-        case 'OutputDebugStringA':n=1;trace.at(-1).push(str(a).slice(0,200));break
+        case 'OutputDebugStringA':n=1;trace.latest().push(str(a).slice(0,200));break
         case 'SystemParametersInfoA':n=4;put(teb+52,50);break
         case 'GetWindowsDirectoryA':case 'GetSystemDirectoryA':{
             const path=s==='GetWindowsDirectoryA'?'C:/WINDOWS':'C:/WINDOWS/system32'
@@ -1694,7 +1722,7 @@ export async function load(read,assets,options={}){
                         const ms=performance.now()-startHost
                         hostMs+=ms
                         let entry=hostTimes.get(pc)
-                        if(!entry)hostTimes.set(pc,entry={name:keys.get(pc)??hex(pc),calls:0,ms:0})
+                        if(!entry)hostTimes.set(pc,entry={name:binding(pc)?.key??hex(pc),calls:0,ms:0})
                         entry.calls++
                         entry.ms+=ms
                     }else host()
