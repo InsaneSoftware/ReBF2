@@ -106,6 +106,91 @@ export function repeatedDiscard(ex,bytes,fields,seen){
     return true
 }
 
+function equalWords(a,b){
+    let i=0
+    for(;i+3<a.length;i+=4){
+        if(a[i]!==b[i]||a[i+1]!==b[i+1]||a[i+2]!==b[i+2]||a[i+3]!==b[i+3])return false
+    }
+    for(;i<a.length;i++)if(a[i]!==b[i])return false
+    return true
+}
+
+// Mirror only large, whole vertex-buffer DISCARDs. Compare every word,
+// never a hash. A private marker preserves command and cache serials in
+// the ordered renderer stream without retransmitting the unchanged blob.
+export function discardMirror(fields,limit=8*1024*1024){
+    const sizes=new Map(),copies=new Map()
+    const stats={skipped:0,bytesSaved:0,retained:0,created:0,unknown:0,partial:0,patched:0,full:0,changed:0,miss:0,capacity:0}
+    function drop(id){
+        const copy=copies.get(id)
+        if(copy){
+            stats.retained-=copy.bytes.byteLength
+            copies.delete(id)
+        }
+    }
+    function track(name,data){
+        if(name==='Reset'){
+            // Managed buffers survive Reset, but must upload again.
+            copies.clear()
+            stats.retained=0
+            return
+        }
+        if(name!=='CreateBuffer'&&name!=='DestroyResource'&&name!=='UpdateBuffer')return
+        const view=new DataView(data.buffer,data.byteOffset,data.length)
+        const id=view.getUint32(fields[name].resource_handle,true)
+        drop(id)
+        if(name==='UpdateBuffer')return // Unrecognized upload encoding.
+        sizes.delete(id)
+        if(name==='CreateBuffer'&&view.getUint32(fields.CreateBuffer.resource_kind,true)===1){
+            const size=view.getUint32(fields.CreateBuffer.byte_count,true)
+            if(size>=524288&&size<=limit&&!(size%4)){sizes.set(id,size);stats.created++}
+        }
+    }
+    function repeat(header,blob){
+        const view=new DataView(header.buffer,header.byteOffset,header.length)
+        const f=fields.UpdateBuffer,id=view.getUint32(f.resource_handle,true)
+        const size=sizes.get(id)
+        if(!size){if(blob.length>=524288)stats.unknown++;return false}
+        const start=view.getUint32(f.destination_offset,true)
+        const copy=copies.get(id)
+        if(start+blob.length>size||view.getUint32(f.byte_count,true)!==blob.length||
+            view.getUint32(f.data_offset,true)!==header.length){
+            drop(id)
+            return false
+        }
+        // The renderer's shadow includes all intermediate writes, even
+        // NOOVERWRITE. Replay them byte-for-byte before the next DISCARD.
+        if(blob.length!==size||blob.byteOffset%4||view.getUint32(f.lock_flags,true)!==0x2000){
+            stats.partial++
+            if(copy){
+                copy.bytes.set(blob,start)
+                stats.patched++
+            }
+            return false
+        }
+        stats.full++
+        const words=new Uint32Array(blob.buffer,blob.byteOffset,size/4)
+        if(!copy){
+            if(stats.retained+size<=limit){
+                stats.miss++
+                const bytes=new Uint8Array(blob)
+                copies.set(id,{bytes,words:new Uint32Array(bytes.buffer)})
+                stats.retained+=size
+            }else stats.capacity++
+            return false
+        }
+        if(!equalWords(words,copy.words)){
+            stats.changed++
+            copy.words.set(words)
+            return false
+        }
+        stats.skipped++
+        stats.bytesSaved+=size
+        return true
+    }
+    return {track,repeat,stats}
+}
+
 export async function threaded(canvas,profile){
     const records=[]
     function recordStats(){
@@ -164,6 +249,7 @@ export async function threaded(canvas,profile){
         for(const file of ['d3d9_shader_pipeline','d9wg_protocol','d9wg_state'])
             await import('./gpu/'+file+'.js')
     })()])
+    const mirror=discardMirror(globalThis.D9WGProtocol.F)
     const command=commandEncoder((name,data,meta,view)=>{
         if(failure)throw failure
         let write=0
@@ -171,6 +257,7 @@ export async function threaded(canvas,profile){
             write=++sequence
             writes.set(write,meta.writeGuestMemory)
         }
+        if(!view)mirror.track(name,data)
         batch.push(name,data,write,null,!!view)
         if(name==='EndQuery')executor.flushRequested=true
         if(name==='ReadbackSurface'||name==='Present'){
@@ -187,7 +274,9 @@ export async function threaded(canvas,profile){
         }
     },stateEncoder(globalThis.D9WGProtocol),null,(name,header,blob)=>{
         if(failure)throw failure
-        batch.push(name,header,0,blob,true)
+        if(name==='UpdateBuffer'&&mirror.repeat(header,blob))
+            batch.push('RepeatBuffer',header,0,null,true)
+        else batch.push(name,header,0,blob,true)
     })
     let observed
     function observe(wait){
@@ -222,7 +311,7 @@ export async function threaded(canvas,profile){
             await drain()
             // The transferred canvas belongs to the renderer. Keep it
             // alive until the parent Worker is closed by the page.
-            return {...await request('verify'),transferBytes:batch.stats}
+            return {...await request('verify'),transferBytes:batch.stats,discardMirror:mirror.stats}
         },
         // Present messages are serialized. Leave the full fence intact
         // for drain() even when a particular result arrives earlier.

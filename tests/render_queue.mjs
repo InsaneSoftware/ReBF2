@@ -106,3 +106,70 @@ for(const [key,value] of [['destination_offset',4],['lock_flags',0x1000],['byte_
 }
 ex.resources.set(9,{...resource})
 assert.equal(same(),false)
+
+// Track partial writes and reject malformed uploads. Never reuse
+// snapshots across resets or handle recycling.
+import {discardMirror} from '../web/render_queue.mjs'
+{
+    const mirror=discardMirror(protocol.F,size)
+    function create(id,kind=1){
+        mirror.track('CreateBuffer',protocol.encode('CreateBuffer',{
+            resource_handle:id,resource_kind:kind,byte_count:size}))
+    }
+    const blob=new Uint8Array(size+16).subarray(16)
+    blob.fill(0x56)
+    function update(id,changes={},src=blob){
+        const header=protocol.encode('UpdateBuffer',{resource_handle:id,byte_count:size,
+            destination_offset:0,lock_flags:0x2000,data_offset:offset,...changes})
+        return mirror.repeat(header,src)
+    }
+    assert.equal(update(1),false)
+    create(1,2)
+    assert.equal(update(1),false)
+    assert.equal(update(1),false)
+    create(1)
+    assert.equal(update(1),false)
+    assert.equal(update(1),true)
+    for(const i of [0,1,size/2,size-1]){
+        blob[i]^=1
+        assert.equal(update(1),false)
+        assert.equal(update(1),true)
+    }
+    create(2)
+    assert.equal(update(2),false)
+    assert.equal(update(2),false)
+    assert.equal(mirror.stats.skipped,5)
+    assert.equal(mirror.stats.bytesSaved,size*5)
+    assert.equal(mirror.stats.retained,size)
+    for(const [field,value] of [['destination_offset',1],['byte_count',size-4],['data_offset',0]]){
+        assert.equal(update(1,{[field]:value}),false)
+        assert.equal(update(1),false)
+        assert.equal(update(1),true)
+    }
+    // Partial writes must update the snapshot even at odd offsets.
+    const part=Uint8Array.of(0x15,0x74,0xf2)
+    const patch={destination_offset:3,byte_count:3,lock_flags:0x1000}
+    assert.equal(update(1,patch,part),false)
+    blob.set(part,3)
+    assert.equal(update(1),true)
+    part[2]^=1
+    assert.equal(update(1,patch,part),false)
+    assert.equal(update(1),false)
+    assert.equal(update(1,{lock_flags:0}),false)
+    assert.equal(update(1),true)
+    assert.equal(update(1,{},new Uint8Array(size+1).subarray(1)),false)
+    assert.equal(update(1),false)
+    mirror.track('UpdateBuffer',protocol.encode('UpdateBuffer',{resource_handle:1}))
+    assert.equal(update(1),false)
+    create(1)
+    assert.equal(update(1),false)
+    mirror.track('DestroyResource',protocol.encode('DestroyResource',{resource_handle:1,resource_kind:1}))
+    assert.equal(mirror.stats.retained,0)
+    assert.equal(update(1),false)
+    assert.equal(update(2),false)
+    assert.equal(update(2),true)
+    mirror.track('Reset')
+    assert.equal(mirror.stats.retained,0)
+    assert.equal(update(2),false)
+    assert.equal(update(2),true)
+}

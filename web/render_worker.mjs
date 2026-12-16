@@ -8,7 +8,7 @@ let redundantBuffers=0
 let retained=0
 function fail(e){postMessage({error:e.stack||String(e)});self.close()}
 function accept(name,bytes,write){
-    if(name==='UpdateBuffer'&&repeatedDiscard(gpu.executor,bytes,globalThis.D9WGProtocol.F.UpdateBuffer,seen)){
+    if(name==='RepeatBuffer'||name==='UpdateBuffer'&&repeatedDiscard(gpu.executor,bytes,globalThis.D9WGProtocol.F.UpdateBuffer,seen)){
         gpu.executor.advanceDrawState(globalThis.D9WGProtocol.OP.UPDATE_BUFFER,
             new DataView(bytes.buffer,bytes.byteOffset,bytes.length),0)
         redundantBuffers++
