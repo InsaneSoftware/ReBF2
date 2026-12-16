@@ -150,10 +150,11 @@ loops = [
         c->r[2]=candidate;
         bf2_left-=used;
 """),
-    (('00747c71','00747c76','00747c98','00747cf9','00747fa1','00747fa6'),
-     '688ddb9ea585b5aaaf32aea6fa97fbbe48a8313065a14be0b7feafef80a3ede5', """
-        // Only literal codes. Length/distance, end markers and tails
-        // execute normally. Do not publish any speculative writes.
+    (tuple('00747'+suffix for suffix in
+           'c71 c76 c98 cb7 cf9 d09 d17 d1b d2d d45 d4a d6c dce dde df4 e0a f49 f50 f82 f86 f96 f99 f9e fa1 fa6'.split()),
+     '678cfa567da87cb37637a24b40a19c46df91bf2bde3df204faf32b375b44bb77', """
+        // Literal codes and single-level length/distance pairs. The
+        // original code handles window crossings, tails and sub-tables.
         const unsigned bp=c->r[5];
         while (bf2_left>=5) {
             unsigned bits=c->r[7], input=c->r[2], word=c->r[3], output=c->r[6]+1u;
@@ -170,7 +171,80 @@ loops = [
             unsigned addr=rd32(bp-32u)+4u*(rd32(bp-56u)&word);
             if (refill && addr-(bp-11u)<7u) break;
             unsigned entry=rd32(addr), length=(entry>>8)&255u;
-            if ((entry&255u) || !length || length>bits) break;
+            if (!length || length>bits) break;
+            if (entry&255u) {
+                // Debit only whole trips back to the initial CMP. Stage
+                // all updates in locals until the final bounds checks.
+                unsigned cost=14u+refill;
+                if (!(entry&16u) || bf2_left<cost || input>0x3ffffff8u ||
+                    bp<64u || input-(bp-72u)<80u || rd32(bp-8u)!=c->r[2]) break;
+                bits-=length;
+                word>>=length;
+                unsigned extra=entry&15u, count=entry>>16;
+                if (extra) {
+                    cost+=2;
+                    if (bits<extra) {
+                        word+=unsigned(rd8(++input))<<bits;
+                        bits+=8;
+                        ++cost;
+                    }
+                    if (bits<extra) break;
+                    count+=word&((1u<<extra)-1);
+                    word>>=extra;
+                    bits-=extra;
+                }
+                if (bits<15) {
+                    word+=unsigned(rd16(input+1u))<<bits;
+                    bits+=16;
+                    input+=2;
+                    ++cost;
+                }
+                unsigned dp=rd32(bp-36u)+4u*(word&rd32(bp-60u));
+                if (dp-(bp-15u)<16u || dp>0x3ffffffcu) break;
+                unsigned code=rd32(dp),used=(code>>8)&255u;
+                if (!(code&16u) || !used || used>bits) break;
+                bits-=used;
+                word>>=used;
+                extra=code&15u;
+                for (unsigned i=0;i<2 && bits<extra;i++) {
+                    word+=unsigned(rd8(++input))<<bits;
+                    bits+=8;
+                    ++cost;
+                }
+                if (bits<extra) break;
+                unsigned distance=(code>>16)+(word&((1u<<extra)-1));
+                bits-=extra;
+                word>>=extra;
+                unsigned tail=count%3u;
+                cost+=tail==2?3u:tail;
+                if (!distance || count<3 || count>258 || bf2_left<cost ||
+                    c->r[6]<rd32(bp-64u) || distance>c->r[6]-rd32(bp-64u) ||
+                    input>=rd32(bp-48u) || output>0x3ffffe00u ||
+                    output+count-1>=rd32(bp-52u)) break;
+                // The copy must not alias the frame slots. Backedge polls
+                // can stop the guest, so leave the polling trip untouched.
+                unsigned src=output-distance;
+                if (!(output+count<=bp-64u || src>=bp) ||
+                    c->backedge_count+count/3u-1u>=4096u) break;
+                wr32(bp-8u,input);
+                wr32(bp-12u,distance);
+                wr32(bp-4u,tail);
+                if (distance>=count)
+                    memcpy(RECOMP_GUEST_BASE+output,RECOMP_GUEST_BASE+src,count);
+                else
+                    for (unsigned i=0;i<count;i++) wr8(output+i,rd8(src+i));
+                unsigned eax=src+count-1;
+                if (tail==2) eax=((eax-1u)&0xffffff00u)|rd8(output+count-1u);
+                c->r[0]=eax;
+                c->r[1]=tail;
+                c->r[2]=input;
+                c->r[3]=word;
+                c->r[6]=output+count-1;
+                c->r[7]=bits;
+                c->backedge_count+=count/3u-1u;
+                bf2_left-=cost;
+                continue;
+            }
             if (refill) wr32(bp-8u,input);
             wr32(bp-12u,entry);
             wr8(output,uint8_t(entry>>16));

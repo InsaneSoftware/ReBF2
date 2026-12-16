@@ -1,0 +1,69 @@
+// Differential tests on real linked modules using only synthetic input.
+import assert from 'node:assert/strict'
+import {readFileSync} from 'node:fs'
+
+async function runtime(file){
+    const env=Object.assign(Object.create(Math),{ticks:()=>0,crt_service:()=>{throw Error("unexpected CRT call")},ldexp:(x,n)=>x*2**n,
+        nextafterf:()=>{throw Error('unexpected import')}})
+    const {instance:{exports:w}}=await WebAssembly.instantiate(readFileSync(file),{env})
+    const bytes=new Uint8Array(w.memory.buffer,w.guest(),w.capacity())
+    const state=new Uint8Array(w.memory.buffer,w.regs(),w.cpu_bytes())
+    const regs=new Uint32Array(w.memory.buffer,w.regs(),9)
+    const area=bytes.subarray(0x2000,0x8000)
+    const view=new DataView(bytes.buffer,bytes.byteOffset,bytes.length)
+    const put=(p,x)=>view.setUint32(p,x,true)
+    function prepare(pc,setup){
+        area.fill(0)
+        w.enter(pc,0xeffff00)
+        setup(regs,bytes,put,new DataView(state.buffer,state.byteOffset,state.length))
+    }
+    return {prepare,run:n=>[w.run(n,1),w.last(),w.count(),state,area]}
+}
+const before=await runtime(process.argv[2]),after=await runtime(process.argv[3])
+let cases=0
+function check(count,distance,bits,lenBits,lenExtra,distBits,distExtra,seed,limit=0x7100,polls=0){
+    function setup(r,bytes,put,cpu){
+        // backedge_count is the final uint32_t field of X86.
+        cpu.setUint32(cpu.byteLength-4,polls,true)
+        const bp=r[5]=0x4000
+        r[2]=0x3000
+        r[3]=seed & (2**bits-1)
+        r[6]=0x6000
+        r[7]=bits
+        put(bp-8,r[2])
+        put(bp-64,0x5000)
+        put(bp-48,0x3100)
+        put(bp-52,limit)
+        put(bp-32,0x2000)
+        put(bp-36,0x2400)
+        put(0x2000,(count<<16)|(lenBits<<8)|16|lenExtra)
+        put(0x2400,(distance<<16)|(distBits<<8)|16|distExtra)
+        for(let i=0x3001;i<0x3100;++i)bytes[i]=seed*(i+1)
+        for(let i=0x5000;i<=0x6000;++i)bytes[i]=i*17+23
+    }
+    for(let n=1;n<=(limit===0x7100?56:16);++n){
+        before.prepare(0x747c71,setup)
+        after.prepare(0x747c71,setup)
+        const a=before.run(n),b=after.run(n)
+        try{assert.deepEqual(b,a)}catch(e){
+            console.error({count,distance,bits,lenBits,lenExtra,distBits,distExtra,seed,n,limit})
+            for(const v of [a,b])console.error(v.slice(0,3),Array.from(new Uint32Array(v[3].buffer,v[3].byteOffset,10)).map(x=>x.toString(16)))
+            throw e
+        }
+        ++cases
+    }
+}
+for(const count of [3,4,5,6,7,8,9,31,256,257,258]){
+    for(const distance of [1,2,4,8,100,300,512]){
+        for(const bits of [0,1,14,15,16,23,31])check(count,distance,bits,5,0,5,0,0)
+    }
+}
+for(const bits of [0,1,14,15,16,23,31]){
+    for(const extra of [1,5,8,13]){
+        check(8,1,bits,15,5,15,extra,0)
+        check(8,1,bits,11,3,10,Math.min(extra,10),141)
+    }
+    check(18,4,bits,8,0,5,0,0,0x6012)
+}
+for(const polls of [4010,4011,4094,4095])check(258,2,0,5,0,5,0,0,0x7100,polls)
+console.log(cases,'inflate pair budgets matched')
