@@ -4,6 +4,8 @@ import {readFileSync} from 'node:fs'
 const module=await WebAssembly.compile(readFileSync(process.argv[2]||'build/web/bf2fx.wasm'))
 const env=Object.create(Math)
 Object.assign(env,{ticks:()=>2000*(2**32+12.75),ldexp:(x,n)=>x*2**n,nextafterf:()=>{throw Error('unexpected import')}})
+let service
+env.crt_service=(...args)=>{service=args;return args[0]===18?0:42}
 const w=new WebAssembly.Instance(module,{env}).exports
 const bytes=new Uint8Array(w.memory.buffer,w.guest(),w.capacity())
 const view=new DataView(bytes.buffer,bytes.byteOffset,bytes.length)
@@ -21,7 +23,7 @@ function call(kind,x=0,y=0,n=0,thread=1,ok=true){
     assert.equal(w.run(100,thread),ok?0:1)
     assert.equal(hits[0],before+Number(ok))
     assert.equal(regs[8],ok?0xfdfff00:pc)
-    assert.equal(regs[4],sp+(ok?(kind>=13?8:4):0))
+    assert.equal(regs[4],sp+(ok?(kind>=13&&kind<=16?8:4):0))
     return regs[0]|0
 }
 assert.equal(call(1,65),97)
@@ -59,4 +61,18 @@ if(w.fast_clock?.()){
     assert.equal(get(a),1000000)
     assert.equal(get(a+4),0)
     call(15,bytes.length-4,0,0,1,false)
+}
+
+if(w.fast_crt?.()){
+    assert.equal(call(17,32),42)
+    assert.deepEqual(service,[17,32,0,0,0])
+    assert.equal(call(18,a),0)
+    assert.deepEqual(service,[18,a,0,0,0])
+    put(sp+16,123)
+    assert.equal(call(19,a,2,3),42)
+    assert.deepEqual(service,[19,a,2,3,123])
+    bytes.set([0,128,255,5],a)
+    assert.equal(call(20,a,511,4),a+2)
+    assert.equal(call(20,a,5,3),0)
+    call(20,bytes.length-2,5,3,1,false)
 }

@@ -58,6 +58,12 @@ export async function load(read,assets,options={}){
     }
     const start=performance.now()
     const env=Object.assign(Object.create(Math),{ticks:()=>performance.now()*2000000,nextafterf,ldexp:(x,n)=>x*2**n})
+    env.crt_service=(kind,a,b,c,d)=>{
+        if(kind===17)return alloc(a>>>0)
+        if(kind===18){release(a>>>0);return 0}
+        if(kind===19)return fread(a>>>0,b>>>0,c>>>0,d>>>0)
+        throw Error('invalid CRT service')
+    }
     const instance=options.compiled?await WebAssembly.instantiate(options.compiled,{env}):
         (await WebAssembly.instantiate(await read(options.d3dx?'bf2fx.wasm':'bf2.wasm'),{env})).instance
     const w=instance.exports
@@ -227,6 +233,13 @@ export async function load(read,assets,options={}){
         return trace.map(([last,ret,...args])=>typeof last==='number'
             ?[hex(last),hex(ret),...args]:[last,ret,...args])
     }
+    function fread(a,b,c,d){
+        if(!b||!c)return 0
+        const h=handles.get(d)
+        const size=fs.readInto(h,b*c,guest,a)
+        if(size<b*c)h.eof=true
+        return Math.floor(size/b)
+    }
     function host(){
         if(r[8]===0xfff0010){
             const {saved,done,cleanup}=continuations.pop(),hr=r[0]
@@ -260,14 +273,7 @@ export async function load(read,assets,options={}){
         // Preserve the same trace, counters and scheduler boundary.
         let value=0,n=0
         switch(s){
-        case 'fread':{
-            if(!b||!c)break
-            const h=handles.get(d)
-            const size=fs.readInto(h,b*c,guest,a)
-            if(size<b*c)h.eof=true
-            value=Math.floor(size/b)
-            break
-        }
+        case 'fread':value=fread(a,b,c,d);break
         case 'tolower':value=a>=65&&a<=90?a+32:a;break
         case 'toupper':value=a>=97&&a<=122?a-32:a;break
         case 'strlen':value=guest.indexOf(0,a)-a;break
@@ -1397,6 +1403,11 @@ export async function load(read,assets,options={}){
             ['_stricmp',8],['strncmp',9],['_strnicmp',10],['strlen',11]])
         const kernel=new Map([['GetCurrentThreadId',12],['EnterCriticalSection',13],
             ['TryEnterCriticalSection',13],['LeaveCriticalSection',14]])
+        if(w.fast_crt?.()){
+            crt.set('malloc',17);crt.set('??2@YAPAXI@Z',17)
+            crt.set('free',18);crt.set('??3@YAXPAX@Z',18)
+            crt.set('fread',19);crt.set('memchr',20)
+        }
         if(w.fast_clock?.()){
             kernel.set('QueryPerformanceCounter',15)
             kernel.set('QueryPerformanceFrequency',16)

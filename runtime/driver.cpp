@@ -106,6 +106,10 @@ void recomp_watch_hit(unsigned,unsigned,uint64_t){__builtin_trap();}
 // Only immutable CRT/kernel imports are bound. Unsupported arguments,
 // contended locks and diagnostics return to the normal host shim.
 extern "C" __attribute__((export_name("fast_clock"))) unsigned fast_clock(){return 1;}
+// These calls share the Worker allocator and VFS. Keep their ownership
+// there while bypassing dynamic symbol lookup and generic COM dispatch.
+extern "C" unsigned crt_service(unsigned,unsigned,unsigned,unsigned,unsigned);
+extern "C" __attribute__((export_name("fast_crt"))) unsigned fast_crt(){return 1;}
 static constexpr unsigned slots=4096;
 static uint8_t intrinsic[slots];
 static uint32_t hits[slots];
@@ -168,6 +172,16 @@ static bool fast_import(unsigned pc,unsigned thread){
         wr32(a,(unsigned)us);wr32(a+4,(unsigned)(us>>32));
         value=1;pop=8;break;
     }
+    case 17:case 18:case 19:
+        if(kind==19&&!valid(sp,20))return false;
+        value=crt_service(kind,a,b,c,kind==19?rd32(sp+16):0);
+        break;
+    case 20:
+        if(!valid(a,c))return false;
+        for(unsigned i=0;i<c;i++){
+            if(arena[a+i]==(uint8_t)b){value=a+i;break;}
+        }
+        break;
     case 13:case 14:{
         if(!valid(a,16))return false;
         const unsigned depth=rd32(a+8);

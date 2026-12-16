@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 
 async function runtime(file){
-    const env=Object.assign(Object.create(Math),{ticks:()=>0,ldexp:(x,n)=>x*2**n,
+    const env=Object.assign(Object.create(Math),{ticks:()=>0,crt_service:()=>{throw Error("unexpected CRT call")},ldexp:(x,n)=>x*2**n,
         nextafterf:()=>{throw Error('unexpected import')}})
     const {instance:{exports:w}}=await WebAssembly.instantiate(readFileSync(file),{env})
     const bytes=new Uint8Array(w.memory.buffer,w.guest(),w.capacity())
