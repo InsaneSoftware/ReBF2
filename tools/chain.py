@@ -381,6 +381,34 @@ def short_leaf(code):
             and 'recomp_call(' not in code and 'recomp_jump(' not in code)
 
 
+def forwarding_jumps(group, shortcuts):
+    """Only collapse a complete, side-effect-free jump within this group."""
+    labels={m[1] for m in group}
+    result={}
+    for m in group:
+        pc=m[1]
+        if pc in shortcuts:
+            continue
+        body=re.sub(r'/\*.*?\*/','',m[2]).strip()
+        match=re.fullmatch(r'c->eip = 0x[0-9a-f]+u; recomp_jump\(c, (0x[0-9a-f]+)u\); return;',body)
+        if match:
+            dest=f'{int(match[1],16):08x}'
+            if dest in labels and dest!=pc:
+                result[pc]=dest
+    return result
+
+
+def return_prediction(label, forward):
+    # The returned-to JMP has no stack or fault effects. Once bf2_next
+    # accepts it, only the remaining budget can prevent its successor.
+    check=f'if (c->eip==0x{label}u && bf2_next(c,0x{label}u)) '
+    dest=forward.get(label)
+    if not dest:
+        return check+f'goto L{label}; '
+    return (check+f'{{ c->eip=0x{dest}u; if (!bf2_left) return; '
+            f'--bf2_left; last_pc=0x{dest}u; goto L{dest}; }} ')
+
+
 def chain(source, manifest=None, groups=None, hints=None, external=False, public_sizes=None, owner_prefix=None):
     prefix, boundary, lookup = source.partition('using Block = void(*)(X86*);')
     matches = list(block.finditer(prefix))
@@ -419,6 +447,7 @@ def chain(source, manifest=None, groups=None, hints=None, external=False, public
         # Private copies in a later group may lack a prefix's final label.
         local_shortcuts = {**shortcuts, **verified_prefixes(group)}
         traces = hot_traces(group,hints,local_shortcuts) if hints else {}
+        forward = forwarding_jumps(group,local_shortcuts) if hints else {}
         result.append(f'{linkage}void {owner}(X86 *RECOMP_CTX c) {{\nswitch(c->eip){{\n')
         for m in group[:public]:
             owners[m[1]] = owner
@@ -437,11 +466,6 @@ def chain(source, manifest=None, groups=None, hints=None, external=False, public
                 body = local_shortcuts[m[1]] + body
             targets = [f'{pc:08x}' for pc in hints.get(int(m[1],16),())] if hints else []
             targets = [label for label in targets if label in labels]
-            def predict(expr):
-                # Check the real target on every indirect edge. Calling
-                # bf2_next still consumes a step and checks the stack.
-                return ''.join(f'if ({expr}==0x{label}u && bf2_next(c,0x{label}u)) goto L{label}; '
-                               for label in targets)
             if 'recomp_call(' in body or 'recomp_shim_call(' in body:
                 lowered = lower_call(body)
                 if lowered != body and targets:
@@ -462,9 +486,10 @@ def chain(source, manifest=None, groups=None, hints=None, external=False, public
                 body = lowered
             else:
                 body = jump.sub(branch, body)
-                if targets:
+                if targets and 'recomp_return(c); return;' in body:
+                    prediction=''.join(return_prediction(t,forward) for t in targets)
                     body = body.replace('recomp_return(c); return;',
-                                        'recomp_return(c); '+predict('c->eip')+'return;')
+                                        'recomp_return(c); '+prediction+'return;')
             body = traces.get(m[1],'') + body
             result.append(f'L{m[1]}: {{\n{body}return;\n}}\n')
         result.append('}\n')
