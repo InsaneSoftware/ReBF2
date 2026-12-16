@@ -1,0 +1,93 @@
+{
+  "name": "hostbyte1",
+  "browser": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36",
+  "firstFrame": "3a72193fb9344f76f71b63c3496a84e4a516f663c151c9e5ee1a827fa2ba5790",
+  "wasmFlags": "--no-wasm-lazy-compilation",
+  "launchToFirstFrameMs": 10500.864833000001,
+  "selectionToJoinMs": 40102.489999979734,
+  "loadingBudget": {
+    "syncReadMs": 405.02000015974045,
+    "otherMs": 39697.469999819994,
+    "otherSpeedupFor20s": 2.025900000925932,
+    "archive": {
+      "hits": 157,
+      "synchronousBatches": 4,
+      "waitMs": 29.87999999523163
+    }
+  },
+  "gameplay": {
+    "from": 900,
+    "to": 1500,
+    "dispatch": {
+      "reuses": 874008,
+      "misses": 63736
+    },
+    "elapsed": 9653.490000009537,
+    "fps": 62.15368742282918,
+    "steps": 695571882,
+    "draws": 125310,
+    "presents": 601,
+    "intervals": 600,
+    "p50Ms": 13.66499999165535,
+    "p95Ms": 22.905000001192093,
+    "p99Ms": 25.134999990463257,
+    "frameCap": 100,
+    "clock": {
+      "reads": 40730,
+      "p50": 5,
+      "p95": 152,
+      "max": 382
+    },
+    "pacing": {
+      "budgetMs": 10,
+      "maxMs": 27.439999997615814,
+      "withinBudget": 0,
+      "overBudget": 600
+    }
+  },
+  "selectionToJoin20s": {
+    "met": false,
+    "ratio": 2.0051244999989866,
+    "excessMs": 20102.489999979734
+  },
+  "meets": {
+    "startup": true,
+    "load": true,
+    "fps": false
+  },
+  "audio": {
+    "uploads": 2460,
+    "bytes": 55132974,
+    "plays": 282,
+    "errors": 0,
+    "signalBuffers": 2460,
+    "listenerGain": 1,
+    "maxPlayingGain": 1,
+    "parameterWrites": 13397,
+    "parameterSkips": 36253
+  },
+  "offlineAudio": {
+    "peak": 0.36584001779556274,
+    "nonzero": 959998,
+    "rate": 48000,
+    "frames": 480000
+  },
+  "gpu": {
+    "shadersTranslated": 1189,
+    "shaderTranslationFailures": 0,
+    "drawCalls": 61832,
+    "indexedDrawCalls": 219272,
+    "presents": 1500,
+    "programCacheHits": 34363,
+    "programBuilds": 246741
+  },
+  "errors": [],
+  "calls": {
+    "MSVCR71.dll!strrchr": 354,
+    "MSVCR71.dll!strncpy": 34255,
+    "bf2openal.dll!alSourcei": 613,
+    "bf2openal.dll!alSourcef": 30615,
+    "bf2openal.dll!alSourcefv": 22505,
+    "MSVCR71.dll!strchr": 13991
+  }
+}
