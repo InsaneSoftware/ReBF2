@@ -516,6 +516,35 @@ switch_group = re.compile(
 switch_case = re.compile(r'(?:^return; |^|(?<=switch\(c->eip\)\{ ))case (0x[0-9a-f]+)u?: \{',re.M)
 
 
+# The 24-series effect compiler scans records for the largest matching
+# index. The next comparison overwrites ECX and every arithmetic flag.
+# Stop before a partial trip, the final exit or a write aliasing the bound.
+record_scan = """
+        if (!fault && c->r[4]>=GUEST_STACK_TOP-GUEST_STACK_SIZE && c->r[4]<=GUEST_STACK_TOP) {
+            unsigned i=c->r[7],budget=bf2_left;
+            const unsigned bound=c->r[6]+8u,best=c->r[0]+8u;
+            while (budget>=2 && bound<=0x3ffffffcu && i+1u<rd32(bound)) {
+                unsigned p=rd32(rd32(c->r[6]+20u)+i*4u);
+                unsigned cost=2;
+                if (rd32(p+4u)==c->r[3]) {
+                    if (budget<3) break;
+                    ++cost;
+                    unsigned value=rd32(p+12u)+1u;
+                    if (value>rd32(best)) {
+                        if (budget<4 || best-bound+3u<7u) break;
+                        wr32(best,value);
+                        ++cost;
+                    }
+                }
+                budget-=cost;
+                ++i;
+            }
+            c->r[7]=i;
+            bf2_left=budget;
+        }
+"""
+
+
 def link_switches(source):
     if 'void fn_' not in source or 'switch(c->eip)' not in source:
         return source
@@ -542,6 +571,9 @@ def link_switches(source):
             # the driver. Leave the entire case unchanged if it has a CALL.
             if 'recomp_call(' not in body and 'recomp_shim_call(' not in body:
                 body=jump.sub(link,body)
+            if m[1]=='0x8939406' and sha256(group.encode()).hexdigest()==(
+                    'a48d91d356a4d5d420bad4828c9435db52090e348b21f2b752a0f1f49a5997df'):
+                body=record_scan+body
             pieces.append(m[0][:-1]+'local_'+m[1]+': {'+body)
         return ''.join(pieces)
     result,n=switch_group.subn(rewrite,source[len(include):])
