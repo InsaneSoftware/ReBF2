@@ -63,6 +63,9 @@ for(const old of values)for(const size of values){
     compare({old,size,committed:16},max)
 }
 for(const s of [low,low+12,low+35,low+36,sp+1,top-8,top-4,top])compare({s})
+// This overlap keeps the original allocator on its committed path, but
+// the bump pointer overwrites saved EBX. The shortcut must not take it.
+compare({pool:sp-36})
 for(let k=-60;k<=12;k++)compare({pool:sp+k},3)
 for(const pool of [0,0x2211,pointer-8,pointer,pointer+4])compare({pool},3)
 console.log(count,'effect allocation states matched')
