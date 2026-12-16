@@ -64,12 +64,20 @@ struct CachedBlock {
         if ((packed>>16)!=(hash&65535u)) return nullptr;
         return reinterpret_cast<Block>(uintptr_t(packed&65535u));
     }
-    void remember(unsigned hash,Block fn) {
+    void remember(unsigned hash,Block fn,CachedBlock &other) {
         uintptr_t index=reinterpret_cast<uintptr_t>(fn);
-        if(index && index<=65535u) packed=(hash<<16)|unsigned(index);
+        if(index && index<=65535u){
+            other.packed=packed;
+            packed=(hash<<16)|unsigned(index);
+        }
     }
 };
-static CachedBlock cache[65536];
+// Separate arrays keep the primary working set and hit path unchanged.
+// Each alternate has the same bucket, so the same complete tag applies.
+static CachedBlock cache[65536],alternate[65536];
+static uint64_t alternateHits,slowLookups;
+extern "C" __attribute__((export_name("dispatch_reuses"))) double dispatch_reuses(){return alternateHits;}
+extern "C" __attribute__((export_name("dispatch_misses"))) double dispatch_misses(){return slowLookups;}
 #ifdef BF2_HOT
 Block hot_lookup(unsigned);
 #endif
@@ -77,9 +85,18 @@ static Block resolve(unsigned pc) {
     const unsigned hash=pc*2654435761u;
     CachedBlock &e=cache[hash>>16];
     if(Block hit=e.find(hash))return hit;
+    CachedBlock &other=alternate[hash>>16];
+    if(Block hit=other.find(hash)){
+        unsigned saved=other.packed;
+        other.packed=e.packed;
+        e.packed=saved;
+        ++alternateHits;
+        return hit;
+    }
+    ++slowLookups;
 #ifdef BF2_HOT
     if(Block hot=hot_lookup(pc)){
-        e.remember(hash,hot);
+        e.remember(hash,hot,other);
         return hot;
     }
 #endif
@@ -100,7 +117,7 @@ static Block resolve(unsigned pc) {
         fn=(pc>=0xc00000 && pc<0xd00000)?stl_lookup(pc):bf2_lookup(pc);
         if(!fn)fn=extra_lookup(pc);
     }
-    e.remember(hash,fn);
+    e.remember(hash,fn,other);
     return fn;
 }
 
