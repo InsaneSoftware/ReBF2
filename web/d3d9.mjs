@@ -488,22 +488,13 @@ export function graphics({imports,alloc,get,put,view,guest,handles,wideStr,relea
                 if(status)return status
                 const pitch=get(tmp),bytes=pitch/Math.ceil(sw/block)
                 from.unlock(from.level,from.face)
-                // A complete overwrite needs no destination readback.
-                // Partial rectangles still preserve the other pixels.
-                const full=!dx&&!dy&&r-x===dw&&b-y===dh
-                const result=to.lock(to.level,tmp+8,0,full?0x2000:0,to.face)
+                const result=to.lock(to.level,tmp+8,0,0,to.face)
                 if(result)return result
-                const len=Math.ceil((r-x)/block)*bytes,rows=Math.ceil((b-y)/block)
-                const stride=get(tmp+8)
-                const srcStart=from.addr()+y/block*pitch+x/block*bytes
-                const dstStart=get(tmp+12)+dy/block*stride+dx/block*bytes
-                if(len===pitch&&len===stride&&src!==dst){
-                    guest.copyWithin(dstStart,srcStart,srcStart+len*rows)
-                }else{
-                    for(let j=0;j<rows;j++){
-                        const read=srcStart+j*pitch
-                        guest.copyWithin(dstStart+j*stride,read,read+len)
-                    }
+                const len=Math.ceil((r-x)/block)*bytes
+                for(let j=0;j<Math.ceil((b-y)/block);j++){
+                    const read=from.addr()+(y/block+j)*pitch+x/block*bytes
+                    const write=get(tmp+12)+(dy/block+j)*get(tmp+8)+dx/block*bytes
+                    guest.copyWithin(write,read,read+len)
                 }
                 return to.unlock(to.level,to.face)
             }finally{release(tmp)}
