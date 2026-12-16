@@ -1,0 +1,688 @@
+{
+  "baselineTiming": {
+    "average": {
+      "ms": 15.392508333325386,
+      "steps": 1038148.8683333333,
+      "draws": 247.88666666666666,
+      "wasm": 12.9952333376805,
+      "host": 0.5532249946892261,
+      "switching": 0.04596666713555654,
+      "remaining": 1.7980833338201045
+    },
+    "slowestPercent": {
+      "ms": 27.375833332538605,
+      "steps": 1607553,
+      "draws": 248.66666666666666,
+      "wasm": 22.082499985893566,
+      "host": 1.4525001148382823,
+      "switching": 0.07166663308938344,
+      "remaining": 3.7691665987173715
+    },
+    "fences": {
+      "samples": 600,
+      "ready": 13,
+      "fenceMs": 694.18994140625,
+      "beforeWaitMs": 62.054443359375,
+      "remainingMs": 632.823974609375,
+      "observedMs": 644.248046875
+    }
+  },
+  "streamSampling": {
+    "slackMs": 62.702999991655346,
+    "markerHits": 19,
+    "offsetMs": [
+      52.159999982118606,
+      52.60799999284744
+    ],
+    "assigned": 25326,
+    "discarded": 1356,
+    "fastest": {
+      "count": 150,
+      "measured": 150,
+      "minMs": 10.575000017881393,
+      "maxMs": 11.88500002026558,
+      "steps": 126341215,
+      "samples": 4228,
+      "totals": {
+        "runtime": 141,
+        "wasm": 3771,
+        "js": 316
+      },
+      "top": [
+        {
+          "name": "wasm-function[37]",
+          "kind": "wasm",
+          "count": 546
+        },
+        {
+          "name": "wasm-function[35035]",
+          "kind": "wasm",
+          "count": 143,
+          "group": "bf2_hot_0045b0f0"
+        },
+        {
+          "name": "(idle)",
+          "kind": "runtime",
+          "count": 100
+        },
+        {
+          "name": "wasm-function[35007]",
+          "kind": "wasm",
+          "count": 72,
+          "group": "bf2_hot_006dac70"
+        },
+        {
+          "name": "",
+          "kind": "js",
+          "count": 63
+        },
+        {
+          "name": "wasm-function[34911]",
+          "kind": "wasm",
+          "count": 57,
+          "group": "bf2_hot_03026a50"
+        },
+        {
+          "name": "wasm-function[34944]",
+          "kind": "wasm",
+          "count": 53,
+          "group": "bf2_hot_006d9840"
+        },
+        {
+          "name": "wasm-function[35413]",
+          "kind": "wasm",
+          "count": 50,
+          "group": "bf2_hot_006a62e0"
+        },
+        {
+          "name": "wasm-function[34902]",
+          "kind": "wasm",
+          "count": 49,
+          "group": "bf2_hot_0044d937"
+        },
+        {
+          "name": "wasm-function[34912]",
+          "kind": "wasm",
+          "count": 48,
+          "group": "bf2_hot_00546770"
+        },
+        {
+          "name": "wasm-function[14924]",
+          "kind": "wasm",
+          "count": 42
+        },
+        {
+          "name": "wasm-function[34887]",
+          "kind": "wasm",
+          "count": 33,
+          "group": "bf2_hot_006a6c90"
+        },
+        {
+          "name": "wasm-function[35281]",
+          "kind": "wasm",
+          "count": 31,
+          "group": "bf2_hot_004df210"
+        },
+        {
+          "name": "postMessage",
+          "kind": "runtime",
+          "count": 28
+        },
+        {
+          "name": "env.crt_service",
+          "kind": "js",
+          "count": 24
+        }
+      ]
+    },
+    "slowest": {
+      "count": 150,
+      "measured": 150,
+      "minMs": 20.645000010728836,
+      "maxMs": 35.10999998450279,
+      "steps": 230366938,
+      "samples": 8923,
+      "totals": {
+        "wasm": 8073,
+        "js": 599,
+        "runtime": 251
+      },
+      "top": [
+        {
+          "name": "wasm-function[37]",
+          "kind": "wasm",
+          "count": 1120
+        },
+        {
+          "name": "wasm-function[35281]",
+          "kind": "wasm",
+          "count": 161,
+          "group": "bf2_hot_004df210"
+        },
+        {
+          "name": "wasm-function[35035]",
+          "kind": "wasm",
+          "count": 158,
+          "group": "bf2_hot_0045b0f0"
+        },
+        {
+          "name": "(idle)",
+          "kind": "runtime",
+          "count": 128
+        },
+        {
+          "name": "wasm-function[34912]",
+          "kind": "wasm",
+          "count": 109,
+          "group": "bf2_hot_00546770"
+        },
+        {
+          "name": "wasm-function[34944]",
+          "kind": "wasm",
+          "count": 106,
+          "group": "bf2_hot_006d9840"
+        },
+        {
+          "name": "wasm-function[35007]",
+          "kind": "wasm",
+          "count": 99,
+          "group": "bf2_hot_006dac70"
+        },
+        {
+          "name": "",
+          "kind": "js",
+          "count": 93
+        },
+        {
+          "name": "wasm-function[35413]",
+          "kind": "wasm",
+          "count": 92,
+          "group": "bf2_hot_006a62e0"
+        },
+        {
+          "name": "wasm-function[34902]",
+          "kind": "wasm",
+          "count": 80,
+          "group": "bf2_hot_0044d937"
+        },
+        {
+          "name": "postMessage",
+          "kind": "runtime",
+          "count": 77
+        },
+        {
+          "name": "wasm-function[34911]",
+          "kind": "wasm",
+          "count": 65,
+          "group": "bf2_hot_03026a50"
+        },
+        {
+          "name": "wasm-function[35334]",
+          "kind": "wasm",
+          "count": 62,
+          "group": "bf2_hot_0070b3a0"
+        },
+        {
+          "name": "wasm-function[35917]",
+          "kind": "wasm",
+          "count": 46,
+          "group": "bf2_hot_0068aed0"
+        },
+        {
+          "name": "wasm-function[35023]",
+          "kind": "wasm",
+          "count": 45,
+          "group": "bf2_hot_006e1e48"
+        }
+      ]
+    }
+  },
+  "dispatch": [
+    {
+      "name": "dispatcher1",
+      "samples": 104605,
+      "edges": [
+        {
+          "entry": "7249e4",
+          "last": "7249e4",
+          "next": "724a79",
+          "n": 295,
+          "steps": 295
+        },
+        {
+          "entry": "6cfb80",
+          "last": "6cfb80",
+          "next": "724ae1",
+          "n": 288,
+          "steps": 288
+        },
+        {
+          "entry": "4df210",
+          "last": "4df237",
+          "next": "724ad7",
+          "n": 265,
+          "steps": 1325
+        },
+        {
+          "entry": "724ad7",
+          "last": "724ad7",
+          "next": "6cfb80",
+          "n": 253,
+          "steps": 253
+        },
+        {
+          "entry": "7249d4",
+          "last": "7249dc",
+          "next": "626090",
+          "n": 218,
+          "steps": 436
+        },
+        {
+          "entry": "724ae1",
+          "last": "724b06",
+          "next": "7258ea",
+          "n": 196,
+          "steps": 588
+        },
+        {
+          "entry": "626090",
+          "last": "626090",
+          "next": "7249e4",
+          "n": 195,
+          "steps": 195
+        },
+        {
+          "entry": "536efa",
+          "last": "7249bb",
+          "next": "626090",
+          "n": 180,
+          "steps": 1620
+        },
+        {
+          "entry": "626090",
+          "last": "626090",
+          "next": "7249d4",
+          "n": 178,
+          "steps": 178
+        },
+        {
+          "entry": "724a79",
+          "last": "724ac9",
+          "next": "4df210",
+          "n": 177,
+          "steps": 531
+        },
+        {
+          "entry": "4df210",
+          "last": "4df237",
+          "next": "72c7ea",
+          "n": 176,
+          "steps": 880
+        },
+        {
+          "entry": "4df210",
+          "last": "4df237",
+          "next": "72c792",
+          "n": 166,
+          "steps": 830
+        },
+        {
+          "entry": "72c7db",
+          "last": "72c7db",
+          "next": "4df210",
+          "n": 162,
+          "steps": 162
+        },
+        {
+          "entry": "724a98",
+          "last": "724aab",
+          "next": "721a50",
+          "n": 142,
+          "steps": 307
+        },
+        {
+          "entry": "536efa",
+          "last": "536efa",
+          "next": "724a98",
+          "n": 140,
+          "steps": 140
+        }
+      ]
+    },
+    {
+      "name": "dispatcher2",
+      "samples": 104615,
+      "edges": [
+        {
+          "entry": "7249e4",
+          "last": "7249e4",
+          "next": "724a79",
+          "n": 319,
+          "steps": 319
+        },
+        {
+          "entry": "6cfb80",
+          "last": "6cfb80",
+          "next": "724ae1",
+          "n": 257,
+          "steps": 257
+        },
+        {
+          "entry": "724ad7",
+          "last": "724ad7",
+          "next": "6cfb80",
+          "n": 247,
+          "steps": 247
+        },
+        {
+          "entry": "4df210",
+          "last": "4df237",
+          "next": "724ad7",
+          "n": 244,
+          "steps": 1220
+        },
+        {
+          "entry": "7249d4",
+          "last": "7249dc",
+          "next": "626090",
+          "n": 213,
+          "steps": 426
+        },
+        {
+          "entry": "724ae1",
+          "last": "724b06",
+          "next": "7258ea",
+          "n": 202,
+          "steps": 606
+        },
+        {
+          "entry": "626090",
+          "last": "626090",
+          "next": "7249d4",
+          "n": 200,
+          "steps": 200
+        },
+        {
+          "entry": "536efa",
+          "last": "7249bb",
+          "next": "626090",
+          "n": 197,
+          "steps": 1773
+        },
+        {
+          "entry": "4df210",
+          "last": "4df237",
+          "next": "72c792",
+          "n": 191,
+          "steps": 955
+        },
+        {
+          "entry": "626090",
+          "last": "626090",
+          "next": "7249e4",
+          "n": 186,
+          "steps": 186
+        },
+        {
+          "entry": "724a79",
+          "last": "724ac9",
+          "next": "4df210",
+          "n": 177,
+          "steps": 531
+        },
+        {
+          "entry": "4df210",
+          "last": "4df237",
+          "next": "72c7ea",
+          "n": 167,
+          "steps": 835
+        },
+        {
+          "entry": "72c7db",
+          "last": "72c7db",
+          "next": "4df210",
+          "n": 166,
+          "steps": 166
+        },
+        {
+          "entry": "724a8d",
+          "last": "724a8d",
+          "next": "536efa",
+          "n": 139,
+          "steps": 139
+        },
+        {
+          "entry": "536efa",
+          "last": "536efa",
+          "next": "724a98",
+          "n": 123,
+          "steps": 123
+        }
+      ]
+    }
+  ],
+  "runs": [
+    {
+      "name": "pathwarm1",
+      "launchToFirstFrameMs": 10591.231875,
+      "selectionToJoinMs": 32947.40500000119,
+      "firstFrame": "3a72193fb9344f76f71b63c3496a84e4a516f663c151c9e5ee1a827fa2ba5790",
+      "signatures": [
+        "026b09fe84eb6050116a5869600c1234b358a002340bf5967a7941e94606ff84",
+        "07cfd3d7fb2f7ef43195b1905feb7402d4b419e91e800ecda5343c9b282a245d"
+      ],
+      "effectCache": {
+        "launch": {
+          "restored": 69,
+          "bytes": 914500,
+          "readFiles": 0,
+          "readBytes": 0,
+          "writes": 0,
+          "errors": 0
+        },
+        "game": {
+          "restored": 69,
+          "bytes": 914500,
+          "readFiles": 55,
+          "readBytes": 1567080,
+          "writes": 14,
+          "errors": 0
+        }
+      },
+      "loadingBudget": {
+        "syncReadMs": 291.5450001358986,
+        "otherMs": 32655.859999865294,
+        "otherSpeedupFor20s": 1.6569467266759608,
+        "archive": {
+          "hits": 158,
+          "synchronousBatches": 3,
+          "waitMs": 0
+        }
+      },
+      "programCacheHits": 106671,
+      "programBuilds": 187213,
+      "shadersTranslated": 1189,
+      "errors": [],
+      "gameplay": {
+        "steps": 780782753,
+        "draws": 131574,
+        "intervals": 600,
+        "fps": 58.981159451577206,
+        "p99Ms": 25.490000009536743,
+        "pacing": {
+          "budgetMs": 10,
+          "maxMs": 30.049999982118607,
+          "withinBudget": 1,
+          "overBudget": 599
+        }
+      }
+    },
+    {
+      "name": "pathwarm2",
+      "launchToFirstFrameMs": 11162.116334,
+      "selectionToJoinMs": 32512.430000007153,
+      "firstFrame": "3a72193fb9344f76f71b63c3496a84e4a516f663c151c9e5ee1a827fa2ba5790",
+      "signatures": [
+        "026b09fe84eb6050116a5869600c1234b358a002340bf5967a7941e94606ff84",
+        "07cfd3d7fb2f7ef43195b1905feb7402d4b419e91e800ecda5343c9b282a245d"
+      ],
+      "effectCache": {
+        "launch": {
+          "restored": 69,
+          "bytes": 914500,
+          "readFiles": 0,
+          "readBytes": 0,
+          "writes": 0,
+          "errors": 0
+        },
+        "game": {
+          "restored": 69,
+          "bytes": 914500,
+          "readFiles": 55,
+          "readBytes": 1567080,
+          "writes": 14,
+          "errors": 0
+        }
+      },
+      "loadingBudget": {
+        "syncReadMs": 267.7500000298023,
+        "otherMs": 32244.67999997735,
+        "otherSpeedupFor20s": 1.6341106564140455,
+        "archive": {
+          "hits": 158,
+          "synchronousBatches": 3,
+          "waitMs": 0
+        }
+      },
+      "programCacheHits": 124069,
+      "programBuilds": 185822,
+      "shadersTranslated": 1189,
+      "errors": [],
+      "gameplay": {
+        "steps": 600705681,
+        "draws": 146788,
+        "intervals": 600,
+        "fps": 66.69352933820566,
+        "p99Ms": 24.714999973773956,
+        "pacing": {
+          "budgetMs": 10,
+          "maxMs": 28.054999977350235,
+          "withinBudget": 6,
+          "overBudget": 594
+        }
+      }
+    },
+    {
+      "name": "streamtest1",
+      "launchToFirstFrameMs": 10617.369541,
+      "selectionToJoinMs": 32875.82499998808,
+      "firstFrame": "3a72193fb9344f76f71b63c3496a84e4a516f663c151c9e5ee1a827fa2ba5790",
+      "signatures": [
+        "026b09fe84eb6050116a5869600c1234b358a002340bf5967a7941e94606ff84",
+        "07cfd3d7fb2f7ef43195b1905feb7402d4b419e91e800ecda5343c9b282a245d"
+      ],
+      "effectCache": {
+        "launch": {
+          "restored": 69,
+          "bytes": 914500,
+          "readFiles": 0,
+          "readBytes": 0,
+          "writes": 0,
+          "errors": 0
+        },
+        "game": {
+          "restored": 69,
+          "bytes": 914500,
+          "readFiles": 55,
+          "readBytes": 1567080,
+          "writes": 14,
+          "errors": 0
+        }
+      },
+      "loadingBudget": {
+        "syncReadMs": 277.25999984145164,
+        "otherMs": 32598.565000146627,
+        "otherSpeedupFor20s": 1.6528415929979594,
+        "archive": {
+          "hits": 158,
+          "synchronousBatches": 3,
+          "waitMs": 0
+        }
+      },
+      "programCacheHits": 158069,
+      "programBuilds": 151452,
+      "uniformSlotReuses": 41597,
+      "shadersTranslated": 1189,
+      "errors": [],
+      "gameplay": {
+        "steps": 578195152,
+        "draws": 146400,
+        "intervals": 600,
+        "fps": 69.66658732426086,
+        "p99Ms": 22.0450000166893,
+        "pacing": {
+          "budgetMs": 10,
+          "maxMs": 25.955000013113022,
+          "withinBudget": 11,
+          "overBudget": 589
+        }
+      }
+    },
+    {
+      "name": "streamtest2",
+      "launchToFirstFrameMs": 10772.060875000001,
+      "selectionToJoinMs": 32724.50499999523,
+      "firstFrame": "3a72193fb9344f76f71b63c3496a84e4a516f663c151c9e5ee1a827fa2ba5790",
+      "signatures": [
+        "026b09fe84eb6050116a5869600c1234b358a002340bf5967a7941e94606ff84",
+        "07cfd3d7fb2f7ef43195b1905feb7402d4b419e91e800ecda5343c9b282a245d"
+      ],
+      "effectCache": {
+        "launch": {
+          "restored": 69,
+          "bytes": 914500,
+          "readFiles": 0,
+          "readBytes": 0,
+          "writes": 0,
+          "errors": 0
+        },
+        "game": {
+          "restored": 69,
+          "bytes": 914500,
+          "readFiles": 55,
+          "readBytes": 1567080,
+          "writes": 14,
+          "errors": 0
+        }
+      },
+      "loadingBudget": {
+        "syncReadMs": 502.19500002264977,
+        "otherMs": 32222.309999972582,
+        "otherSpeedupFor20s": 1.652612178653444,
+        "archive": {
+          "hits": 157,
+          "synchronousBatches": 4,
+          "waitMs": 30.0450000166893
+        }
+      },
+      "programCacheHits": 138439,
+      "programBuilds": 154288,
+      "uniformSlotReuses": 34534,
+      "shadersTranslated": 1189,
+      "errors": [],
+      "gameplay": {
+        "steps": 723836915,
+        "draws": 128228,
+        "intervals": 600,
+        "fps": 62.63074167318834,
+        "p99Ms": 27.990000009536743,
+        "pacing": {
+          "budgetMs": 10,
+          "maxMs": 36.66500002145767,
+          "withinBudget": 3,
+          "overBudget": 597
+        }
+      }
+    }
+  ]
+}
