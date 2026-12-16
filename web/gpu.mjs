@@ -19,9 +19,16 @@ export function directDispatch(executor,OP){
             resolved.set(name,cached)
         }
         const {opcode,handler}=cached
-        if(opcode<OP.DRAW_PRIMITIVE||opcode>OP.DRAW_INDEXED_PRIMITIVE_UP)
+        if(opcode<OP.DRAW_PRIMITIVE||opcode>OP.DRAW_INDEXED_PRIMITIVE_UP){
             executor.advanceDrawState(opcode,view,0)
-        return handler.call(executor,data,view,0,data.length,metadata)
+            return handler.call(executor,data,view,0,data.length,metadata)
+        }
+        // programFor only enables the backend's guarded program cache
+        // inside an identified draw. Restore the outer opcode on errors.
+        const outer=executor.recordingOpcode
+        executor.recordingOpcode=opcode
+        try{return handler.call(executor,data,view,0,data.length,metadata)}
+        finally{executor.recordingOpcode=outer}
     }
 }
 
@@ -181,7 +188,8 @@ export async function initialize(canvas,capture){
         if(shaderTranslationFailures||executor.hostErrors.length||executor.gpuErrors.errors.length)
             errors.push('D9WG errors '+JSON.stringify({shaderTranslationFailures,host:executor.hostErrors,gpu:executor.gpuErrors.errors}))
         return {surfaces,errors,features:executor.deviceFeatures,
-            stats:{shadersTranslated,shaderTranslationFailures,drawCalls,indexedDrawCalls,presents}}
+            stats:{shadersTranslated,shaderTranslationFailures,drawCalls,indexedDrawCalls,presents,
+                programCacheHits:executor.stats.programCacheHits,programBuilds:executor.stats.programBuilds}}
     }
     return {create,command,accept,verify,executor,drain:queue.drain,capturing:!!capture,
         get inFlight(){return queue.inFlight},

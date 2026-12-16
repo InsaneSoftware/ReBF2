@@ -12,7 +12,9 @@ const draws=[]
 const executor=Object.assign(Object.create(D3D9WebGPUExecutor.prototype),{
     commandSerial:1,programSerial:1,uniformSerial:1,
     deviceState:()=>state,
-    onDrawIndexedPrimitive(){draws.push([this.uniformSerial,state.vsConstF[39]])},
+    recordingOpcode:0,
+    onDrawPrimitive(){assert.equal(this.recordingOpcode,OP.DRAW_PRIMITIVE);throw Error('draw failure')},
+    onDrawIndexedPrimitive(){assert.equal(this.recordingOpcode,OP.DRAW_INDEXED_PRIMITIVE);draws.push([this.uniformSerial,state.vsConstF[39]])},
 })
 const send=directDispatch(executor,OP)
 const payload=Buffer.alloc(40).subarray(8)
@@ -26,6 +28,9 @@ for(const z of [-256,0]){
     send('DrawIndexedPrimitive',Buffer.alloc(28))
 }
 assert.deepEqual(draws,[[2,-256],[2,-256],[3,0],[3,0]])
+assert.equal(executor.recordingOpcode,0)
+assert.throws(()=>send('DrawPrimitive',Buffer.alloc(16)),/draw failure/)
+assert.equal(executor.recordingOpcode,0)
 assert.throws(()=>send('Unknown',payload),/no D9WG handler/)
 
 import {stateEncoder} from '../web/gpu.mjs'
