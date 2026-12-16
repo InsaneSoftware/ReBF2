@@ -1,3 +1,4 @@
+import {assetReader} from './asset_cache.mjs'
 import {timing} from './timing.mjs'
 import {profiles,localAccount} from './profiles.mjs'
 import {load} from './boot.mjs'
@@ -136,7 +137,7 @@ try {
         const response=await fetch('./'+path)
         if(!response.ok)throw Error(path+' '+response.status)
         return new Uint8Array(await response.arrayBuffer())
-    },{list,read(i,start,n){
+    },{list,read:assetReader(list,(i,start,n)=>{
         const then=profile&&performance.now()
         const req=new XMLHttpRequest()
         req.open("GET","asset-"+i+"-"+start+"-"+n,false)
@@ -144,7 +145,7 @@ try {
         if(req.status!==200)throw Error("asset "+i)
         if(profile){profile.reads++;profile.bytes+=n;profile.readMs+=performance.now()-then}
         return new Uint8Array(req.response)
-    }},{gpu,profile,compiled,d3dx,frame,oman,longRun,profiles:store,audio:audioEnabled?sound=>postMessage({sound}):null})
+    })},{gpu,profile,compiled,d3dx,frame,oman,longRun,profiles:store,audio:audioEnabled?sound=>postMessage({sound}):null})
     let audioRate=0
     self.onmessage=({data})=>{
         if(data.type==='audioReady')audioRate=data.sampleRate
