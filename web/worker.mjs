@@ -9,6 +9,17 @@ try {
     const started=performance.now()
     const times=timing(started)
     const startup={}
+    // Overlap immutable asset reads with compilation. Never hold up
+    // startup if the optional bundle is absent, slow or incomplete.
+    let seed
+    if(d3dx&&!smoke&&!replayMode){
+        fetch('./startup-assets').then(async response=>{
+            if(response.ok){
+                const bytes=new Uint8Array(await response.arrayBuffer())
+                if(!startup.readyMs)seed=bytes
+            }
+        }).catch(()=>{})
+    }
     async function compile(){
         if(smoke||replayMode||!WebAssembly.compileStreaming)return
         const response=await fetch(d3dx?'./bf2fx.wasm':'./bf2.wasm')
@@ -175,6 +186,7 @@ try {
         return result
     }
     const initial=await settings()
+    startup.prefetchBytes=seed?.length||0
     const vm=await load(async path=>{
         const response=await fetch('./'+path)
         if(!response.ok)throw Error(path+' '+response.status)
@@ -187,12 +199,13 @@ try {
         if(req.status!==200)throw Error("asset "+i)
         if(profile){profile.reads++;profile.bytes+=n;profile.readMs+=performance.now()-then}
         return new Uint8Array(req.response)
-    })},{gpu,profile,compiled,d3dx,frame,oman,longRun,profiles:store,audio:audioEnabled?sound=>postMessage({sound}):null})
+    },undefined,seed)},{gpu,profile,compiled,d3dx,frame,oman,longRun,profiles:store,audio:audioEnabled?sound=>postMessage({sound}):null})
     let audioRate=0
     self.onmessage=({data})=>{
         if(data.type==='audioReady')audioRate=data.sampleRate
         else vm.receive(data)
     }
+    seed=undefined
     startup.readyMs=performance.now()-started
     postMessage({inputReady:true})
     for(const n of ['msvcp71.dll','Memory.dll','dice_py.dll','BF2.exe']){

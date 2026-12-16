@@ -30,3 +30,18 @@ assert.deepEqual([...twoPages(0,page-2,6)],[0,0,1,1,1,1])
 assert.equal(calls,2)
 assert.deepEqual([...twoPages(0,page*2-1,3)],[1,2,2])
 assert.equal(calls,3)
+
+import {startupRanges} from '../web/asset_cache.mjs'
+const startup=[{path:'mods/bf2/Objects_server.zip',size:3*page+16},
+    {path:'mods/bf2/Shaders_client.zip',size:3200},{path:'settings/example.con',size:8},
+    {path:'mod/missing.zip',size:100}]
+assert.deepEqual(startupRanges(startup),[[0,2*page,page],[0,3*page,16],[1,0,3200],[2,0,8]])
+const seed=new Uint8Array(page+16+3200+8)
+seed[page-1]=5;seed[page]=7;seed[page+16+98]=9
+const seeded=assetReader(startup,()=>{throw Error('cache miss')},undefined,seed)
+assert.deepEqual([...seeded(0,3*page-1,2)],[5,7])
+assert.equal(seeded(1,98,5)[0],9)
+assert.equal(seeded(2,0,8).length,8)
+assert.throws(()=>seeded(3,0,1),/cache miss/)
+const truncated=assetReader(startup,(i,p,n)=>new Uint8Array(n).fill(12),undefined,seed.subarray(1))
+assert.equal(truncated(1,98,5)[0],12)
