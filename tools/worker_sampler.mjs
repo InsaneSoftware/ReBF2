@@ -58,14 +58,16 @@ export function workerSampler(child,url){
         await send('Profiler.setSamplingInterval',{interval:250})
         await send('Profiler.start')
     }
-    async function stop(){
+    async function stop(intervals){
         if(!session)throw Error('not sampling')
         const {profile}=await send('Profiler.stop')
         await send('Profiler.disable')
         const sessionId=page
         session=undefined
         await send('Target.detachFromTarget',{sessionId})
-        return summarize(profile)
+        const summary=summarize(profile)
+        if(intervals)summary.byFrameTime=frameSamples(profile,intervals)
+        return summary
     }
     return {start,stop}
 }
@@ -89,4 +91,47 @@ export function summarize({nodes,samples,startTime,endTime}){
     }
     return {durationMs:(endTime-startTime)/1000,samples:samples.length,totals,wasmGroups,
         top:[...counts.values()].sort((a,b)=>b.count-a.count).slice(0,256)}
+}
+
+// The profiler starts before the first clock reading and stops after
+// the last. The difference in durations bounds the unknown offset between
+// their time origins. Drop samples that could belong to either neighbor.
+export function frameSamples(profile,intervals){
+    const {samples,timeDeltas,startTime,endTime}=profile
+    if(!intervals.length||intervals.length%4||samples.length!==timeDeltas?.length)
+        throw Error('invalid frame or sample count')
+    let elapsed=0
+    const frames=intervals.map(([ms,,steps])=>{
+        if(!Number.isFinite(ms)||ms<0||!Number.isSafeInteger(steps)||steps<0)
+            throw Error('invalid frame')
+        const from=elapsed
+        elapsed+=ms*1000
+        return {from,to:elapsed,steps,ms,ids:[]}
+    })
+    const slack=endTime-startTime-elapsed
+    // Allow 0.2 ms on each side for rounding in browser clocks.
+    if(!Number.isFinite(slack)||slack< -400)throw Error('profile shorter than frames')
+    let time=0,index=0,assigned=0
+    for(let i=0;i<samples.length;i++){
+        if(!Number.isFinite(timeDeltas[i]))throw Error('invalid sample time')
+        time+=timeDeltas[i]
+        const earliest=time-Math.max(slack,0)-200,latest=time+200
+        while(index<frames.length&&frames[index].to<=earliest)index++
+        while(index>0&&frames[index-1].to>earliest)index--
+        if(index<frames.length&&earliest>=frames[index].from&&latest<frames[index].to){
+            frames[index].ids.push(samples[i])
+            assigned++
+        }
+    }
+    frames.sort((a,b)=>a.ms-b.ms)
+    const n=frames.length/4
+    function group(rows){
+        const ids=rows.flatMap(f=>f.ids)
+        const {totals,top}=summarize({...profile,samples:ids})
+        return {count:rows.length,measured:rows.filter(f=>f.ids.length).length,
+            minMs:rows[0].ms,maxMs:rows.at(-1).ms,steps:rows.reduce((s,f)=>s+f.steps,0),
+            samples:ids.length,totals,top:top.slice(0,40)}
+    }
+    return {slackMs:slack/1000,assigned,discarded:samples.length-assigned,
+        fastest:group(frames.slice(0,n)),slowest:group(frames.slice(-n))}
 }

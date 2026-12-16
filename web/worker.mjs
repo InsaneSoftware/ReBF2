@@ -91,7 +91,8 @@ try {
     let presented=0,sceneFrames=0,benchAt=0,benchResult
     let selectionFrame
     async function sample(stage){
-        const response=await fetch('./sample-'+stage,{method:'POST'})
+        const body=stage==='stop'?JSON.stringify(benchResult.clockFrames):undefined
+        const response=await fetch('./sample-'+stage,{method:'POST',body})
         if(!response.ok)throw Error('CPU sampler '+stage+' failed')
     }
     const cadence=timing(0)

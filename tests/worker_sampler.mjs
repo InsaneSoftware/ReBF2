@@ -50,3 +50,27 @@ await sampler.start()
 await assert.rejects(sampler.start(),/already sampling/)
 assert.deepEqual(await sampler.stop(),summary)
 assert.deepEqual(methods.slice(-4),['Profiler.start','Profiler.stop','Profiler.disable','Target.detachFromTarget'])
+
+// Four frames occupy 40 ms within a 41 ms sampling window. Relative
+// timestamps near either edge of a frame must stay unassigned.
+import {frameSamples} from '../tools/worker_sampler.mjs'
+const frames=[[5,0,100],[20,0,400],[8,0,200],[7,0,300]]
+const timed={...profile,endTime:63000,timeDeltas:[2500,3000,2000,5000,15000,9000]}
+const bands=frameSamples(timed,frames)
+assert.equal(bands.slackMs,1)
+assert.equal(bands.assigned,5)
+assert.equal(bands.discarded,1)
+assert.equal(bands.fastest.steps,100)
+assert.equal(bands.slowest.steps,400)
+assert.deepEqual(bands.fastest.totals,{wasm:1})
+assert.deepEqual(bands.slowest.totals,{wasm:1,js:1})
+assert.equal(bands.slowest.measured,1)
+assert.ok(!JSON.stringify(bands).includes(root))
+assert.throws(()=>frameSamples(profile,frames),/invalid frame or sample count/)
+assert.throws(()=>frameSamples({...timed,endTime:60000},frames),/shorter/)
+assert.throws(()=>frameSamples(timed,frames.slice(1)),/invalid frame or sample count/)
+assert.throws(()=>frameSamples(timed,frames.map(()=>[NaN,0,4])),/invalid frame/)
+const wide=frameSamples({...timed,endTime:90000},frames)
+assert.equal(wide.assigned,0)
+assert.equal(wide.fastest.measured,0)
+assert.equal(wide.slowest.measured,0)

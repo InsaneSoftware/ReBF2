@@ -211,7 +211,11 @@ const server=createServer(async(req,res)=>{
         if(sampleWorker&&req.method==='POST'&&(path==='sample-start'||path==='sample-stop')){
             try{
                 if(path==='sample-start')await sampler.start()
-                else cpuSamples=await sampler.stop()
+                else{
+                    let body=''
+                    for await(const data of req)body+=data
+                    cpuSamples=await sampler.stop(body?JSON.parse(body):undefined)
+                }
                 return res.end()
             }catch(error){
                 console.error(error)
