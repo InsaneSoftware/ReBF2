@@ -6,7 +6,7 @@ const get=p=>view.getUint32(p,true),put=(p,v)=>view.setUint32(p,v,true)
 const handles=new Map([[1,{width:800,height:624,clientHeight:600}]])
 let fields
 const commands=[]
-const gpu={create:f=>{fields=f},command:(op,fields,meta)=>commands.push({op,fields,meta})}
+const gpu={create:f=>{fields=f},command:(op,fields,meta)=>commands.push({op,fields,meta:meta?.blob?{...meta,blob:meta.blob.slice()}:meta})}
 const queued=new Map()
 const video=graphics({bindQueued:(pc,key,n)=>queued.set(key,[pc,n]),guest,view,get,put,imports,handles,alloc:n=>{heap+=n;return heap-n},
     release:()=>{},gpu})
@@ -168,6 +168,28 @@ for(const [slot,stride] of [[94,16],[96,16],[98,4],[109,16],[111,16],[113,4]]){
     assert.equal(call(repeated,5),0)
     assert.equal(commands.length,applied+5)
     assert.equal(call(repeated,2),0)
+    assert.equal(call(state,2),0)
+}
+// Capture a single mutable register. Replacing that register in place
+// must leave both the earlier packet and the captured value intact.
+{
+    const set=n=>{put(2000,n);assert.equal(call(device,94,9,2000,1),0)}
+    assert.equal(call(device,60),0)
+    set(11)
+    assert.equal(call(device,61,1324),0)
+    const state=get(1324)
+    set(22)
+    const old=commands.at(-1)
+    assert.equal(call(state,4),0)
+    const count=video.constantWrites.reused
+    set(33)
+    assert.equal(video.constantWrites.reused,count+1)
+    assert.equal(old.meta.blob[0],22)
+    assert.equal(call(state,5),0)
+    assert.equal(commands.at(-1).meta.blob[0],22)
+    set(44)
+    assert.equal(call(state,5),0)
+    assert.equal(commands.at(-1).meta.blob[0],22)
     assert.equal(call(state,2),0)
 }
 for(const [slot,version,op] of [[91,0xfffe0101,'CreateVertexShader'],[106,0xffff0200,'CreatePixelShader']]){

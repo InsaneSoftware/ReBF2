@@ -56,7 +56,7 @@ const queuedMethods=new Set(`SetVertexShaderConstantF SetPixelShaderConstantF Se
 SetTexture SetRenderState SetSamplerState SetTextureStageState SetIndices SetVertexShader
 SetPixelShader SetVertexDeclaration DrawPrimitive DrawIndexedPrimitive`.split(/\s+/))
 export function graphics({imports,alloc,get,put,view,guest,handles,wideStr,release,gpu,recordShader,bindQueued}){
-    const constantWrites={submitted:0,redundant:0}
+    const constantWrites={submitted:0,redundant:0,reused:0}
     let queryPC=0
     const objects=new Map(),methods=new Map(),tables=new Map(),events=[]
     function object(type,names,words,run){
@@ -626,7 +626,7 @@ export function graphics({imports,alloc,get,put,view,guest,handles,wideStr,relea
                             // Live constant writes can span multiple registers.
                             // Capture only the register named by this block,
                             // even after partial overwrites of the original range.
-                            if(constant&&entry?.fields.vector_count>1){
+                            if(constant&&(entry?.mutable||entry?.fields.vector_count>1)){
                                 const {name,fields}=recorded
                                 const stride=name.endsWith('B')?4:16
                                 const at=(fields.start_register-entry.fields.start_register)*stride
@@ -670,10 +670,20 @@ export function graphics({imports,alloc,get,put,view,guest,handles,wideStr,relea
                         return 0
                     }
                     constantWrites.submitted++
-                    const fields={start_register:a,vector_count:c}
-                    const meta={blob:guest.slice(b,b+c*bytes)}
-                    submit(name,fields,meta)
-                    const entry={name,fields,meta}
+                    // The threaded queue copies payloads before returning.
+                    // Reuse a live range only for a complete replacement.
+                    // Capture takes its own snapshot even for one register.
+                    const mutable=!!gpu.synchronousDraws&&!gpu.capturing
+                    let entry=bank[a]
+                    if(mutable&&entry?.mutable&&entry.fields.start_register===a&&entry.fields.vector_count===c){
+                        entry.meta.blob.set(guest.subarray(b,b+c*bytes))
+                        constantWrites.reused++
+                    }else{
+                        const fields={start_register:a,vector_count:c}
+                        const meta={blob:guest.slice(b,b+c*bytes)}
+                        entry={name,fields,meta,mutable}
+                    }
+                    submit(name,entry.fields,entry.meta)
                     for(let k=0;k<c;k++)bank[a+k]=entry
                 }else{
                     for(let k=0;k<c;k++)send({start_register:a+k,vector_count:1},{blob:guest.slice(b+k*bytes,b+(k+1)*bytes)})
