@@ -9,13 +9,59 @@ export const scripts=['webgpu_host','d3d9_shader_pipeline','d9wg_protocol','d9wg
 // Worker commands bypass the batch decoder but still share its uniform ring.
 export function directDispatch(executor,OP){
     const ops=new Map(Object.entries(OP).map(([key,id])=>[key.replaceAll('_',''),id]))
-    return (name,data,metadata)=>{
-        const opcode=ops.get(name.toUpperCase()),handler=executor['on'+name]
-        if(opcode===undefined||!handler)throw Error('no D9WG handler '+name)
-        const view=new DataView(data.buffer,data.byteOffset,data.length)
+    const resolved=new Map()
+    return (name,data,metadata,view=new DataView(data.buffer,data.byteOffset,data.length))=>{
+        let cached=resolved.get(name)
+        if(!cached){
+            const opcode=ops.get(name.toUpperCase()),handler=executor['on'+name]
+            if(opcode===undefined||!handler)throw Error('no D9WG handler '+name)
+            cached={opcode,handler}
+            resolved.set(name,cached)
+        }
+        const {opcode,handler}=cached
         if(opcode<OP.DRAW_PRIMITIVE||opcode>OP.DRAW_INDEXED_PRIMITIVE_UP)
             executor.advanceDrawState(opcode,view,0)
         return handler.call(executor,data,view,0,data.length,metadata)
+    }
+}
+
+// The backend consumes these setters synchronously and copies their
+// values into device state. Keep the wire layout, including zero padding.
+// Draws, asynchronous commands and recorded streams retain owned buffers.
+export function stateEncoder(protocol){
+    const plans=new Map()
+    for(const schema of ['SetRenderState','SetSamplerState','SetTextureStageState','SetTexture',
+        'SetStreamSource','SetStreamSourceFreq','SetIndices','SetShader','SetVertexDeclaration',
+        'SetShaderConstantF']){
+        const layout=protocol.STRUCTS[schema]
+        if(!layout)continue
+        const fields=Object.entries(layout.fields)
+        if(fields.some(([,f])=>f.type!=='uint32_t'||f.count!==1||f.bytes!==4))continue
+        plans.set(schema,{layout,fields,packets:new Map()})
+    }
+    return (schema,values,blob)=>{
+        const plan=plans.get(schema)
+        if(!plan||blob&&schema!=='SetShaderConstantF'||blob?.length>4096)return
+        const {layout,fields,packets}=plan
+        const size=layout.size+(blob?.length??0)
+        let packet=packets.get(size)
+        if(!packet){
+            const data=new Uint8Array(size)
+            packet={data,view:new DataView(data.buffer)}
+            packets.set(size,packet)
+        }
+        const {data,view}=packet
+        for(const key in values)
+            if(!Object.hasOwn(layout.fields,key))throw Error('D9WG: unknown field '+schema+'.'+key)
+        for(let i=0;i<fields.length;i++){
+            const field=fields[i]
+            view.setUint32(field[1].offset,values[field[0]]??0,true)
+        }
+        if(blob){
+            view.setUint32(protocol.F[schema].data_offset,layout.size,true)
+            data.set(blob,layout.size)
+        }
+        return packet
     }
 }
 
@@ -28,6 +74,7 @@ export async function initialize(canvas,capture){
     device.lost.then(info=>errors.push('device lost '+info.message))
     device.pushErrorScope('validation')
     const dispatch=directDispatch(executor,globalThis.D9WGProtocol.OP)
+    const encodeState=!capture&&stateEncoder(globalThis.D9WGProtocol)
     const surfaces=[]
     let pending
     function command(name,fields,metadata){
@@ -43,6 +90,11 @@ export async function initialize(canvas,capture){
         if(name==='BeginQuery'||name==='EndQuery')schema='QueryIssue'
         if(name==='SetPixelShader'||name==='SetVertexShader')schema='SetShader'
         if(name.includes('ShaderConstant'))schema='SetShaderConstantF'
+        const packet=encodeState&&encodeState(schema,fields,metadata?.blob)
+        if(packet){
+            dispatch(name,packet.data,metadata,packet.view)
+            return
+        }
         let data=globalThis.D9WGProtocol.encode(schema,fields)
         if(metadata?.blob){
             const payload=data,blob=metadata.blob
