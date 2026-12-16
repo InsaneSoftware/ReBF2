@@ -10,9 +10,9 @@ try{
     const cold=join(dir,'cold.json'),game=join(dir,'game.json')
     writeFileSync(cold,JSON.stringify({...common,launchToFirstFrameMs:1000,frames:[{}]}))
     const rows=Array.from({length:600},(_,i)=>[i<300?8:11,i,3])
-    function check(clockFrames,frameCap=100,fps=105,p99Ms=11,load=3000,clockBursts){
+    function check(clockFrames,frameCap=100,fps=105,p99Ms=11,load=3000,clockBursts,readMs){
         writeFileSync(game,JSON.stringify({...common,
-            samples:[{frame:1,elapsedMs:0},{frame:2,elapsedMs:load},{frame:3}],
+            samples:[{frame:1,elapsedMs:0,readMs:500},{frame:2,elapsedMs:load,readMs:readMs==null?undefined:500+readMs},{frame:3}],
             navigation:['selection','loading','selected'].map((state,i)=>({number:i+1,state})),
             benchResult:{from:100,to:700,intervals:600,steps:1800,draws:500,fps,p99Ms,frameCap,clockFrames,clockBursts}}))
         return spawnSync(process.execPath,['tools/check_targets.mjs',cold,game],{encoding:'utf8'})
@@ -25,6 +25,13 @@ try{
     assert.deepEqual(result.gameplay.pacing,{budgetMs:10,maxMs:11,withinBudget:300,overBudget:300})
     const steady=rows.map(([,q,n])=>[10,q,n])
     assert.equal(check(steady,100,100,10).status,0)
+    assert.equal(result.loadingBudget,undefined)
+    for(const [ms,ratio] of [[2000,2.5],[20000,null],[21000,null]]){
+        const run=check(steady,100,100,10,47000,undefined,ms)
+        assert.deepEqual(JSON.parse(run.stdout).loadingBudget,
+            {syncReadMs:ms,otherMs:47000-ms,otherSpeedupFor20s:ratio})
+    }
+    for(const ms of [-1,47001])assert.equal(check(steady,100,100,10,47000,undefined,ms).status,1)
     const profiled=check(steady,100,100,10,3000,[])
     assert.equal(profiled.status,1)
     assert.match(profiled.stderr,/clock profiling enabled/)

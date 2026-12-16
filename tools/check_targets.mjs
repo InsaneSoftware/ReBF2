@@ -14,7 +14,8 @@ for(const run of [launch,game]){
 }
 assert(launch.launchToFirstFrameMs>0&&launch.frames.length===1)
 const at=state=>game.samples.find(s=>s.frame===game.navigation.find(e=>e.state===state).number)
-const load=at('loading').elapsedMs-at('selection').elapsedMs
+const selection=at('selection'),join=at('loading')
+const load=join.elapsedMs-selection.elapsedMs
 const b=game.benchResult
 assert(load>0&&b.from>at('selected').frame&&b.draws>0&&b.steps>0)
 assert.equal(b.intervals,600)
@@ -44,9 +45,20 @@ if(clockFrames){
     gameplay.clock={reads,p50:counts[299],p95:counts[569],max:counts[599]}
     gameplay.pacing={budgetMs,maxMs,withinBudget,overBudget:b.intervals-withinBudget}
 }
+// Only synchronous demand reads block the worker. The residual includes
+// simulation, decoding, rendering and waits. It is not a CPU measurement.
+let loadingBudget
+if(selection.readMs!=null&&join.readMs!=null){
+    const syncReadMs=join.readMs-selection.readMs
+    assert(Number.isFinite(syncReadMs)&&syncReadMs>=0&&syncReadMs<=load)
+    const otherMs=load-syncReadMs
+    loadingBudget={syncReadMs,otherMs,
+        // At unchanged I/O cost, a nonpositive remainder makes 20 s impossible.
+        otherSpeedupFor20s:syncReadMs<20000?otherMs/(20000-syncReadMs):null}
+}
 const result={
     launchToFirstFrameMs:launch.launchToFirstFrameMs,
-    selectionToJoinMs:load,gameplay,
+    selectionToJoinMs:load,loadingBudget,gameplay,
     // Track the stretch goal separately from the existing 60 s gate.
     selectionToJoin20s:{met:load<20000,ratio:load/20000,excessMs:Math.max(0,load-20000)},
     meets:{startup:launch.launchToFirstFrameMs<20000,load:load<60000,
