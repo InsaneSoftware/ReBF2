@@ -1,0 +1,300 @@
+{
+  "revision": "2c3fb8b",
+  "sha256": "f645394d05230dc2f239a2cde12da4bf120796b4eeb43af7eee6c306e37cca3d",
+  "appendWalkMedianMs": [
+    [
+      7.220541,
+      2.54175
+    ],
+    [
+      7.093417,
+      2.590459
+    ],
+    [
+      7.111125,
+      2.592166
+    ]
+  ],
+  "runs": [
+    {
+      "name": "streamtest1",
+      "launchToFirstFrameMs": 10617.369541,
+      "selectionToJoinMs": 32875.82499998808,
+      "firstFrame": "3a72193fb9344f76f71b63c3496a84e4a516f663c151c9e5ee1a827fa2ba5790",
+      "signatures": [
+        "026b09fe84eb6050116a5869600c1234b358a002340bf5967a7941e94606ff84",
+        "07cfd3d7fb2f7ef43195b1905feb7402d4b419e91e800ecda5343c9b282a245d"
+      ],
+      "effectCache": {
+        "launch": {
+          "restored": 69,
+          "bytes": 914500,
+          "readFiles": 0,
+          "readBytes": 0,
+          "writes": 0,
+          "errors": 0
+        },
+        "game": {
+          "restored": 69,
+          "bytes": 914500,
+          "readFiles": 55,
+          "readBytes": 1567080,
+          "writes": 14,
+          "errors": 0
+        }
+      },
+      "loadingBudget": {
+        "syncReadMs": 277.25999984145164,
+        "otherMs": 32598.565000146627,
+        "otherSpeedupFor20s": 1.6528415929979594,
+        "archive": {
+          "hits": 158,
+          "synchronousBatches": 3,
+          "waitMs": 0
+        }
+      },
+      "programCacheHits": 158069,
+      "programBuilds": 151452,
+      "uniformSlotReuses": 41597,
+      "shadersTranslated": 1189,
+      "errors": [],
+      "gameplay": {
+        "steps": 578195152,
+        "draws": 146400,
+        "intervals": 600,
+        "fps": 69.66658732426086,
+        "p99Ms": 22.0450000166893,
+        "pacing": {
+          "budgetMs": 10,
+          "maxMs": 25.955000013113022,
+          "withinBudget": 11,
+          "overBudget": 589
+        }
+      }
+    },
+    {
+      "name": "streamtest2",
+      "launchToFirstFrameMs": 10772.060875000001,
+      "selectionToJoinMs": 32724.50499999523,
+      "firstFrame": "3a72193fb9344f76f71b63c3496a84e4a516f663c151c9e5ee1a827fa2ba5790",
+      "signatures": [
+        "026b09fe84eb6050116a5869600c1234b358a002340bf5967a7941e94606ff84",
+        "07cfd3d7fb2f7ef43195b1905feb7402d4b419e91e800ecda5343c9b282a245d"
+      ],
+      "effectCache": {
+        "launch": {
+          "restored": 69,
+          "bytes": 914500,
+          "readFiles": 0,
+          "readBytes": 0,
+          "writes": 0,
+          "errors": 0
+        },
+        "game": {
+          "restored": 69,
+          "bytes": 914500,
+          "readFiles": 55,
+          "readBytes": 1567080,
+          "writes": 14,
+          "errors": 0
+        }
+      },
+      "loadingBudget": {
+        "syncReadMs": 502.19500002264977,
+        "otherMs": 32222.309999972582,
+        "otherSpeedupFor20s": 1.652612178653444,
+        "archive": {
+          "hits": 157,
+          "synchronousBatches": 4,
+          "waitMs": 30.0450000166893
+        }
+      },
+      "programCacheHits": 138439,
+      "programBuilds": 154288,
+      "uniformSlotReuses": 34534,
+      "shadersTranslated": 1189,
+      "errors": [],
+      "gameplay": {
+        "steps": 723836915,
+        "draws": 128228,
+        "intervals": 600,
+        "fps": 62.63074167318834,
+        "p99Ms": 27.990000009536743,
+        "pacing": {
+          "budgetMs": 10,
+          "maxMs": 36.66500002145767,
+          "withinBudget": 3,
+          "overBudget": 597
+        }
+      }
+    },
+    {
+      "name": "walkfresh",
+      "launchToFirstFrameMs": 11776.625291999999,
+      "selectionToJoinMs": 39891.84499999881,
+      "firstFrame": "3a72193fb9344f76f71b63c3496a84e4a516f663c151c9e5ee1a827fa2ba5790",
+      "signatures": [
+        "026b09fe84eb6050116a5869600c1234b358a002340bf5967a7941e94606ff84",
+        "07cfd3d7fb2f7ef43195b1905feb7402d4b419e91e800ecda5343c9b282a245d"
+      ],
+      "effectCache": {
+        "launch": {
+          "restored": 0,
+          "bytes": 0,
+          "readFiles": 0,
+          "readBytes": 0,
+          "writes": 0,
+          "errors": 0
+        },
+        "game": {
+          "restored": 0,
+          "bytes": 0,
+          "readFiles": 0,
+          "readBytes": 0,
+          "writes": 69,
+          "errors": 0
+        }
+      },
+      "loadingBudget": {
+        "syncReadMs": 492.2499999701977,
+        "otherMs": 39399.59500002861,
+        "otherSpeedupFor20s": 2.0196893542293917,
+        "archive": {
+          "hits": 158,
+          "synchronousBatches": 3,
+          "waitMs": 0
+        }
+      },
+      "programCacheHits": 131972,
+      "programBuilds": 147785,
+      "uniformSlotReuses": 33520,
+      "shadersTranslated": 1189,
+      "errors": [],
+      "gameplay": {
+        "steps": 736187275,
+        "draws": 126869,
+        "intervals": 600,
+        "fps": 56.064025116620805,
+        "p99Ms": 27.05000001192093,
+        "pacing": {
+          "budgetMs": 10,
+          "maxMs": 31.74500000476837,
+          "withinBudget": 1,
+          "overBudget": 599
+        }
+      }
+    },
+    {
+      "name": "walkwarm1",
+      "launchToFirstFrameMs": 11408.384291999999,
+      "selectionToJoinMs": 33739.68000000715,
+      "firstFrame": "3a72193fb9344f76f71b63c3496a84e4a516f663c151c9e5ee1a827fa2ba5790",
+      "signatures": [
+        "026b09fe84eb6050116a5869600c1234b358a002340bf5967a7941e94606ff84",
+        "07cfd3d7fb2f7ef43195b1905feb7402d4b419e91e800ecda5343c9b282a245d"
+      ],
+      "effectCache": {
+        "launch": {
+          "restored": 69,
+          "bytes": 914500,
+          "readFiles": 0,
+          "readBytes": 0,
+          "writes": 0,
+          "errors": 0
+        },
+        "game": {
+          "restored": 69,
+          "bytes": 914500,
+          "readFiles": 55,
+          "readBytes": 1567080,
+          "writes": 14,
+          "errors": 0
+        }
+      },
+      "loadingBudget": {
+        "syncReadMs": 380.2300000488758,
+        "otherMs": 33359.44999995828,
+        "otherSpeedupFor20s": 1.700297709914101,
+        "archive": {
+          "hits": 158,
+          "synchronousBatches": 3,
+          "waitMs": 0
+        }
+      },
+      "programCacheHits": 158528,
+      "programBuilds": 152400,
+      "uniformSlotReuses": 41624,
+      "shadersTranslated": 1189,
+      "errors": [],
+      "gameplay": {
+        "steps": 612414425,
+        "draws": 146570,
+        "intervals": 600,
+        "fps": 64.4504657889284,
+        "p99Ms": 28.74499997496605,
+        "pacing": {
+          "budgetMs": 10,
+          "maxMs": 63.139999985694885,
+          "withinBudget": 6,
+          "overBudget": 594
+        }
+      }
+    },
+    {
+      "name": "walkwarm2",
+      "launchToFirstFrameMs": 10794.810458,
+      "selectionToJoinMs": 32855.534999996424,
+      "firstFrame": "3a72193fb9344f76f71b63c3496a84e4a516f663c151c9e5ee1a827fa2ba5790",
+      "signatures": [
+        "026b09fe84eb6050116a5869600c1234b358a002340bf5967a7941e94606ff84",
+        "07cfd3d7fb2f7ef43195b1905feb7402d4b419e91e800ecda5343c9b282a245d"
+      ],
+      "effectCache": {
+        "launch": {
+          "restored": 69,
+          "bytes": 914500,
+          "readFiles": 0,
+          "readBytes": 0,
+          "writes": 0,
+          "errors": 0
+        },
+        "game": {
+          "restored": 69,
+          "bytes": 914500,
+          "readFiles": 55,
+          "readBytes": 1567080,
+          "writes": 14,
+          "errors": 0
+        }
+      },
+      "loadingBudget": {
+        "syncReadMs": 390.16499987244606,
+        "otherMs": 32465.370000123978,
+        "otherSpeedupFor20s": 1.655565689355,
+        "archive": {
+          "hits": 157,
+          "synchronousBatches": 4,
+          "waitMs": 20.049999982118607
+        }
+      },
+      "programCacheHits": 82864,
+      "programBuilds": 101175,
+      "uniformSlotReuses": 33188,
+      "shadersTranslated": 1189,
+      "errors": [],
+      "gameplay": {
+        "steps": 361483081,
+        "draws": 56565,
+        "intervals": 600,
+        "fps": 86.70269645363568,
+        "p99Ms": 20.19999998807907,
+        "pacing": {
+          "budgetMs": 10,
+          "maxMs": 26.19999998807907,
+          "withinBudget": 299,
+          "overBudget": 301
+        }
+      }
+    }
+  ]
+}
