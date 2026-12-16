@@ -80,3 +80,16 @@ for mid in ['    fpush_int(c, 1);','    fxch(c, 2);','    if (flag) return;',
 assert 'fpush(c, bf2_fp1);' in local_x87(pair+pops.splitlines()[0])
 for seq in [pair*5+pops*5,normal.replace('fpush_st(c, 0)','fpush_st(c, 1)')]:
     assert local_x87(seq)==seq
+
+# Precision selection is restricted to sufficiently long, closed regions.
+operation = '    fset(c, 1, fx87(c, ST(c, 0) + ST(c, 1)));\n'
+long_run = pair + operation*4 + pops
+assert 'bf2_single' not in local_x87(long_run)
+assert 'bf2_single' not in local_x87(pair+operation*3+pops,specialize=True)
+fast = local_x87(long_run,specialize=True)
+assert fast.count('if (c->fpu_cw & 0x300u)') == 1
+assert fast.count('bf2_single(') == 4 and fast.count('fx87_exact(c, ') == 4
+assert 'if (x!=x)' in fast
+for extra in ('    {\n','    }\n','    double v_ = 1.0;\n',
+              '    c->fpu_cw = 0;\n','    unknown(c);\n'):
+    assert 'bf2_single' not in local_x87(pair+operation*4+extra+pops,specialize=True)

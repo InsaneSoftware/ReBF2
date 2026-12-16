@@ -49,8 +49,15 @@ async function runtime(file){
         for(let i=0;i<8;i++)if(i!==4)cpu.setUint32(i*4,0x10000+i*4096,true)
         // This guest loop increments ECX by 20 until it reaches EDX.
         if(pc===0x4043e21)cpu.setUint32(8,0x11000+20*(1+(seed&63)),true)
-        scratch.fill(seed)
-        frame.fill(seed)
+        if(process.argv.includes('--precision')){
+            // Some hot blocks dereference arguments twice. Keep pointer
+            // fields inside the compared scratch region for all modes.
+            for(const area of [scratch,frame])
+                new Uint32Array(area.buffer,area.byteOffset,area.length/4).fill(0x11000+seed*4)
+        }else{
+            scratch.fill(seed)
+            frame.fill(seed)
+        }
         try{return [...run(1),scratch,frame]}catch(e){console.error(pc.toString(16),seed);throw e}
     }
     return {setup,run,block}
@@ -71,12 +78,12 @@ for(const v of vectors)for(const addr of [0x72c810,0x72c88f]){
     }
 }
 console.log(cases,'x87 states matched')
-if(process.argv.includes('--bench')){
+if(process.argv.includes('--bench'))for(const cw of [0x37f,0x7f,0x47f,0xe7f]){
     const timings=[[],[]],clients=[before,after]
     for(let i=0;i<25;i++){
         const results=[]
         for(const k of [i%2,1-i%2]){
-            clients[k].setup(0x72c810,0,0x37f,[0x3f800000])
+            clients[k].setup(0x72c810,0,cw,[0x3f800000])
             const start=performance.now()
             const state=clients[k].run(400000)
             const elapsed=performance.now()-start
@@ -87,7 +94,7 @@ if(process.argv.includes('--bench')){
         }
         assert.deepEqual(...results)
     }
-    console.log('400k steps median ms',timings.map(row=>row.sort((a,b)=>a-b)[7]))
+    console.log('CW',cw.toString(16),'400k steps median ms',timings.map(row=>row.sort((a,b)=>a-b)[7]))
 }
 if(process.argv.includes('--blocks')){
     const pcs=JSON.parse(readFileSync(0,'utf8'))
@@ -99,4 +106,17 @@ if(process.argv.includes('--blocks')){
         assert.deepEqual(next,base,pc.toString(16)+' seed '+seed)
     }
     console.log(pcs.length*4,'additional block snapshots matched')
+}
+if(process.argv.includes('--precision')){
+    const pcs=JSON.parse(readFileSync(0,'utf8'))
+    let checked=0
+    for(const pc of pcs)for(let mode=0;mode<16;mode++)for(const pattern of [0,0x10,0x20]){
+        const seed=pattern+mode
+        const base=before.block(pc,seed)
+        const next=after.block(pc,seed)
+        assert.equal(base[1],1,pc.toString(16))
+        assert.deepEqual(next,base,pc.toString(16)+' seed '+seed)
+        checked++
+    }
+    console.log(checked,'precision block snapshots matched')
 }

@@ -89,7 +89,30 @@ _fp_safe = set('rd8 rd16 rd32 rd64 rdf32 rdf64 wr8 wr16 wr32 wr64 wrf32 wrf64 pa
                'fx87 fx87_exact fto_float fdivz fcom fucom sqrt fabs'.split())
 
 
-def local_x87(body):
+def specialize_precision(lines):
+    # Only duplicate self-contained regions. Temporaries declared inside
+    # braces cannot escape and the bf2_fp slots are declared outside.
+    if sum(line.count('fx87(c, ') for line in lines)<4:
+        return lines
+    nesting=0
+    for line in lines:
+        if nesting==0 and re.match(r'(?:double|float|u?int\w*|auto) ',line):
+            return lines
+        nesting+=line.count('{')-line.count('}')
+        if nesting<0:
+            return lines
+    if nesting:
+        return lines
+    # The allowed helpers cannot write the control word. Preserve NaN
+    # canonicalization before the PC=00 cast, just like fx87 in x86.h.
+    wide=[line.replace('fx87(c, ','fx87_exact(c, ') for line in lines]
+    narrow=[line.replace('fx87(c, ','bf2_single(') for line in lines]
+    return ['if (c->fpu_cw & 0x300u) {',*wide,'} else {',
+            'auto bf2_single=[&](double x){ if (x!=x) return fx87_exact(c,x); return (double)(float)x; };',
+            *narrow,'}']
+
+
+def local_x87(body, specialize=False):
     if 'fpush' not in body or 'fdrop(c);' not in body:
         return body
     first=body.index('fpush')
@@ -166,6 +189,8 @@ def local_x87(body):
     # Empty slots were addressed relative to the original TOP. Only now
     # advance it, restoring live tags via the original classification.
     stores.extend(f'fpush(c, bf2_fp{i});' for i in range(1,depth+1))
+    if specialize:
+        lines=specialize_precision(lines)
     return decl+body[:first]+'\n'.join(lines+stores)+body[last:]
 
 
@@ -289,7 +314,7 @@ def chain(source, manifest=None, groups=None, hints=None, external=False, public
             return f'if (bf2_next(c,{m[1]}u)) goto L{label}; return;'
 
         for m in group:
-            body = local_x87(m[2])
+            body = local_x87(m[2], specialize=external and hints is not None)
             if m[1] in local_shortcuts:
                 body = local_shortcuts[m[1]] + body
             targets = [f'{pc:08x}' for pc in hints.get(int(m[1],16),())] if hints else []
