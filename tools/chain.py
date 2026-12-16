@@ -1418,12 +1418,43 @@ effect_alloc = """
 """
 
 
+# Shared effect-node constructor. Only the pinned translation has the
+# straight-line RET 4 leaf and the fourteen immediate-tag wrappers.
+def effect_constructor(source):
+    if 'case 0x893710f: {' not in source or sha256(source.encode()).hexdigest()!=(
+            'e0a9b63f932af1f216601dcc5dacc57aab51fec037d13aeaf365c0212e40fd90'):
+        return None
+    leaf=source.split('case 0x893710f: {',1)[1].split('\n}\nreturn; case ',1)[0]
+    if leaf.count('recomp_return(c); return;')!=1 or leaf.count('return;')!=1:
+        raise ValueError('unexpected effect constructor')
+    return leaf
+
+
+def link_constructor(body,leaf,labels):
+    if not body.startswith('\n    {   /* ') or ' PUSH 0x' not in body.splitlines()[1]:
+        return body
+    if body.count('/*')!=3 or not body.endswith('}\n'):
+        return body
+    tail,resume=call_site(body[:-2])
+    if not tail or tail[2]!='0x893710fu' or hex(resume) not in labels:
+        return body
+    # Use the actual popped EIP. Guest writes to the object can alias
+    # the return slot. bf2_next also checks the stack and slice budget.
+    back=(f'if (c->eip=={resume:#x}u && bf2_next(c,{resume:#x}u)) '
+          f'goto local_{resume:#x}; return;')
+    code=leaf.replace('recomp_return(c); return;', 'recomp_return(c); '+back)
+    return (body[:tail.start()]+'        if (!bf2_next(c,0x893710fu)) return;\n'+
+            code+'\n    }\n}\n')
+
+
 def link_switches(source, manifest=None):
     if 'void fn_' not in source or 'switch(c->eip)' not in source:
         return source
     include='#include "x86.h"\n#include "intrinsics.h"\n'
     if not source.startswith(include):
         raise ValueError('unexpected switch headers')
+
+    constructor=effect_constructor(source)
 
     def rewrite(match):
         group=match[0]
@@ -1441,9 +1472,11 @@ def link_switches(source, manifest=None):
             end=cases[i+1].start() if i+1<len(cases) else len(group)
             body=local_x87(group[m.end():end])
             # A CALL's synthetic continuation must still be discarded by
-            # the driver. Leave the entire case unchanged if it has a CALL.
+            # the driver. Only link a CALL when its complete leaf is known.
             if 'recomp_call(' not in body and 'recomp_shim_call(' not in body:
                 body=jump.sub(link,body)
+            elif constructor and 'recomp_call(c, 0x893710fu);' in body:
+                body=link_constructor(body,constructor,labels)
             if m[1]=='0x88f18b0' and manifest and effect_matches(manifest):
                 body=effect_alloc+body
             if m[1]=='0x8939406' and sha256(group.encode()).hexdigest()==(

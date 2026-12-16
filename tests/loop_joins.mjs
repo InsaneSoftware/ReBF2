@@ -3,6 +3,8 @@
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 const first=0xc0544e,second=0xc055ea,copy=0x8513777
+const constructors=[0x89371c5,0x8937273,0x89373f3,0x8937464,0x8937508,0x89375d2,0x89376c7,
+    0x8937768,0x89377ea,0x893789d,0x893799f,0x8937a9b,0x8937dd8,0x8937f20]
 const top=0xf000000,sp=top-512,obj=0x2200
 async function runtime(path){
     const env=Object.assign(Object.create(Math),{ticks:assert.fail,crt_service:assert.fail,
@@ -16,7 +18,7 @@ async function runtime(path){
     function setup(pc,s,n,capacity,alias){
         w.enter(pc,s)
         mem.fill(0x5a,0x2000,0x3000)
-        mem.fill(0x3b,s-16,s+96)
+        mem.fill(0x3b,s-48,s+96)
         if(pc===first||pc===second){
             r[3]=obj
             r[6]=pc===first?obj:n
@@ -24,6 +26,10 @@ async function runtime(path){
             put(obj+24,capacity)
             put(obj+4,alias?s+4-n:0x2400)
             put(s+28,0xff00000)
+        }else if(constructors.includes(pc)){
+            r[1]=alias?s+n:obj+n
+            r[5]=0x2000
+            put(s,0xff00000)
         }else{
             r[0]=n
             r[2]=alias?0x2404:0x2600
@@ -41,7 +47,7 @@ async function runtime(path){
     }
     function run(pc,s,n,capacity,alias,budget){
         setup(pc,s,n,capacity,alias)
-        return [w.run(budget,1),w.count(),w.last(),cpu,mem.subarray(s-16,s+96),
+        return [w.run(budget,1),w.count(),w.last(),cpu,mem.subarray(s-48,s+96),
             mem.subarray(0x2000,0x3000)]
     }
     function rows(count){
@@ -64,7 +70,33 @@ async function runtime(path){
         }
         return ms
     }
+    function nodes(pc,count,continuous){
+        const base=top-0x600000
+        setup(pc,base,0,0,false)
+        for(let i=0;i<count;i++)put(base+4*i,pc)
+        // Each constructor consumes its receiver. Restore ECX like the
+        // real caller, leaving the return PC and stack to the guest.
+        // Tag 9 is also the outgoing ECX. In the synthetic arena only,
+        // reserve bytes [9,73) for an unaligned receiver so that we can
+        // measure a continuous return chain without JS calls in the loop.
+        if(continuous)r[1]=9
+        const t=performance.now()
+        if(continuous){
+            assert.equal(w.run(3*count,1),0)
+        }else for(let i=0;i<count;i++){
+            r[1]=obj
+            if(w.run(3,1)!==0)throw Error('unexpected constructor exit')
+        }
+        const ms=performance.now()-t
+        assert.equal(w.count(),3*count)
+        assert.equal(r[8],pc)
+        assert.equal(r[4],base+4*count)
+        assert.equal(v.getUint32((continuous?9:obj)+4,true),9)
+        return ms
+    }
     function bench(pc,count){
+        if(pc===-1)return nodes(0x89377ea,count,true)
+        if(constructors.includes(pc))return nodes(pc,count)
         if(pc===copy)return rows(count)
         const base=top-0x600000
         setup(pc,base,3,15,false)
@@ -104,14 +136,21 @@ for(const pc of [copy,0x851377a])
     for(const s of [sp,sp+1])
         for(const n of [1,2,3,4,8,16,32])
             for(const alias of [false,true])compare(12,pc,s,n,0,alias)
+for(const pc of constructors)
+    for(const s of [sp,sp+1,top-0x800000,top-0x800000+7,top-0x800000+8]){
+        for(const n of [0,1,2,3])compare(3,pc,s,n,0,false)
+        // May overwrite saved EBP or the return PC. Stop before trying
+        // to dispatch the resulting arbitrary address.
+        for(let n=-24;n<=0;n++)compare(2,pc,s,n,0,true)
+    }
 console.log(checked,'loop join states matched')
 if(process.argv.includes('--bench')){
-    for(const pc of [first,second,copy]){
+    for(const pc of [first,second,copy,0x89377ea,-1]){
         const times=[[],[]]
         for(let i=0;i<29;i++)for(const j of [i%2,1-i%2]){
             const ms=clients[j].bench(pc,100000)
             if(i>=8)times[j].push(ms)
         }
-        console.log(pc.toString(16),'100000 iterations, median ms',times.map(t=>t.sort((a,b)=>a-b)[10]))
+        console.log(pc===-1?"89377ea continuous":pc.toString(16),'100000 iterations, median ms',times.map(t=>t.sort((a,b)=>a-b)[10]))
     }
 }

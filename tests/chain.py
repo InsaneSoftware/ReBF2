@@ -110,3 +110,16 @@ for bad in ['c->r[4] = 0;', 'recomp_div_error(c);', 'return;', 'c->eip = 0;']:
     for body in [dynamic,op+direct,ret]:
         assert trace_transfer(bad+'\n'+body,0x5500) is None
 assert not trace_transfer(ret.replace('12u','128u'),0x5500)
+
+# Only the benchmarked switch translation can supply a constructor.
+from chain import effect_constructor
+unit=Path(__file__).resolve().parents[1]/'generated/client/src/d3dx24/units/d3dx9_24/00134a6d.cpp'
+if unit.exists():
+    source=unit.read_text()
+    assert effect_constructor(source)
+    linked=link_switches(source)
+    assert linked.count('if (!bf2_next(c,0x893710fu)) return;')==14
+    assert linked.count('recomp_call(c, 0x893710fu);')==source.count('recomp_call(c, 0x893710fu);')-14
+    assert 'if (c->eip==0x89377f3u && bf2_next(c,0x89377f3u)) goto local_0x89377f3;' in linked
+    assert not effect_constructor(source+' ')
+    assert 'if (!bf2_next(c,0x893710fu)) return;' not in link_switches(source+' ')
