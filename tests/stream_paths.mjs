@@ -12,7 +12,7 @@ async function runtime(file){
     const stack=bytes.subarray(sp-128,sp+128),data=bytes.subarray(0x2000,0x4000)
     const view=new DataView(bytes.buffer,bytes.byteOffset)
     const put=(a,v)=>view.setUint32(a,v,true)
-    return (pc,budget,init)=>{
+    const run=(pc,budget,init)=>{
         w.enter(pc,sp)
         data.fill(0)
         stack.fill(0xab)
@@ -23,9 +23,33 @@ async function runtime(file){
         cpu[3]=0x4321
         cpu[6]=0x2468
         cpu[7]=0x1357
-        init(put)
+        init(put,cpu)
         return [w.run(budget,1),w.last(),w.count(),cpu,stack,data]
     }
+    run.burst=()=>{
+        run(0x4022d2,0,put=>{
+            put(sp+64,0x2100)
+            put(0x2110,0x2500)
+            put(0x2314,3)
+            put(0x2318,15)
+            put(0x87f26c,0xc0550f)
+            put(0xc30154,0xff00000)
+        })
+        const start=performance.now()
+        let status
+        for(let i=0;i<250000;i++){
+            w.enter(0x4022d2,sp)
+            cpu[0]=65
+            cpu[3]=0x2300
+            cpu[5]=sp+96
+            status=w.run(30,1)
+        }
+        const elapsed=performance.now()-start
+        assert.equal(status,1)
+        assert.equal(cpu[8],0xff00000)
+        return elapsed
+    }
+    return run
 }
 const base=await runtime(process.argv[2]),candidate=await runtime(process.argv[3])
 let cases=0
@@ -65,4 +89,35 @@ for(const capacity of [1,15,16,32,512]){
         }
     }
 }
+// Both the dynamic string append and its final CRT thunk can target
+// a different address from the one in the profile. The original PC must win.
+for(const target of [0xc0550f,0xff00000,0xfdfff00]){
+    for(const thunk of [0xff00000,0xff00010,0xfdfff00]){
+        for(const cap of [15,16,64]){
+            check(0x4022d2,22,(put,cpu)=>{
+                cpu[0]=65
+                cpu[3]=0x2300
+                cpu[5]=sp+96
+                put(cpu[5]-32,0x2100)
+                put(0x2110,0x2500)
+                put(0x2304,0x2700)
+                put(0x2314,3)
+                put(0x2318,cap)
+                put(0x87f26c,target)
+                put(0xc30154,thunk)
+            })
+        }
+    }
+}
 console.log(cases,'stream and string prefix states matched')
+
+if(process.argv.includes('--bench')){
+    const samples=[[],[]]
+    for(let i=0;i<21;i++){
+        for(const k of [i%2,1-i%2]){
+            const ms=(k?candidate:base).burst()
+            if(i>=6)samples[k].push(ms)
+        }
+    }
+    console.log('250k append calls to import boundary median ms',samples.map(a=>a.sort((x,y)=>x-y)[7]))
+}

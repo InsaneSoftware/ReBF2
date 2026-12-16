@@ -53,7 +53,54 @@ def collect(paths, pcs):
     return bodies
 
 
+def extend(groups, weights, bodies, limit=1800, width=12):
+    """Keep private copies of common successors near their callers."""
+    from heapq import heappush, heappop
+    from chain import loops, overlay_loops, prefixes
+    exclude = {int(pc,16) for pcs,_,_ in loops for pc in pcs}
+    # A partial copy cannot use an existing multi-block specialization.
+    # Leave those entries in the group with all their verified successors.
+    exclude.update(int(pcs[0],16) for pcs,_,_ in overlay_loops)
+    exclude.update(int('00c0'+parts.split()[0],16) for parts,*_ in prefixes)
+    eligible = {pc for pc,body in bodies.items()
+                if pc not in exclude and not 0x83a340<=pc<=0x83a3a1
+                and len(body)<12000 and ('L_' not in body or
+                    (' JMP dword ptr [0x' in body and body.count('/*')==1))}
+    out = defaultdict(list)
+    total = Counter()
+    for (a,b),weight in weights.items():
+        total[a]+=weight
+        if b in eligible:
+            out[a].append((b,weight))
+    queue=[]
+    copies=defaultdict(list)
+    local={g[0][0]:{r[0] for r in g} for g in groups}
+    def offer(owner,a,weight):
+        for b,n in out[a]:
+            if b not in local[owner]:
+                heappush(queue,(-n*min(1,weight/total[a]),owner,a,b))
+    for owner,pcs in local.items():
+        for pc in sorted(pcs):
+            offer(owner,pc,total[pc])
+    while queue and limit>0:
+        neg,owner,a,b=heappop(queue)
+        if b in local[owner] or len(local[owner])>=128 or len(copies[owner])>=width:
+            continue
+        local[owner].add(b)
+        copies[owner].append([a,b])
+        offer(owner,b,-neg)
+        limit-=1
+    return {'groups':groups,'copies':[[owner,edges] for owner,edges in sorted(copies.items()) if edges]}
+
+
 def generate(paths, layout):
+    copies={}
+    if isinstance(layout,dict):
+        for owner,edges in layout['copies']:
+            if type(owner) is not int or owner in copies or not isinstance(edges,list):
+                raise ValueError('invalid copy owner')
+            copies[owner]=edges
+        layout=layout['groups']
     wanted = set()
     for group in layout:
         if not 1 <= len(group) <= 128:
@@ -67,16 +114,40 @@ def generate(paths, layout):
         labels = {row[0] for row in group}
         if any(pc not in labels for row in group for pc in row[1:]):
             raise ValueError('target outside hot group')
-    bodies = collect(paths,wanted)
-    if set(bodies)!=wanted:
+    # Only the original entries are globally addressable. Private targets
+    # are visible through guarded in-function edges, never via hot_lookup.
+    expanded=[]
+    required=wanted.copy()
+    for group in layout:
+        rows=[list(r) for r in group]
+        local={r[0]:r for r in rows}
+        for a,b in copies.pop(group[0][0],[]):
+            if (type(a) is not int or type(b) is not int or not 0<b<=0xffffffff
+                or a not in local or b in local or len(rows)>=128):
+                raise ValueError('invalid private edge')
+            local[a].append(b)
+            local[b]=[b]
+            rows.append(local[b])
+            required.add(b)
+        expanded.append(rows)
+    if copies:
+        raise ValueError('unknown copy owner')
+    bodies = collect(paths,required)
+    if set(bodies)!=required:
         raise ValueError('missing hot entries')
     for pos in range(0,len(layout),32):
-        chunk = layout[pos:pos+32]
-        links = {row[0]:row[1:] for group in chunk for row in group}
+        chunk = expanded[pos:pos+32]
+        links = defaultdict(list)
+        for group in chunk:
+            for pc,*targets in group:
+                for target in targets:
+                    if target not in links[pc]:
+                        links[pc].append(target)
         source = '#include "x86.h"\n#include "intrinsics.h"\n'
-        source += ''.join(bodies[pc] for pc in links)
+        source += ''.join(bodies[row[0]] for group in chunk for row in group)
         source += 'using Block = void(*)(X86*);\n'
-        yield chain(source, groups=[len(g) for g in chunk], hints=links, external=True)
+        yield chain(source, groups=[len(g) for g in chunk], hints=links, external=True,
+                    public_sizes=[len(g) for g in layout[pos:pos+32]])
     # A switch over thousands of sparse PC labels can exhaust V8's
     # compilation zone. Use a bounded, immutable table on cache misses.
     bits = max(1, (2*len(wanted)).bit_length())
@@ -108,9 +179,13 @@ Block hot_lookup(unsigned pc){{
 
 if __name__ == '__main__':
     import argparse
+    import sys
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('report', type=Path)
     parser.add_argument('output', type=Path)
+    parser.add_argument('--extend',type=Path,help='append private successors to an existing group layout')
+    parser.add_argument('--copies',type=int,default=1800)
+    parser.add_argument('--copy-width',type=int,default=12)
     parser.add_argument('--limit', type=int, default=10000)
     parser.add_argument('--width', type=int, default=32)
     parser.add_argument('--src', type=Path, default=Path('generated/client/src'))
@@ -119,6 +194,16 @@ if __name__ == '__main__':
     wanted = set(pc for pair in weights for pc in pair)
     bodies = collect((p for name in ['main','stl','d3dx'] for p in
                       sorted((args.src/name/'units').rglob('*.cpp'))),wanted)
+    if args.extend:
+        base=json.loads(args.extend.read_text())
+        if isinstance(base,dict):
+            base=base['groups']
+        plan=extend(base,weights,bodies,args.copies,args.copy_width)
+        encode=lambda g:json.dumps(g,separators=(',',':'))
+        args.output.write_text('{"groups":[\n'+',\n'.join(map(encode,base))+
+                               '\n],"copies":[\n'+',\n'.join(map(encode,plan['copies']))+'\n]}\n')
+        print(len(plan['copies']),'groups with',sum(len(r) for _,r in plan['copies']),'copies')
+        sys.exit(0)
     # Exclude internal labels (unique only within an original file),
     # giant functions and already specialized loops.
     from chain import loops

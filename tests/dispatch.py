@@ -9,6 +9,8 @@ sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'tools'))
 from layout import collect
 
 groups=json.loads(Path('tools/hot_groups.json').read_text())
+if isinstance(groups,dict):
+    groups=groups['groups']
 hot={row[0] for group in groups for row in group}
 units=(path for name in ('main','stl','d3dx')
        for path in Path('generated/client/src',name,'units').rglob('*.cpp'))

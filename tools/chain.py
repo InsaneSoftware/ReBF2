@@ -26,7 +26,7 @@ def lower_call(body):
     return body[:tail.start()] + f'        c->eip = {target}; return;\n    }}\n'
 
 
-def chain(source, manifest=None, groups=None, hints=None, external=False):
+def chain(source, manifest=None, groups=None, hints=None, external=False, public_sizes=None):
     prefix, boundary, lookup = source.partition('using Block = void(*)(X86*);')
     matches = list(block.finditer(prefix))
     if not matches or not boundary or block.sub('', prefix).strip() != '#include "x86.h"\n#include "intrinsics.h"':
@@ -52,15 +52,20 @@ static inline bool bf2_next(X86* c, unsigned target) {
     if sum(groups)!=len(matches) or not all(1<=size<=128 for size in groups):
         raise ValueError('invalid group sizes')
     pos = 0
-    for size in groups:
+    if public_sizes is None:
+        public_sizes=groups
+    if len(groups)!=len(public_sizes) or any(not 1<=a<=b for a,b in zip(public_sizes,groups)):
+        raise ValueError('invalid public group sizes')
+    for size,public in zip(groups,public_sizes):
         group = matches[pos:pos+size]
         pos += size
         owner = ('bf2_hot_' if external else 'group_')+group[0][1]
         linkage = '' if external else 'static '
         labels = {m[1] for m in group}
-        shortcuts.update(verified_prefixes(group))
+        # Private copies in a later group may lack a prefix's final label.
+        local_shortcuts = {**shortcuts, **verified_prefixes(group)}
         result.append(f'{linkage}void {owner}(X86 *RECOMP_CTX c) {{\nswitch(c->eip){{\n')
-        for m in group:
+        for m in group[:public]:
             owners[m[1]] = owner
             result.append(f'case 0x{m[1]}: goto L{m[1]};\n')
         result.append('default: __builtin_trap();}\n')
@@ -73,8 +78,8 @@ static inline bool bf2_next(X86* c, unsigned target) {
 
         for m in group:
             body = m[2]
-            if m[1] in shortcuts:
-                body = shortcuts[m[1]] + body
+            if m[1] in local_shortcuts:
+                body = local_shortcuts[m[1]] + body
             targets = [f'{pc:08x}' for pc in hints.get(int(m[1],16),())] if hints else []
             targets = [label for label in targets if label in labels]
             def predict(expr):

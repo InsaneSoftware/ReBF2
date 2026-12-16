@@ -51,3 +51,26 @@ with TemporaryDirectory() as folder:
             pass
         else:
             raise AssertionError('accepted invalid layout')
+
+from layout import extend
+with TemporaryDirectory() as folder:
+    src=Path(folder)/'sample.cpp'
+    src.write_text(sample)
+    groups=[[[4096]],[[4098]]]
+    plan=extend(groups,Counter({(4096,4098):10}),{4096:'',4098:''})
+    assert plan['copies']==[[4096,[[4096,4098]]]]
+    functions,table=generate([src],plan)
+    assert functions.count('L00001002: {')==2
+    assert functions.count('case 0x00001002: goto L00001002;')==1
+    assert 'if (c->eip==0x00001002u' in functions
+    assert table.count('{0x1002u,bf2_hot_00001002}')==1
+    assert '{0x1002u,bf2_hot_00001000}' not in table
+    assert groups==[[[4096]],[[4098]]]
+    for bad in ([[4096,[[4096,4096]]]],[[4096,[[4098,4096]]]],[[4097,[]]],
+                [[4096,[[4096,0]]]],[[4096,[]],[4096,[]]],[[4096,[[4096,8192]]]]):
+        try:
+            list(generate([src],dict(groups=groups,copies=bad)))
+        except ValueError:
+            pass
+        else:
+            raise AssertionError('accepted invalid private edge')
