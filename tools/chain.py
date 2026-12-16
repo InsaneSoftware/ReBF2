@@ -564,6 +564,25 @@ def tree_walk(compare):
 
 
 loops = [
+    (('08006f37','08006f3d'),
+     '2dc3b9f5532f69ae838f059fcad47c5bba1247c0704ed3e61b89c09960e64aa2', """
+        // Scan only complete backedges. Leave LF and the last increment
+        // to the original blocks so both exits retain the right flags.
+        unsigned p=c->r[3],end=c->r[6];
+        if (p>=4097 && p<end && end<=GUEST_SIZE) {
+            unsigned n=end-p-1;
+            if (n>bf2_left/2) n=bf2_left/2;
+            unsigned used=0;
+            while (n-used>=8) {
+                uint64_t x=rd64(p-1+used)^0x0a0a0a0a0a0a0a0aull;
+                if ((x-0x0101010101010101ull)&~x&0x8080808080808080ull) break;
+                used+=8;
+            }
+            while (used<n && rd8(p-1+used)!=10) ++used;
+            c->r[3]=p+used;
+            bf2_left-=2*used;
+        }
+"""),
     (('03027440','0302744a'),
      '356ba801e59d559f33324b7095eb1375c2f0113f73aa804eff7be614c3f44e2e', """
         // The last clear and any store overlapping the loop bound must
@@ -595,6 +614,20 @@ loops = [
     (('0083a356','0083a35a','0083a35e'),
      '9754c9d67bbbe6fdac1649d9dd6aee9d59f74af85f467d65b9de9147dbd29086', """
         unsigned p=c->r[1], ch=c->r[0]&255u, used=0;
+        // AL may differ from memory at p. Test it before reading p+1.
+        // A possible match falls through to the exact byte-at-a-time scan.
+        if (ch!=47 && ch!=92 && p>=4096) {
+            auto zero=[](uint64_t v){
+                return (v-0x0101010101010101ull)&~v&0x8080808080808080ull;
+            };
+            while (bf2_left-used>=24 && p<GUEST_SIZE-8) {
+                uint64_t x=rd64(p+1);
+                if (zero(x)|zero(x^0x2f2f2f2f2f2f2f2full)|zero(x^0x5c5c5c5c5c5c5c5cull)) break;
+                p+=8;
+                ch=unsigned(x>>56);
+                used+=24;
+            }
+        }
         while (bf2_left-used>=3 && ch!=47 && ch!=92) {
             unsigned next=rd8(p+1u);
             if (!next) break;
