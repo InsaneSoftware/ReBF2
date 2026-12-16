@@ -43,6 +43,15 @@ const workBands=[...bySteps].sort(([a],[b])=>a-b).map(([lower,rows])=>({
     lower,upperExclusive:lower+200000,frames:rows.length,
     within120Hz:rows.filter(f=>f.ms<=1000/120).length,average:average(rows)
 }))
-console.log(JSON.stringify({benchResult,workBands,threads:Object.fromEntries(totals),average:average(frames),
+const game=profile.stages.at(-1)
+assert.equal(game.label,'game')
+const inline=game.inline
+if(inline){
+    for(const row of inline){
+        assert.ok(row.name&&Number.isInteger(row.calls)&&row.calls>0&&Number.isFinite(row.ms)&&row.ms>=0)
+    }
+    assert.equal(sum(inline.filter(row=>row.name==='IDirect3DDevice9!DrawIndexedPrimitive'),r=>r.calls),benchResult.draws)
+}
+console.log(JSON.stringify({benchResult,workBands,inline,threads:Object.fromEntries(totals),average:average(frames),
     slowestPercent:average(ordered.slice(0,6)),slowestDecile:average(ordered.slice(0,60)),
     fasterHalf:average(ordered.slice(300)),pending:profile.stages.at(-1).pending},null,2))

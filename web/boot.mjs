@@ -140,6 +140,26 @@ export async function load(read,assets,options={}){
         }
         throw Error('invalid CRT service')
     }
+    // Inline services run inside w.run(). Report their inclusive time
+    // separately without changing the total charged to the caller.
+    const inlineTimes=options.profile?.time?new Map():null
+    if(inlineTimes){
+        const service=env.crt_service
+        env.crt_service=(kind,a,b,c,d)=>{
+            const key=kind>=41?a:kind
+            let row=inlineTimes.get(key)
+            if(!row){
+                const name=kind>=41?imports.get(a)?.join('!')??hex(a):
+                    ({17:'alloc',18:'release',19:'fread',38:'getc'})[kind]
+                inlineTimes.set(key,row={name,calls:0,ms:0})
+            }
+            const start=performance.now()
+            const value=service(kind,a,b,c,d)
+            row.ms+=performance.now()-start
+            row.calls++
+            return value
+        }
+    }
     const instance=options.compiled?await WebAssembly.instantiate(options.compiled,{env}):
         (await WebAssembly.instantiate(await read(options.d3dx?'bf2fx.wasm':'bf2.wasm'),{env})).instance
     const w=instance.exports
@@ -1583,6 +1603,8 @@ export async function load(read,assets,options={}){
         if(timed){
             const stage=options.profile.stages.at(-1)
             stage.wasmMs=wasmMs
+            stage.inline=[...inlineTimes.values()].sort((a,b)=>b.ms-a.ms)
+            inlineTimes.clear()
             stage.hostMs=hostMs
             stage.host=[...hostTimes.values()].sort((a,b)=>b.ms-a.ms).slice(0,32)
             hostTimes.clear()
