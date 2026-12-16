@@ -194,6 +194,11 @@ try {
                     headers['X-Dispatch-Reuses']=String(dispatch.reuses)
                     headers['X-Dispatch-Misses']=String(dispatch.misses)
                 }
+                const cases=vm.caseStats()
+                if(cases){
+                    headers['X-Folded-Bytes']=String(cases.folded)
+                    headers['X-Hashed-Bytes']=String(cases.hashed)
+                }
                 headers['X-Batched-Characters']=String(vm.batchedCharacters())
                 headers['X-Reads']=String(demand.reads)
                 headers['X-Page-Batches']=String(demand.pageBatches||0)

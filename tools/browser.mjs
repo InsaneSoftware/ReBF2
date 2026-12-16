@@ -260,6 +260,10 @@ const server=createServer(async(req,res)=>{
                 pageBatches:Number(req.headers['x-page-batches']||0),readMs:Number(req.headers['x-read-ms'])})
             if(benchmark)for(const key of ['scheduled','bytes','hits','served','waitMs'])
                 progress['ahead_'+key]=Number(req.headers['x-ahead-'+key.toLowerCase()]||0)
+            if(benchmark&&req.headers['x-folded-bytes']!==undefined){
+                progress.foldedBytes=Number(req.headers['x-folded-bytes'])
+                progress.hashedBytes=Number(req.headers['x-hashed-bytes'])
+            }
             if(benchmark&&req.headers['x-dispatch-reuses']!==undefined){
                 progress.dispatchReuses=Number(req.headers['x-dispatch-reuses'])
                 progress.dispatchMisses=Number(req.headers['x-dispatch-misses'])
