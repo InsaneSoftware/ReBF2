@@ -10,10 +10,30 @@ entry = re.compile(r'^(case 0x[0-9a-f]+: return )fn_([0-9a-f]{8});', re.M)
 # A generated terminal CALL has already pushed the guest return address.
 # The driver ordinarily discards the following artificial jump. Express
 # that here only for the two exact tail forms emitted by the translator.
-call_tail = re.compile(
+call_line = (
     r'        (?:if \(t_ - GUEST_SHIM_BASE < GUEST_SHIM_END - GUEST_SHIM_BASE && !recomp_frame_watch\) '
-    r'recomp_shim_call\(c, t_\); else recomp_call\(c, (t_)\);|recomp_call\(c, (0x[0-9a-f]+u)\);)\n'
+    r'recomp_shim_call\(c, t_\); else recomp_call\(c, (t_)\);|recomp_call\(c, (0x[0-9a-f]+u)\);)\n')
+call_tail = re.compile(call_line +
     r'    \}\n    c->eip = 0x[0-9a-f]+u; recomp_jump\(c, 0x[0-9a-f]+u\); return;\n\Z')
+
+
+# Some exported calls have no synthetic jump. The translator emits
+# unknown_call after the real call, which the driver ignores when pending.
+# Only consume that marker as part of the complete known tail.
+remaining_call = re.compile(
+    r'(        c->r\[4\] -= 4; wr32\(c->r\[4\], 0x[0-9a-f]+u\);\n)' +
+    call_line +
+    r'(?:    \}\n    c->eip = 0x[0-9a-f]+u; recomp_jump\(c, 0x[0-9a-f]+u\); return;\n'
+    r'|        recomp_unknown_call\(c, 0x[0-9a-f]+u\); return;\n    \}\n)')
+
+
+def direct_calls(source):
+    if 'recomp_call(' in source:
+        source = remaining_call.sub(
+            lambda m: m[1] + '        c->eip = ' + (m[2] or m[3]) + '; return;\n    }\n', source)
+    if 'recomp_call(' in source or 'recomp_shim_call(' in source:
+        raise ValueError('unrecognized deferred call')
+    return source
 
 
 def lower_call(body):

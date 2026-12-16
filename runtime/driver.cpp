@@ -24,7 +24,10 @@ uint32_t g_watch_len, g_dirty_count, recomp_frame_watch;
 const int recomp_resumable_stacks = 1;
 #endif
 RecompDirty g_dirty[RECOMP_DIRTY_SLOTS];
+#ifndef BF2_DIRECT_CALLS
 static unsigned pending;
+static bool called;
+#endif
 #ifdef BF2_CHAIN
 // Scheduler scalars never have guest addresses. Use actual Wasm globals
 // so guest stores cannot alias the budget or the diagnostic PC.
@@ -47,7 +50,6 @@ static unsigned fault, last_pc;
 static uint64_t steps;
 static inline uint64_t executed(){return steps;}
 #endif
-static bool called;
 
 // Cache only successful lookups in the immutable, statically linked tables.
 // The full PC tag prevents collisions from changing control flow.
@@ -86,6 +88,11 @@ static Block resolve(unsigned pc) {
     return fn;
 }
 
+#ifdef BF2_DIRECT_CALLS
+// All CALL tails have been verified and lowered to EIP assignments.
+// Only a standalone unknown transfer is still a fault.
+void recomp_unknown_call(X86*,unsigned){fault=2;}
+#else
 // Each shard ends at CALL. Defer the callee to the outer loop and ignore
 // the synthetic continuation jump. RET already pops the guest return PC.
 void recomp_call(X86*, unsigned t) { called=true; pending=t; }
@@ -94,6 +101,7 @@ void recomp_shim_call(X86*c,unsigned t){recomp_call(c,t);}
 void recomp_jump(X86*c,unsigned t){if(!called)c->eip=t;}
 #endif
 void recomp_unknown_call(X86*,unsigned){if(!called)fault=2;}
+#endif
 #ifndef BF2_STATIC_RUNTIME
 void recomp_callback_return(X86*){}
 #endif
@@ -391,7 +399,10 @@ unsigned run(unsigned budget,unsigned thread) {
 #else
         ++steps;
 #endif
-        called=false;last_pc=pc;
+#ifndef BF2_DIRECT_CALLS
+        called=false;
+#endif
+        last_pc=pc;
 #if defined(BF2_COST_PROFILE) && defined(BF2_CHAIN)
         const double resolved=sample?ticks():0;
         const unsigned left=bf2_left;
@@ -406,7 +417,9 @@ unsigned run(unsigned budget,unsigned thread) {
             if(end>begin)dispatch_cost(pc,left-bf2_left+1,resolved-begin,end-resolved);
         }
 #endif
+#ifndef BF2_DIRECT_CALLS
         if(called)cpu.eip=pending;
+#endif
         if(cpu.r[R_ESP]<GUEST_STACK_TOP-GUEST_STACK_SIZE || cpu.r[R_ESP]>GUEST_STACK_TOP)return 7;
     }
     return fault;

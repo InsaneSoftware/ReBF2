@@ -82,8 +82,8 @@ with tempfile.TemporaryDirectory(dir=out) as tmp:
         common = ['-DBF2_STATIC_RUNTIME=1','-DRECOMP_STATIC_GUEST_ARENA=1','-I',work]
     chained = not (args.baseline or args.generic or args.no_chain)
     if chained:
-        from chain import chain, link_switches
-        common.extend(['-DBF2_CHAIN=1','-DBF2_FAST_IMPORTS=1','-mbulk-memory'])
+        from chain import chain, link_switches, direct_calls
+        common.extend(['-DBF2_DIRECT_CALLS=1','-DBF2_CHAIN=1','-DBF2_FAST_IMPORTS=1','-mbulk-memory'])
         exports += ' bind_fast'
     # Only apply the bundled hints to the snapshot used for sampling.
     # Explicit layouts still undergo source and graph validation.
@@ -137,6 +137,16 @@ with tempfile.TemporaryDirectory(dir=out) as tmp:
             translated = link_switches(path.read_text()).encode()
         if chained and path.parent == src/'main/extra':
             translated = (table_source if path==table_path else extra_unit(path.read_text())).encode()
+        if chained and i:
+            # Check every translation unit, including generated hot groups
+            # and the switch-based D3DX units, before object caching.
+            text = translated.decode() if translated is not None else path.read_text()
+            checked = direct_calls(text)
+            if checked != text:
+                if path.parent == work:
+                    path.write_text(checked)
+                else:
+                    translated = checked.encode()
         cached = None
         # Never cache driver.o (a 1 GiB unlinked arena). Relink after
         # every run, and publish only completed object files.
