@@ -1,0 +1,1463 @@
+{
+  "baseline": {
+    "bytes": 230502144,
+    "sha256": "807ec03c9a75280aea7e03f6863921e15b1764f3a789073f1eb0859361466171"
+  },
+  "candidate": {
+    "bytes": 230504847,
+    "sha256": "dde5a2ebe24225978acfd6fa6d3f7020fdafc5250091c77a7bbc58bd611e2081"
+  },
+  "runs": [
+    {
+      "name": "casefresh",
+      "effectCache": {
+        "launch": {
+          "restored": 0,
+          "bytes": 0,
+          "readFiles": 0,
+          "readBytes": 0,
+          "writes": 0,
+          "errors": 0
+        },
+        "game": {
+          "restored": 0,
+          "bytes": 0,
+          "readFiles": 0,
+          "readBytes": 0,
+          "writes": 69,
+          "errors": 0
+        }
+      },
+      "wasmFlags": "--no-wasm-lazy-compilation",
+      "launchToFirstFrameMs": 13021.218374999999,
+      "selectionToJoinMs": 43314.159999996424,
+      "loadingBudget": {
+        "syncReadMs": 416.3100000321865,
+        "otherMs": 42897.84999996424,
+        "otherSpeedupFor20s": 2.1904886157835803,
+        "archive": {
+          "hits": 158,
+          "synchronousBatches": 3,
+          "waitMs": 0
+        }
+      },
+      "gameplay": {
+        "from": 840,
+        "to": 1440,
+        "dispatch": {
+          "reuses": 1284770,
+          "misses": 105790
+        },
+        "elapsed": 18052.47499999404,
+        "fps": 33.23643987875336,
+        "steps": 891693483,
+        "draws": 118185,
+        "presents": 601,
+        "intervals": 600,
+        "p50Ms": 30.520000010728836,
+        "p95Ms": 56.235000014305115,
+        "p99Ms": 62.09499999880791,
+        "frameCap": 100,
+        "clock": {
+          "reads": 80405,
+          "p50": 122,
+          "p95": 257,
+          "max": 2352
+        },
+        "pacing": {
+          "budgetMs": 10,
+          "maxMs": 75.81499999761581,
+          "withinBudget": 15,
+          "overBudget": 585
+        }
+      },
+      "selectionToJoin20s": {
+        "met": false,
+        "ratio": 2.165707999999821,
+        "excessMs": 23314.159999996424
+      },
+      "meets": {
+        "startup": true,
+        "load": true,
+        "fps": false
+      },
+      "firstFrame": "3a72193fb9344f76f71b63c3496a84e4a516f663c151c9e5ee1a827fa2ba5790",
+      "browser": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36",
+      "gameLaunchMs": 11502.806375,
+      "loading": {
+        "foldedBytes": 5458537,
+        "hashedBytes": 2743276,
+        "comparedNodes": 6482373,
+        "batchedCharacters": 15385756,
+        "steps": 7931900161,
+        "elapsedMs": 43314.159999996424,
+        "readMs": 416.3100000321865
+      },
+      "segments": [
+        {
+          "from": 285,
+          "to": 300,
+          "foldedBytes": 0,
+          "hashedBytes": 37238,
+          "comparedNodes": 0,
+          "batchedCharacters": 0,
+          "steps": 5840533,
+          "elapsedMs": 740.8149999976158,
+          "readMs": 0
+        },
+        {
+          "from": 300,
+          "to": 315,
+          "foldedBytes": 0,
+          "hashedBytes": 20210,
+          "comparedNodes": 0,
+          "batchedCharacters": 0,
+          "steps": 4983051,
+          "elapsedMs": 174.0649999976158,
+          "readMs": 0
+        },
+        {
+          "from": 315,
+          "to": 330,
+          "foldedBytes": 408242,
+          "hashedBytes": 1656003,
+          "comparedNodes": 5831,
+          "batchedCharacters": 19040,
+          "steps": 1166550548,
+          "elapsedMs": 7486.165000021458,
+          "readMs": 103.36000001430511
+        },
+        {
+          "from": 330,
+          "to": 345,
+          "foldedBytes": 1712474,
+          "hashedBytes": 142078,
+          "comparedNodes": 3404014,
+          "batchedCharacters": 8454024,
+          "steps": 1425387364,
+          "elapsedMs": 7641.449999988079,
+          "readMs": 18.689999967813492
+        },
+        {
+          "from": 345,
+          "to": 360,
+          "foldedBytes": 304257,
+          "hashedBytes": 108042,
+          "comparedNodes": 2126171,
+          "batchedCharacters": 4840334,
+          "steps": 1159709997,
+          "elapsedMs": 5662.319999992847,
+          "readMs": 30.66499999165535
+        },
+        {
+          "from": 360,
+          "to": 375,
+          "foldedBytes": 55655,
+          "hashedBytes": 108034,
+          "comparedNodes": 0,
+          "batchedCharacters": 0,
+          "steps": 402445195,
+          "elapsedMs": 2722.4150000214577,
+          "readMs": 0
+        },
+        {
+          "from": 375,
+          "to": 390,
+          "foldedBytes": 629620,
+          "hashedBytes": 108032,
+          "comparedNodes": 222319,
+          "batchedCharacters": 428164,
+          "steps": 859727019,
+          "elapsedMs": 3834.689999997616,
+          "readMs": 84.62500002980232
+        },
+        {
+          "from": 390,
+          "to": 405,
+          "foldedBytes": 1147642,
+          "hashedBytes": 108030,
+          "comparedNodes": 620199,
+          "batchedCharacters": 1643794,
+          "steps": 1033249111,
+          "elapsedMs": 4613.5199999809265,
+          "readMs": 0
+        },
+        {
+          "from": 405,
+          "to": 420,
+          "foldedBytes": 46869,
+          "hashedBytes": 108049,
+          "comparedNodes": 0,
+          "batchedCharacters": 0,
+          "steps": 265117483,
+          "elapsedMs": 1916.5200000107288,
+          "readMs": 0
+        },
+        {
+          "from": 420,
+          "to": 435,
+          "foldedBytes": 850443,
+          "hashedBytes": 108028,
+          "comparedNodes": 0,
+          "batchedCharacters": 0,
+          "steps": 552180567,
+          "elapsedMs": 2852.2100000083447,
+          "readMs": 12.255000054836273
+        },
+        {
+          "from": 435,
+          "to": 450,
+          "foldedBytes": 303335,
+          "hashedBytes": 207891,
+          "comparedNodes": 103839,
+          "batchedCharacters": 400,
+          "steps": 1051421247,
+          "elapsedMs": 5463.994999974966,
+          "readMs": 166.71499997377396
+        },
+        {
+          "from": 450,
+          "to": 465,
+          "foldedBytes": 0,
+          "hashedBytes": 31641,
+          "comparedNodes": 0,
+          "batchedCharacters": 0,
+          "steps": 5288046,
+          "elapsedMs": 205.99500000476837,
+          "readMs": 0
+        }
+      ],
+      "signatures": [
+        "026b09fe84eb6050116a5869600c1234b358a002340bf5967a7941e94606ff84",
+        "07cfd3d7fb2f7ef43195b1905feb7402d4b419e91e800ecda5343c9b282a245d"
+      ],
+      "graphics": {
+        "shadersTranslated": 1189,
+        "shaderTranslationFailures": 0,
+        "drawCalls": 60902,
+        "indexedDrawCalls": 199995,
+        "presents": 1440,
+        "programCacheHits": 30816,
+        "programBuilds": 230081
+      },
+      "errors": [],
+      "audio": {
+        "uploads": 3192,
+        "bytes": 58013330,
+        "plays": 464,
+        "errors": 0,
+        "signalBuffers": 3190,
+        "listenerGain": 1,
+        "maxPlayingGain": 1,
+        "parameterWrites": 30838,
+        "parameterSkips": 58242
+      },
+      "offlineAudio": {
+        "peak": 0.35636115074157715,
+        "nonzero": 959998,
+        "rate": 48000,
+        "frames": 480000
+      },
+      "samples100": [
+        {
+          "elapsedMs": 3644.7400000095367,
+          "reads": 14458,
+          "steps": 169208120,
+          "overBudget": 100
+        },
+        {
+          "elapsedMs": 3483.4149999916553,
+          "reads": 13528,
+          "steps": 186851067,
+          "overBudget": 100
+        },
+        {
+          "elapsedMs": 2944.890000015497,
+          "reads": 11619,
+          "steps": 162743164,
+          "overBudget": 100
+        },
+        {
+          "elapsedMs": 3489.5349999964237,
+          "reads": 13018,
+          "steps": 155747999,
+          "overBudget": 100
+        },
+        {
+          "elapsedMs": 2508.3799999952316,
+          "reads": 14252,
+          "steps": 113878982,
+          "overBudget": 94
+        },
+        {
+          "elapsedMs": 1981.5,
+          "reads": 13530,
+          "steps": 103264151,
+          "overBudget": 91
+        }
+      ],
+      "batchedSteps": 177433350,
+      "batchedFraction": 0.02236958942983347
+    },
+    {
+      "name": "casewarm1",
+      "effectCache": {
+        "launch": {
+          "restored": 69,
+          "bytes": 914500,
+          "readFiles": 0,
+          "readBytes": 0,
+          "writes": 0,
+          "errors": 0
+        },
+        "game": {
+          "restored": 69,
+          "bytes": 914500,
+          "readFiles": 55,
+          "readBytes": 1567080,
+          "writes": 14,
+          "errors": 0
+        }
+      },
+      "wasmFlags": "--no-wasm-lazy-compilation",
+      "launchToFirstFrameMs": 11177.583375,
+      "selectionToJoinMs": 34328.19499999285,
+      "loadingBudget": {
+        "syncReadMs": 237.83999997377396,
+        "otherMs": 34090.35500001907,
+        "otherSpeedupFor20s": 1.7250318285032522,
+        "archive": {
+          "hits": 158,
+          "synchronousBatches": 3,
+          "waitMs": 0
+        }
+      },
+      "gameplay": {
+        "from": 825,
+        "to": 1425,
+        "dispatch": {
+          "reuses": 1212927,
+          "misses": 100880
+        },
+        "elapsed": 15732.539999991655,
+        "fps": 38.137516256136536,
+        "steps": 843731903,
+        "draws": 119119,
+        "presents": 601,
+        "intervals": 600,
+        "p50Ms": 26.900000005960464,
+        "p95Ms": 44.599999994039536,
+        "p99Ms": 54.854999989271164,
+        "frameCap": 100,
+        "clock": {
+          "reads": 66306,
+          "p50": 121,
+          "p95": 246,
+          "max": 476
+        },
+        "pacing": {
+          "budgetMs": 10,
+          "maxMs": 75.53499999642372,
+          "withinBudget": 1,
+          "overBudget": 599
+        }
+      },
+      "selectionToJoin20s": {
+        "met": false,
+        "ratio": 1.7164097499996425,
+        "excessMs": 14328.194999992847
+      },
+      "meets": {
+        "startup": true,
+        "load": true,
+        "fps": false
+      },
+      "firstFrame": "3a72193fb9344f76f71b63c3496a84e4a516f663c151c9e5ee1a827fa2ba5790",
+      "browser": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36",
+      "gameLaunchMs": 10499.400875,
+      "loading": {
+        "foldedBytes": 5397435,
+        "hashedBytes": 2723698,
+        "comparedNodes": 6482295,
+        "batchedCharacters": 15385800,
+        "steps": 6947588827,
+        "elapsedMs": 34328.19499999285,
+        "readMs": 237.83999997377396
+      },
+      "segments": [
+        {
+          "from": 255,
+          "to": 270,
+          "foldedBytes": 0,
+          "hashedBytes": 15477,
+          "comparedNodes": 0,
+          "batchedCharacters": 0,
+          "steps": 4405456,
+          "elapsedMs": 195.3599999845028,
+          "readMs": 0
+        },
+        {
+          "from": 270,
+          "to": 285,
+          "foldedBytes": 0,
+          "hashedBytes": 20093,
+          "comparedNodes": 0,
+          "batchedCharacters": 0,
+          "steps": 4883000,
+          "elapsedMs": 339.7549999952316,
+          "readMs": 0
+        },
+        {
+          "from": 285,
+          "to": 300,
+          "foldedBytes": 36,
+          "hashedBytes": 91053,
+          "comparedNodes": 0,
+          "batchedCharacters": 0,
+          "steps": 5885632,
+          "elapsedMs": 200.5649999976158,
+          "readMs": 0
+        },
+        {
+          "from": 300,
+          "to": 315,
+          "foldedBytes": 1797085,
+          "hashedBytes": 1699205,
+          "comparedNodes": 3077722,
+          "batchedCharacters": 7668296,
+          "steps": 2431084508,
+          "elapsedMs": 12775.84999999404,
+          "readMs": 62.47499996423721
+        },
+        {
+          "from": 315,
+          "to": 330,
+          "foldedBytes": 618189,
+          "hashedBytes": 108033,
+          "comparedNodes": 2458206,
+          "batchedCharacters": 5645111,
+          "steps": 1256651351,
+          "elapsedMs": 5737.270000010729,
+          "readMs": 20.330000013113022
+        },
+        {
+          "from": 330,
+          "to": 345,
+          "foldedBytes": 17977,
+          "hashedBytes": 108029,
+          "comparedNodes": 0,
+          "batchedCharacters": 0,
+          "steps": 15369294,
+          "elapsedMs": 399.1400000154972,
+          "readMs": 0
+        },
+        {
+          "from": 345,
+          "to": 360,
+          "foldedBytes": 327574,
+          "hashedBytes": 108028,
+          "comparedNodes": 222316,
+          "batchedCharacters": 428176,
+          "steps": 506633997,
+          "elapsedMs": 2725.479999989271,
+          "readMs": 31.429999977350235
+        },
+        {
+          "from": 360,
+          "to": 375,
+          "foldedBytes": 1441795,
+          "hashedBytes": 108024,
+          "comparedNodes": 620212,
+          "batchedCharacters": 1643817,
+          "steps": 1238514306,
+          "elapsedMs": 4655.359999984503,
+          "readMs": 7.4000000059604645
+        },
+        {
+          "from": 375,
+          "to": 390,
+          "foldedBytes": 37551,
+          "hashedBytes": 108027,
+          "comparedNodes": 0,
+          "batchedCharacters": 0,
+          "steps": 16327857,
+          "elapsedMs": 215.30000001192093,
+          "readMs": 0
+        },
+        {
+          "from": 390,
+          "to": 405,
+          "foldedBytes": 331656,
+          "hashedBytes": 108021,
+          "comparedNodes": 0,
+          "batchedCharacters": 0,
+          "steps": 166724210,
+          "elapsedMs": 872.8799999952316,
+          "readMs": 2.6500000059604645
+        },
+        {
+          "from": 405,
+          "to": 420,
+          "foldedBytes": 825572,
+          "hashedBytes": 217719,
+          "comparedNodes": 103839,
+          "batchedCharacters": 400,
+          "steps": 1295583891,
+          "elapsedMs": 5995.790000021458,
+          "readMs": 113.55500000715256
+        },
+        {
+          "from": 420,
+          "to": 435,
+          "foldedBytes": 0,
+          "hashedBytes": 31989,
+          "comparedNodes": 0,
+          "batchedCharacters": 0,
+          "steps": 5525325,
+          "elapsedMs": 215.44499999284744,
+          "readMs": 0
+        }
+      ],
+      "signatures": [
+        "026b09fe84eb6050116a5869600c1234b358a002340bf5967a7941e94606ff84",
+        "07cfd3d7fb2f7ef43195b1905feb7402d4b419e91e800ecda5343c9b282a245d"
+      ],
+      "graphics": {
+        "shadersTranslated": 1189,
+        "shaderTranslationFailures": 0,
+        "drawCalls": 60081,
+        "indexedDrawCalls": 202896,
+        "presents": 1425,
+        "programCacheHits": 31008,
+        "programBuilds": 231969
+      },
+      "errors": [],
+      "audio": {
+        "uploads": 2930,
+        "bytes": 56258820,
+        "plays": 413,
+        "errors": 0,
+        "signalBuffers": 2928,
+        "listenerGain": 1,
+        "maxPlayingGain": 1,
+        "parameterWrites": 27264,
+        "parameterSkips": 52899
+      },
+      "offlineAudio": {
+        "peak": 0.32820889353752136,
+        "nonzero": 959997,
+        "rate": 48000,
+        "frames": 480000
+      },
+      "samples100": [
+        {
+          "elapsedMs": 2491.935000002384,
+          "reads": 10541,
+          "steps": 121872599,
+          "overBudget": 100
+        },
+        {
+          "elapsedMs": 3329.4300000071526,
+          "reads": 13241,
+          "steps": 156183467,
+          "overBudget": 100
+        },
+        {
+          "elapsedMs": 2420.0099999904633,
+          "reads": 9732,
+          "steps": 147136974,
+          "overBudget": 100
+        },
+        {
+          "elapsedMs": 2482.1949999928474,
+          "reads": 9799,
+          "steps": 148015230,
+          "overBudget": 100
+        },
+        {
+          "elapsedMs": 2730.410000026226,
+          "reads": 10805,
+          "steps": 143745115,
+          "overBudget": 99
+        },
+        {
+          "elapsedMs": 2278.5399999916553,
+          "reads": 12188,
+          "steps": 126778518,
+          "overBudget": 100
+        }
+      ],
+      "batchedSteps": 176049326,
+      "batchedFraction": 0.02533962938564096
+    },
+    {
+      "name": "casebasefresh",
+      "effectCache": {
+        "launch": {
+          "restored": 0,
+          "bytes": 0,
+          "readFiles": 0,
+          "readBytes": 0,
+          "writes": 0,
+          "errors": 0
+        },
+        "game": {
+          "restored": 0,
+          "bytes": 0,
+          "readFiles": 0,
+          "readBytes": 0,
+          "writes": 69,
+          "errors": 0
+        }
+      },
+      "wasmFlags": "--no-wasm-lazy-compilation",
+      "launchToFirstFrameMs": 10935.9385,
+      "selectionToJoinMs": 41064.69499999285,
+      "loadingBudget": {
+        "syncReadMs": 263.53500002622604,
+        "otherMs": 40801.15999996662,
+        "otherSpeedupFor20s": 2.0672982725133826,
+        "archive": {
+          "hits": 158,
+          "synchronousBatches": 3,
+          "waitMs": 0
+        }
+      },
+      "gameplay": {
+        "from": 840,
+        "to": 1440,
+        "dispatch": {
+          "reuses": 1552926,
+          "misses": 130815
+        },
+        "elapsed": 24728.87999999523,
+        "fps": 24.263128778986985,
+        "steps": 1107099132,
+        "draws": 150922,
+        "presents": 601,
+        "intervals": 600,
+        "p50Ms": 35.025000005960464,
+        "p95Ms": 77.9699999988079,
+        "p99Ms": 85.37000000476837,
+        "frameCap": 100,
+        "clock": {
+          "reads": 99790,
+          "p50": 134,
+          "p95": 297,
+          "max": 2061
+        },
+        "pacing": {
+          "budgetMs": 10,
+          "maxMs": 567.7100000083447,
+          "withinBudget": 1,
+          "overBudget": 599
+        }
+      },
+      "selectionToJoin20s": {
+        "met": false,
+        "ratio": 2.053234749999642,
+        "excessMs": 21064.694999992847
+      },
+      "meets": {
+        "startup": true,
+        "load": true,
+        "fps": false
+      },
+      "firstFrame": "3a72193fb9344f76f71b63c3496a84e4a516f663c151c9e5ee1a827fa2ba5790",
+      "browser": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36",
+      "gameLaunchMs": 10346.67675,
+      "loading": {
+        "foldedBytes": null,
+        "hashedBytes": null,
+        "comparedNodes": null,
+        "batchedCharacters": 15385683,
+        "steps": 7930315580,
+        "elapsedMs": 41064.69499999285,
+        "readMs": 263.53500002622604
+      },
+      "segments": [
+        {
+          "from": 270,
+          "to": 285,
+          "foldedBytes": null,
+          "hashedBytes": null,
+          "comparedNodes": null,
+          "batchedCharacters": 0,
+          "steps": 5590147,
+          "elapsedMs": 357.8899999856949,
+          "readMs": 0
+        },
+        {
+          "from": 285,
+          "to": 300,
+          "foldedBytes": null,
+          "hashedBytes": null,
+          "comparedNodes": null,
+          "batchedCharacters": 0,
+          "steps": 4717191,
+          "elapsedMs": 419.3400000035763,
+          "readMs": 0
+        },
+        {
+          "from": 300,
+          "to": 315,
+          "foldedBytes": null,
+          "hashedBytes": null,
+          "comparedNodes": null,
+          "batchedCharacters": 19044,
+          "steps": 1168332632,
+          "elapsedMs": 7154.930000007153,
+          "readMs": 57.269999980926514
+        },
+        {
+          "from": 315,
+          "to": 330,
+          "foldedBytes": null,
+          "hashedBytes": null,
+          "comparedNodes": null,
+          "batchedCharacters": 8759060,
+          "steps": 1482703050,
+          "elapsedMs": 7579.004999995232,
+          "readMs": 21.304999977350235
+        },
+        {
+          "from": 330,
+          "to": 345,
+          "foldedBytes": null,
+          "hashedBytes": null,
+          "comparedNodes": null,
+          "batchedCharacters": 4535218,
+          "steps": 1101587743,
+          "elapsedMs": 5173.284999996424,
+          "readMs": 22.53499999642372
+        },
+        {
+          "from": 345,
+          "to": 360,
+          "foldedBytes": null,
+          "hashedBytes": null,
+          "comparedNodes": null,
+          "batchedCharacters": 0,
+          "steps": 402357810,
+          "elapsedMs": 2593.0999999940395,
+          "readMs": 0
+        },
+        {
+          "from": 360,
+          "to": 375,
+          "foldedBytes": null,
+          "hashedBytes": null,
+          "comparedNodes": null,
+          "batchedCharacters": 428164,
+          "steps": 883065851,
+          "elapsedMs": 3732.1700000166893,
+          "readMs": 36.33000001311302
+        },
+        {
+          "from": 375,
+          "to": 390,
+          "foldedBytes": null,
+          "hashedBytes": null,
+          "comparedNodes": null,
+          "batchedCharacters": 1643797,
+          "steps": 1009250579,
+          "elapsedMs": 4341.289999991655,
+          "readMs": 0
+        },
+        {
+          "from": 390,
+          "to": 405,
+          "foldedBytes": null,
+          "hashedBytes": null,
+          "comparedNodes": null,
+          "batchedCharacters": 0,
+          "steps": 265078019,
+          "elapsedMs": 1921.6800000071526,
+          "readMs": 0
+        },
+        {
+          "from": 405,
+          "to": 420,
+          "foldedBytes": null,
+          "hashedBytes": null,
+          "comparedNodes": null,
+          "batchedCharacters": 0,
+          "steps": 577586082,
+          "elapsedMs": 2677.4300000071526,
+          "readMs": 12.085000038146973
+        },
+        {
+          "from": 420,
+          "to": 435,
+          "foldedBytes": null,
+          "hashedBytes": null,
+          "comparedNodes": null,
+          "batchedCharacters": 400,
+          "steps": 1025032443,
+          "elapsedMs": 4896.5199999809265,
+          "readMs": 114.01000002026558
+        },
+        {
+          "from": 435,
+          "to": 450,
+          "foldedBytes": null,
+          "hashedBytes": null,
+          "comparedNodes": null,
+          "batchedCharacters": 0,
+          "steps": 5014033,
+          "elapsedMs": 218.05500000715256,
+          "readMs": 0
+        }
+      ],
+      "signatures": [
+        "026b09fe84eb6050116a5869600c1234b358a002340bf5967a7941e94606ff84",
+        "07cfd3d7fb2f7ef43195b1905feb7402d4b419e91e800ecda5343c9b282a245d"
+      ],
+      "graphics": {
+        "shadersTranslated": 1189,
+        "shaderTranslationFailures": 0,
+        "drawCalls": 68997,
+        "indexedDrawCalls": 232984,
+        "presents": 1440,
+        "programCacheHits": 39340,
+        "programBuilds": 262641
+      },
+      "errors": [],
+      "audio": {
+        "uploads": 3113,
+        "bytes": 57972778,
+        "plays": 466,
+        "errors": 0,
+        "signalBuffers": 3113,
+        "listenerGain": 1,
+        "maxPlayingGain": 1,
+        "parameterWrites": 32152,
+        "parameterSkips": 62570
+      },
+      "offlineAudio": {
+        "peak": 0.35343310236930847,
+        "nonzero": 959997,
+        "rate": 48000,
+        "frames": 480000
+      },
+      "samples100": [
+        {
+          "elapsedMs": 4572.25,
+          "reads": 18639,
+          "steps": 169043610,
+          "overBudget": 99
+        },
+        {
+          "elapsedMs": 4870.175000011921,
+          "reads": 20140,
+          "steps": 188384772,
+          "overBudget": 100
+        },
+        {
+          "elapsedMs": 4015.4650000035763,
+          "reads": 15800,
+          "steps": 205975532,
+          "overBudget": 100
+        },
+        {
+          "elapsedMs": 3997.9650000035763,
+          "reads": 16349,
+          "steps": 200474910,
+          "overBudget": 100
+        },
+        {
+          "elapsedMs": 3895.149999976158,
+          "reads": 15597,
+          "steps": 182734104,
+          "overBudget": 100
+        },
+        {
+          "elapsedMs": 3377.8550000190735,
+          "reads": 13265,
+          "steps": 160486204,
+          "overBudget": 100
+        }
+      ]
+    },
+    {
+      "name": "casebasewarm",
+      "effectCache": {
+        "launch": {
+          "restored": 69,
+          "bytes": 914500,
+          "readFiles": 0,
+          "readBytes": 0,
+          "writes": 0,
+          "errors": 0
+        },
+        "game": {
+          "restored": 69,
+          "bytes": 914500,
+          "readFiles": 55,
+          "readBytes": 1567080,
+          "writes": 14,
+          "errors": 0
+        }
+      },
+      "wasmFlags": "--no-wasm-lazy-compilation",
+      "launchToFirstFrameMs": 10763.138416999998,
+      "selectionToJoinMs": 34878.06999999285,
+      "loadingBudget": {
+        "syncReadMs": 285.585000038147,
+        "otherMs": 34592.4849999547,
+        "otherSpeedupFor20s": 1.7546797609780274,
+        "archive": {
+          "hits": 158,
+          "synchronousBatches": 3,
+          "waitMs": 7.989999979734421
+        }
+      },
+      "gameplay": {
+        "from": 855,
+        "to": 1455,
+        "dispatch": {
+          "reuses": 890793,
+          "misses": 62270
+        },
+        "elapsed": 11528.235000014305,
+        "fps": 52.046128483610495,
+        "steps": 467062420,
+        "draws": 54600,
+        "presents": 601,
+        "intervals": 600,
+        "p50Ms": 18.75,
+        "p95Ms": 39.74000000953674,
+        "p99Ms": 64.125,
+        "frameCap": 100,
+        "clock": {
+          "reads": 2690790,
+          "p50": 124,
+          "p95": 19311,
+          "max": 25031
+        },
+        "pacing": {
+          "budgetMs": 10,
+          "maxMs": 74.46500000357628,
+          "withinBudget": 138,
+          "overBudget": 462
+        }
+      },
+      "selectionToJoin20s": {
+        "met": false,
+        "ratio": 1.7439034999996423,
+        "excessMs": 14878.069999992847
+      },
+      "meets": {
+        "startup": true,
+        "load": true,
+        "fps": false
+      },
+      "firstFrame": "3a72193fb9344f76f71b63c3496a84e4a516f663c151c9e5ee1a827fa2ba5790",
+      "browser": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36",
+      "gameLaunchMs": 10536.155709,
+      "loading": {
+        "foldedBytes": null,
+        "hashedBytes": null,
+        "comparedNodes": null,
+        "batchedCharacters": 15385782,
+        "steps": 6949009290,
+        "elapsedMs": 34878.06999999285,
+        "readMs": 285.585000038147
+      },
+      "segments": [
+        {
+          "from": 285,
+          "to": 300,
+          "foldedBytes": null,
+          "hashedBytes": null,
+          "comparedNodes": null,
+          "batchedCharacters": 0,
+          "steps": 5361592,
+          "elapsedMs": 271.42999997735023,
+          "readMs": 0
+        },
+        {
+          "from": 300,
+          "to": 315,
+          "foldedBytes": null,
+          "hashedBytes": null,
+          "comparedNodes": null,
+          "batchedCharacters": 0,
+          "steps": 4527239,
+          "elapsedMs": 237.02000001072884,
+          "readMs": 0
+        },
+        {
+          "from": 315,
+          "to": 330,
+          "foldedBytes": null,
+          "hashedBytes": null,
+          "comparedNodes": null,
+          "batchedCharacters": 0,
+          "steps": 6233569,
+          "elapsedMs": 206.2950000166893,
+          "readMs": 0
+        },
+        {
+          "from": 330,
+          "to": 345,
+          "foldedBytes": null,
+          "hashedBytes": null,
+          "comparedNodes": null,
+          "batchedCharacters": 7605091,
+          "steps": 2418599953,
+          "elapsedMs": 12927.854999989271,
+          "readMs": 94.73000004887581
+        },
+        {
+          "from": 345,
+          "to": 360,
+          "foldedBytes": null,
+          "hashedBytes": null,
+          "comparedNodes": null,
+          "batchedCharacters": 5708301,
+          "steps": 1269335710,
+          "elapsedMs": 5905.090000003576,
+          "readMs": 23.09000000357628
+        },
+        {
+          "from": 360,
+          "to": 375,
+          "foldedBytes": null,
+          "hashedBytes": null,
+          "comparedNodes": null,
+          "batchedCharacters": 0,
+          "steps": 15429929,
+          "elapsedMs": 534.0749999880791,
+          "readMs": 0
+        },
+        {
+          "from": 375,
+          "to": 390,
+          "foldedBytes": null,
+          "hashedBytes": null,
+          "comparedNodes": null,
+          "batchedCharacters": 428176,
+          "steps": 501603298,
+          "elapsedMs": 2507.140000015497,
+          "readMs": 39.55499994754791
+        },
+        {
+          "from": 390,
+          "to": 405,
+          "foldedBytes": null,
+          "hashedBytes": null,
+          "comparedNodes": null,
+          "batchedCharacters": 1643814,
+          "steps": 1243618457,
+          "elapsedMs": 4730.2699999809265,
+          "readMs": 7.675000011920929
+        },
+        {
+          "from": 405,
+          "to": 420,
+          "foldedBytes": null,
+          "hashedBytes": null,
+          "comparedNodes": null,
+          "batchedCharacters": 0,
+          "steps": 16197260,
+          "elapsedMs": 205.11500000953674,
+          "readMs": 0
+        },
+        {
+          "from": 420,
+          "to": 435,
+          "foldedBytes": null,
+          "hashedBytes": null,
+          "comparedNodes": null,
+          "batchedCharacters": 0,
+          "steps": 161478058,
+          "elapsedMs": 1123.9300000071526,
+          "readMs": 2.229999989271164
+        },
+        {
+          "from": 435,
+          "to": 450,
+          "foldedBytes": null,
+          "hashedBytes": null,
+          "comparedNodes": null,
+          "batchedCharacters": 400,
+          "steps": 1301348558,
+          "elapsedMs": 5953.0199999809265,
+          "readMs": 118.30500003695488
+        },
+        {
+          "from": 450,
+          "to": 465,
+          "foldedBytes": null,
+          "hashedBytes": null,
+          "comparedNodes": null,
+          "batchedCharacters": 0,
+          "steps": 5275667,
+          "elapsedMs": 276.830000013113,
+          "readMs": 0
+        }
+      ],
+      "signatures": [
+        "026b09fe84eb6050116a5869600c1234b358a002340bf5967a7941e94606ff84",
+        "07cfd3d7fb2f7ef43195b1905feb7402d4b419e91e800ecda5343c9b282a245d"
+      ],
+      "graphics": {
+        "shadersTranslated": 1189,
+        "shaderTranslationFailures": 0,
+        "drawCalls": 52389,
+        "indexedDrawCalls": 114404,
+        "presents": 1455,
+        "programCacheHits": 30981,
+        "programBuilds": 135812
+      },
+      "errors": [],
+      "audio": {
+        "uploads": 2858,
+        "bytes": 56093456,
+        "plays": 336,
+        "errors": 0,
+        "signalBuffers": 2849,
+        "listenerGain": 1,
+        "maxPlayingGain": 1,
+        "parameterWrites": 20095,
+        "parameterSkips": 44708
+      },
+      "offlineAudio": {
+        "peak": 0.4345126152038574,
+        "nonzero": 959998,
+        "rate": 48000,
+        "frames": 480000
+      },
+      "samples100": [
+        {
+          "elapsedMs": 2525.0450000166893,
+          "reads": 457327,
+          "steps": 83830357,
+          "overBudget": 77
+        },
+        {
+          "elapsedMs": 1264.5499999821186,
+          "reads": 928733,
+          "steps": 67097680,
+          "overBudget": 57
+        },
+        {
+          "elapsedMs": 1234.3950000107288,
+          "reads": 1075564,
+          "steps": 67602872,
+          "overBudget": 48
+        },
+        {
+          "elapsedMs": 2006.9850000143051,
+          "reads": 154625,
+          "steps": 77601786,
+          "overBudget": 90
+        },
+        {
+          "elapsedMs": 2319.439999997616,
+          "reads": 46465,
+          "steps": 87389773,
+          "overBudget": 95
+        },
+        {
+          "elapsedMs": 2177.7999999821186,
+          "reads": 28076,
+          "steps": 83539952,
+          "overBudget": 95
+        }
+      ]
+    },
+    {
+      "name": "casewarm2",
+      "effectCache": {
+        "launch": {
+          "restored": 69,
+          "bytes": 914500,
+          "readFiles": 0,
+          "readBytes": 0,
+          "writes": 0,
+          "errors": 0
+        },
+        "game": {
+          "restored": 69,
+          "bytes": 914500,
+          "readFiles": 55,
+          "readBytes": 1567080,
+          "writes": 14,
+          "errors": 0
+        }
+      },
+      "wasmFlags": "--no-wasm-lazy-compilation",
+      "launchToFirstFrameMs": 11014.253209,
+      "selectionToJoinMs": 33868.909999996424,
+      "loadingBudget": {
+        "syncReadMs": 312.47999995946884,
+        "otherMs": 33556.430000036955,
+        "otherSpeedupFor20s": 1.7044518557933082,
+        "archive": {
+          "hits": 157,
+          "synchronousBatches": 4,
+          "waitMs": 30.03999999165535
+        }
+      },
+      "gameplay": {
+        "from": 825,
+        "to": 1425,
+        "dispatch": {
+          "reuses": 1272777,
+          "misses": 104737
+        },
+        "elapsed": 16825.77500000596,
+        "fps": 35.659575859048836,
+        "steps": 798135263,
+        "draws": 119254,
+        "presents": 601,
+        "intervals": 600,
+        "p50Ms": 30.064999997615814,
+        "p95Ms": 44.75,
+        "p99Ms": 53.17500001192093,
+        "frameCap": 100,
+        "clock": {
+          "reads": 84351,
+          "p50": 127,
+          "p95": 408,
+          "max": 845
+        },
+        "pacing": {
+          "budgetMs": 10,
+          "maxMs": 94.22499999403954,
+          "withinBudget": 1,
+          "overBudget": 599
+        }
+      },
+      "selectionToJoin20s": {
+        "met": false,
+        "ratio": 1.6934454999998212,
+        "excessMs": 13868.909999996424
+      },
+      "meets": {
+        "startup": true,
+        "load": true,
+        "fps": false
+      },
+      "firstFrame": "3a72193fb9344f76f71b63c3496a84e4a516f663c151c9e5ee1a827fa2ba5790",
+      "browser": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36",
+      "gameLaunchMs": 10080.229083,
+      "loading": {
+        "foldedBytes": 5397452,
+        "hashedBytes": 2717188,
+        "comparedNodes": 6482486,
+        "batchedCharacters": 15385744,
+        "steps": 6946307406,
+        "elapsedMs": 33868.909999996424,
+        "readMs": 312.47999995946884
+      },
+      "segments": [
+        {
+          "from": 270,
+          "to": 285,
+          "foldedBytes": 0,
+          "hashedBytes": 16649,
+          "comparedNodes": 0,
+          "batchedCharacters": 0,
+          "steps": 4338508,
+          "elapsedMs": 205.11500000953674,
+          "readMs": 0
+        },
+        {
+          "from": 285,
+          "to": 300,
+          "foldedBytes": 0,
+          "hashedBytes": 17311,
+          "comparedNodes": 0,
+          "batchedCharacters": 0,
+          "steps": 4763844,
+          "elapsedMs": 195.77500000596046,
+          "readMs": 0
+        },
+        {
+          "from": 300,
+          "to": 315,
+          "foldedBytes": 36,
+          "hashedBytes": 86466,
+          "comparedNodes": 0,
+          "batchedCharacters": 0,
+          "steps": 5735190,
+          "elapsedMs": 332.78999999165535,
+          "readMs": 0
+        },
+        {
+          "from": 315,
+          "to": 330,
+          "foldedBytes": 1839180,
+          "hashedBytes": 1699226,
+          "comparedNodes": 3124481,
+          "batchedCharacters": 7779604,
+          "steps": 2452627842,
+          "elapsedMs": 12681.824999988079,
+          "readMs": 52.584999948740005
+        },
+        {
+          "from": 330,
+          "to": 345,
+          "foldedBytes": 576104,
+          "hashedBytes": 108033,
+          "comparedNodes": 2411678,
+          "batchedCharacters": 5533701,
+          "steps": 1235519615,
+          "elapsedMs": 5645.055000007153,
+          "readMs": 22.964999973773956
+        },
+        {
+          "from": 345,
+          "to": 360,
+          "foldedBytes": 17977,
+          "hashedBytes": 108029,
+          "comparedNodes": 0,
+          "batchedCharacters": 0,
+          "steps": 15303488,
+          "elapsedMs": 299.9200000166893,
+          "readMs": 0
+        },
+        {
+          "from": 360,
+          "to": 375,
+          "foldedBytes": 282979,
+          "hashedBytes": 108028,
+          "comparedNodes": 222316,
+          "batchedCharacters": 428175,
+          "steps": 492942703,
+          "elapsedMs": 2839.9299999773502,
+          "readMs": 112.05000004172325
+        },
+        {
+          "from": 375,
+          "to": 390,
+          "foldedBytes": 1486394,
+          "hashedBytes": 108028,
+          "comparedNodes": 620172,
+          "batchedCharacters": 1643864,
+          "steps": 1252267941,
+          "elapsedMs": 4605.780000001192,
+          "readMs": 7.514999985694885
+        },
+        {
+          "from": 390,
+          "to": 405,
+          "foldedBytes": 37551,
+          "hashedBytes": 108027,
+          "comparedNodes": 0,
+          "batchedCharacters": 0,
+          "steps": 16183176,
+          "elapsedMs": 194.4699999988079,
+          "readMs": 0
+        },
+        {
+          "from": 405,
+          "to": 420,
+          "foldedBytes": 328377,
+          "hashedBytes": 108021,
+          "comparedNodes": 0,
+          "batchedCharacters": 0,
+          "steps": 164545840,
+          "elapsedMs": 850.660000026226,
+          "readMs": 2.2649999856948853
+        },
+        {
+          "from": 420,
+          "to": 435,
+          "foldedBytes": 828854,
+          "hashedBytes": 217898,
+          "comparedNodes": 103839,
+          "batchedCharacters": 400,
+          "steps": 1297763892,
+          "elapsedMs": 5775.924999982119,
+          "readMs": 115.10000002384186
+        },
+        {
+          "from": 435,
+          "to": 450,
+          "foldedBytes": 0,
+          "hashedBytes": 31472,
+          "comparedNodes": 0,
+          "batchedCharacters": 0,
+          "steps": 4315367,
+          "elapsedMs": 241.66499999165535,
+          "readMs": 0
+        }
+      ],
+      "signatures": [
+        "026b09fe84eb6050116a5869600c1234b358a002340bf5967a7941e94606ff84",
+        "07cfd3d7fb2f7ef43195b1905feb7402d4b419e91e800ecda5343c9b282a245d"
+      ],
+      "graphics": {
+        "shadersTranslated": 1189,
+        "shaderTranslationFailures": 0,
+        "drawCalls": 59379,
+        "indexedDrawCalls": 201237,
+        "presents": 1425,
+        "programCacheHits": 31913,
+        "programBuilds": 228703
+      },
+      "errors": [],
+      "audio": {
+        "uploads": 2973,
+        "bytes": 56383808,
+        "plays": 456,
+        "errors": 0,
+        "signalBuffers": 2971,
+        "listenerGain": 1,
+        "maxPlayingGain": 1,
+        "parameterWrites": 24810,
+        "parameterSkips": 56291
+      },
+      "offlineAudio": {
+        "peak": 0.3384362757205963,
+        "nonzero": 959997,
+        "rate": 48000,
+        "frames": 480000
+      },
+      "samples100": [
+        {
+          "elapsedMs": 3107.7549999952316,
+          "reads": 15055,
+          "steps": 144135545,
+          "overBudget": 100
+        },
+        {
+          "elapsedMs": 3001.440000027418,
+          "reads": 15477,
+          "steps": 128896413,
+          "overBudget": 99
+        },
+        {
+          "elapsedMs": 2140.889999985695,
+          "reads": 11440,
+          "steps": 118205487,
+          "overBudget": 100
+        },
+        {
+          "elapsedMs": 2933.439999997616,
+          "reads": 17789,
+          "steps": 139149339,
+          "overBudget": 100
+        },
+        {
+          "elapsedMs": 2797.949999988079,
+          "reads": 11842,
+          "steps": 136206913,
+          "overBudget": 100
+        },
+        {
+          "elapsedMs": 2844.2750000059605,
+          "reads": 12748,
+          "steps": 131541566,
+          "overBudget": 100
+        }
+      ],
+      "batchedSteps": 176038208,
+      "batchedFraction": 0.025342703354582864
+    }
+  ]
+}
