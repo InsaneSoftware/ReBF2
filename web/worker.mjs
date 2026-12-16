@@ -112,7 +112,10 @@ try {
                 if(profile){vm.measure("deploy");gpu.recordStats?.()}
                 benchResult={from:number,start:performance.now(),steps:vm.steps(),draws:ex.stats.indexedDrawCalls}
             }
-            if(age>=300)cadence.present(performance.now())
+            if(age>=300){
+                cadence.present(performance.now())
+                if(profile?.time)vm.profileFrame(number,ex.stats.indexedDrawCalls)
+            }
             if(age===900){
                 const elapsed=performance.now()-benchResult.start
                 if(profile){vm.measure("game");profile.fences=gpu.recordStats?.()}

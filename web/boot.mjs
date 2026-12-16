@@ -1541,6 +1541,19 @@ export async function load(read,assets,options={}){
     let callbackMs=0
     const transitions=histogram&&!timed?new Map():null
     let wasmMs=0,hostMs=0
+    // Per-frame breakdown is opt-in with wall-time profiling. Measure
+    // synchronous inline services as part of their calling guest thread.
+    let frameThreads,frameStart,runStart
+    function profileFrame(number,draws){
+        const now=performance.now()
+        if(frameThreads){
+            const [start,host,switching,count]=frameStart
+            ;(options.profile.frames??=[]).push({number,draws:draws-count,ms:now-start,
+                host:hostMs-host,switching:switchMs-switching,threads:frameThreads})
+        }
+        frameStart=[now,hostMs,switchMs,draws]
+        frameThreads={}
+    }
     const stageStart=performance.now()
     function measure(label){
         if(!histogram)return
@@ -1620,11 +1633,21 @@ export async function load(read,assets,options={}){
             const limit=options.d3dx?(options.longRun?120000000000:12000000000):400000000
             const batch=!globalThis.BF2_TRACE&&!options.save&&w.run_quantum
             while(w.count()<limit){
+                if(frameThreads)runStart=w.count()
                 const startRun=timed&&performance.now()
                 const status=histogram&&!timed?runSlice():batch?
                     batch(10000,threads.id,threads.count>1?Math.min(limit,quantum):limit):
                     w.run(10000,threads.id)
-                if(timed)wasmMs+=performance.now()-startRun
+                if(timed){
+                    const ms=performance.now()-startRun
+                    wasmMs+=ms
+                    if(frameThreads){
+                        const row=frameThreads[threads.id]??={ms:0,steps:0,runs:0}
+                        row.ms+=ms
+                        row.steps+=w.count()-runStart
+                        row.runs++
+                    }
+                }
                 if(globalThis.BF2_TRACE && w.count()>=checkpoint){console.error(w.count(),hex(w.last()),recent().at(-1),[...fs.used].at(-1));checkpoint+=1000000}
                 if(status===1){
                     // A query may be read before the next Present. Retire
@@ -1738,5 +1761,5 @@ export async function load(read,assets,options={}){
         events.receive(focus,e)
         input.receive(e)
     }
-    return {receive,resume,execute,records,calls,measure,steps:()=>w.count(),heapBytes:()=>pool.used(),imports:imports.size,elapsed:()=>Math.round(performance.now()-start)}
+    return {receive,resume,execute,records,calls,measure,profileFrame,steps:()=>w.count(),heapBytes:()=>pool.used(),imports:imports.size,elapsed:()=>Math.round(performance.now()-start)}
 }
