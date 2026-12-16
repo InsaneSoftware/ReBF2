@@ -140,7 +140,15 @@ try {
         if(number%15===0){
             const {pixels}=await import('./replay.mjs')
             const body=await (gpu.pixels?gpu.pixels():pixels(ex.device,ex.backBufferTexture))
-            clicks=await (await fetch('./snapshot',{method:'POST',headers:{'X-Elapsed':String(performance.now()-started),'X-Frame':String(number),'X-Heap':String(vm.heapBytes()),'X-Draws':String(ex.stats.indexedDrawCalls)},body})).json()
+            const headers={'X-Elapsed':String(performance.now()-started),'X-Frame':String(number),
+                'X-Heap':String(vm.heapBytes()),'X-Draws':String(ex.stats.indexedDrawCalls)}
+            if(benchmark){
+                headers['X-Steps']=String(vm.steps())
+                headers['X-Reads']=String(demand.reads)
+                headers['X-Bytes']=String(demand.bytes)
+                headers['X-Read-Ms']=String(demand.readMs)
+            }
+            clicks=await (await fetch('./snapshot',{method:'POST',headers,body})).json()
             if(clicks==='stop')return true
             if(profile&&Array.isArray(clicks)&&clicks.length){
                 if(clicks[0][0]===726)vm.measure("menu")
@@ -194,13 +202,16 @@ try {
     }
     const initial=await settings()
     startup.prefetchBytes=seed?.length||0
+    // Measure only synchronous cache misses. Background prefetch does
+    // not block the game and must not be charged to the loading stalls.
+    const demand=profile||(benchmark?{reads:0,bytes:0,readMs:0}:null)
     const read=assetReader(list,(i,start,n)=>{
-        const then=profile&&performance.now()
+        const then=demand&&performance.now()
         const req=new XMLHttpRequest()
         req.open("GET","asset-"+i+"-"+start+"-"+n,false)
         req.responseType="arraybuffer";req.send()
         if(req.status!==200)throw Error("asset "+i)
-        if(profile){profile.reads++;profile.bytes+=n;profile.readMs+=performance.now()-then}
+        if(demand){demand.reads++;demand.bytes+=n;demand.readMs+=performance.now()-then}
         return new Uint8Array(req.response)
     },undefined,seed)
     function warmObjects(){
