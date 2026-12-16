@@ -23,6 +23,10 @@
 命令中加 `--profile-cpu`，将 JSON 保存到 build 目录后运行
 `python3 tools/layout.py build/sample.json build/groups.json`，再传入 `--layout build/groups.json` 构建。
 
+用 `node tools/check_cpu_frames.mjs build/sample.json` 可比较同一次 `--profile-cpu`
+对局中执行步数最多和最少的各 150 帧，列出采样次数增幅最大的代码块和 4 KiB 页。
+采样次数反映执行频率，测量实际时间时请关闭该选项。
+
 默认链接时会压缩 Wasm 重定位字段并删除函数名。需要在开发工具中按函数名定位时，
 运行 `python3 tools/build_client.py --keep-names --out build/named`，再用
 `BF2_WEB_ROOT=build/named ./play.sh` 测试。此选项保留原有代码块分组。
