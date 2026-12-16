@@ -27,6 +27,20 @@ remaining_call = re.compile(
     r'|        recomp_unknown_call\(c, 0x[0-9a-f]+u\); return;\n    \}\n)')
 
 
+# Only the translator's unsigned 32-bit ADD/SUB and CMP templates.
+# The wrapped result and both operands are still live at the flag write.
+_carry32 = re.compile(
+    r'(uint32_t a_ = [^;\n]+, b_ = [^;\n]+;\n'
+    r'        uint64_t rf_ = \(uint64_t\)a_ ([-+]) b_;\n'
+    r'        uint32_t r_ = \(uint32_t\)rf_ & 0xffffffffu;\n'
+    r'(?:        (?:c->r\[[0-7]\] = r_|wr32\(ad_, \(uint32_t\)\(r_\)\));\n)?'
+    r'        c->eflags_cf = )\(uint32_t\)\(\(rf_ >> 32\) & 1u\);')
+
+
+def carry32(source):
+    return _carry32.sub(lambda m: m[1]+('a_ < b_;' if m[2]=='-' else 'r_ < a_;'),source)
+
+
 def direct_calls(source):
     if 'recomp_call(' in source:
         source = remaining_call.sub(

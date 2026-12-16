@@ -74,6 +74,16 @@ with tempfile.TemporaryDirectory(dir=out) as tmp:
         # sentinel on the next dispatch, and its callback is a no-op.
         replacements['void recomp_callback_return(X86 *c);'] = (
             'static inline void recomp_callback_return(X86 *) {}')
+        # Emit i32.popcnt instead of three rounds of shifts and XORs.
+        replacements["""RECOMP_HOT_INLINE uint32_t parity8(uint32_t v) {
+    v &= 0xffu;
+    v ^= v >> 4;
+    v ^= v >> 2;
+    v ^= v >> 1;
+    return (~v) & 1u;
+}"""] = """RECOMP_HOT_INLINE uint32_t parity8(uint32_t v) {
+    return 1u ^ __builtin_parity(v & 0xffu);
+}"""
         for before, after in replacements.items():
             if header.count(before) != 1:
                 raise ValueError('unexpected x86.h declaration: '+before)
@@ -82,7 +92,7 @@ with tempfile.TemporaryDirectory(dir=out) as tmp:
         common = ['-DBF2_STATIC_RUNTIME=1','-DRECOMP_STATIC_GUEST_ARENA=1','-I',work]
     chained = not (args.baseline or args.generic or args.no_chain)
     if chained:
-        from chain import chain, link_switches, direct_calls
+        from chain import chain, link_switches, direct_calls, carry32
         common.extend(['-DBF2_DIRECT_CALLS=1','-DBF2_CHAIN=1','-DBF2_FAST_IMPORTS=1','-mbulk-memory'])
         exports += ' bind_fast'
     # Only apply the bundled hints to the snapshot used for sampling.
@@ -141,7 +151,7 @@ with tempfile.TemporaryDirectory(dir=out) as tmp:
             # Check every translation unit, including generated hot groups
             # and the switch-based D3DX units, before object caching.
             text = translated.decode() if translated is not None else path.read_text()
-            checked = direct_calls(text)
+            checked = carry32(direct_calls(text))
             if checked != text:
                 if path.parent == work:
                     path.write_text(checked)
