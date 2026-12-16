@@ -236,6 +236,14 @@ export async function load(read,assets,options={}){
         // Preserve the same trace, counters and scheduler boundary.
         let value=0,n=0
         switch(s){
+        case 'fread':{
+            if(!b||!c)break
+            const h=handles.get(d)
+            const size=fs.readInto(h,b*c,guest,a)
+            if(size<b*c)h.eof=true
+            value=Math.floor(size/b)
+            break
+        }
         case 'tolower':value=a>=65&&a<=90?a+32:a;break
         case 'toupper':value=a>=97&&a<=122?a-32:a;break
         case 'strlen':value=guest.indexOf(0,a)-a;break
@@ -795,14 +803,10 @@ export async function load(read,assets,options={}){
         }
         case 'feof':value=+!!handles.get(a).eof;break
         case 'fflush':break
-        case 'fread':case 'fwrite':{
+        case 'fwrite':{
             if(!b||!c)break
             const h=handles.get(d)
-            if(s==='fread'){
-                const size=fs.readInto(h,b*c,guest,a)
-                if(size<b*c)h.eof=true
-                value=Math.floor(size/b)
-            }else if(d===data._iob+32||d===data._iob+64){
+            if(d===data._iob+32||d===data._iob+64){
                 if(globalThis.BF2_TRACE)console.error('stdio',dec.decode(guest.subarray(a,a+Math.min(b*c,384))))
                 value=c
             }else{fs.write(h,guest.subarray(a,a+b*c));value=c}
