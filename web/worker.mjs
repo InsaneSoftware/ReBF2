@@ -3,7 +3,7 @@ import {timing} from './timing.mjs'
 import {profiles,localAccount} from './profiles.mjs'
 import {load} from './boot.mjs'
 import {initialize} from './gpu.mjs'
-self.onmessage=async ({data:{canvas,profileCPU,sceneCapture,continueAfterCapture,smoke,replayMode,d3dx,frameLimit,account,beforeReload,oman,control,longRun,audioEnabled}})=>{
+self.onmessage=async ({data:{canvas,play,benchmark,profileCPU,sceneCapture,continueAfterCapture,smoke,replayMode,d3dx,frameLimit,account,beforeReload,oman,control,longRun,audioEnabled}})=>{
 try {
     const profile=profileCPU?{reads:0,bytes:0,readMs:0}:undefined
     const started=performance.now()
@@ -72,12 +72,37 @@ try {
             return command(name,fields,meta)
         }
     }
-    let presented=0,sceneFrames=0
+    // A task boundary delivers browser input without a GPU readback,
+    // a localhost round trip or nested timer clamping.
+    const yieldInput=()=>globalThis.scheduler?.yield?.()??new Promise(done=>setTimeout(done,0))
+    let presented=0,sceneFrames=0,benchAt=0,benchResult
+    const cadence=timing(0)
     const frame=control?async ex=>{
         const number=ex.stats.presents
         if(number===presented)return false
         times.present(performance.now())
         presented=number
+        if(benchAt){
+            const age=number-benchAt
+            if(age===150)postMessage({frame:{number,cursor,clicks:[{dx:235,dy:0},{code:'KeyW',frames:35},{dx:165,dy:-10}]}})
+            else if(age<300)postMessage({frame:{number,cursor,clicks:[]}})
+            if(age===300){
+                benchResult={from:number,start:performance.now(),steps:vm.steps(),draws:ex.stats.indexedDrawCalls}
+            }
+            if(age>=300)cadence.present(performance.now())
+            if(age===900){
+                const elapsed=performance.now()-benchResult.start
+                benchResult={from:benchResult.from,to:number,elapsed,fps:600000/elapsed,
+                    steps:vm.steps()-benchResult.steps,draws:ex.stats.indexedDrawCalls-benchResult.draws,
+                    ...cadence.report()}
+                delete benchResult.firstPresentMs
+                const {pixels}=await import('./replay.mjs')
+                await fetch('./frame-0',{method:'POST',body:await pixels(ex.device,ex.backBufferTexture)})
+                return true
+            }
+            await yieldInput()
+            return false
+        }
         if(capture?.indexed){
             const {pixels}=await import('./replay.mjs')
             const body=await pixels(ex.device,ex.backBufferTexture)
@@ -94,6 +119,7 @@ try {
             const body=await pixels(ex.device,ex.backBufferTexture)
             clicks=await (await fetch('./snapshot',{method:'POST',headers:{'X-Elapsed':String(performance.now()-started),'X-Frame':String(number),'X-Heap':String(vm.heapBytes()),'X-Draws':String(ex.stats.indexedDrawCalls)},body})).json()
             if(clicks==='stop')return true
+            if(benchmark&&clicks.benchmark){benchAt=number;clicks=clicks.clicks}
         }
         postMessage({frame:{number,cursor,clicks}})
         return false
@@ -111,6 +137,12 @@ try {
             sha256:Array.from(new Uint8Array(sha),n=>n.toString(16).padStart(2,'0')).join('')})
         postMessage({frame:{number:frames.length,cursor}})
         return frames.length>=frameLimit
+    }:play?async ex=>{
+        if(ex.stats.presents===presented)return false
+        presented=ex.stats.presents
+        if(presented===1)postMessage({frame:{number:presented}})
+        await yieldInput()
+        return false
     }:null
     const store=await profiles()
     const list=await (await fetch("./index")).json()
@@ -158,6 +190,6 @@ try {
     }
     const saved=await settings()
     store.close()
-    postMessage({gpu:await gpu.verify(),profile,startup,timing:frame?times.report():undefined,browser:navigator.userAgent,frames,initial,saved,audioRate,calls:vm.calls,records:vm.records,imports:vm.imports,elapsed:vm.elapsed()})
+    postMessage({gpu:await gpu.verify(),profile,startup,benchResult,timing:control||frameLimit?times.report():undefined,browser:navigator.userAgent,frames,initial,saved,audioRate,calls:vm.calls,records:vm.records,imports:vm.imports,elapsed:vm.elapsed()})
 } catch(e){postMessage({error:String(e),stack:e.stack})}
 }

@@ -1,0 +1,22 @@
+{
+  "launchToFirstFrameMs": 36058.973583,
+  "selectionToJoinMs": 391620,
+  "gameplay": {
+    "from": 1200,
+    "to": 1800,
+    "elapsed": 52883.89999999106,
+    "fps": 11.345608020590415,
+    "steps": 1668016306,
+    "draws": 148813,
+    "presents": 601,
+    "intervals": 600,
+    "p50Ms": 85.79999999701977,
+    "p95Ms": 118.1000000089407,
+    "p99Ms": 138
+  },
+  "meets": {
+    "startup": false,
+    "load": false,
+    "fps": false
+  }
+}

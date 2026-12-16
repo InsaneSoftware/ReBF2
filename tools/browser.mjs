@@ -10,7 +10,8 @@ import {assets} from "./assets.mjs"
 const offlineAudio=process.argv.includes('--offline-audio')
 const interactive=process.argv.includes('--interactive')
 const sceneCapture=process.argv.includes('--scene-capture')
-const spawnTest=process.argv.includes('--spawn-test')
+const benchmark=process.argv.includes('--benchmark')
+const spawnTest=benchmark||process.argv.includes('--spawn-test')
 const omanTest=sceneCapture||spawnTest||process.argv.includes('--oman-test')?omanControl(spawnTest):null
 const control=!!omanTest||process.argv.includes('--control')
 const samples=[]
@@ -39,7 +40,7 @@ import {rmSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {randomUUID} from 'node:crypto'
 const prefix='/'+randomUUID()+'/'
-let chrome
+let chrome,launchTime,firstFrameMs
 // Sample this test Chrome process tree only. Shared pages can be counted twice.
 const memory={peakTreeRSSKiB:0,samples:0,intervalMs:1000}
 function sample(){
@@ -106,10 +107,11 @@ const server=createServer(async(req,res)=>{
             }
         }
         const canvas=view.transferControlToOffscreen()
-        w.postMessage({canvas,profileCPU:${process.argv.includes('--profile-cpu')},sceneCapture:${sceneCapture},continueAfterCapture:${spawnTest},audioEnabled:${offlineAudio||process.argv.includes('--audio')},longRun:${interactive||!!omanTest},control:${control},oman:${process.argv.includes('--oman')},beforeReload:${reloadTest}&&!previous,account:${!!omanTest||process.argv.includes('--account')},frameLimit:${frameLimit},d3dx:${process.env.BF2_D3DX==='1'},replayMode:${replay},smoke:${process.argv.includes('--gpu-test')}},[canvas])
+        w.postMessage({canvas,play:${interactive},benchmark:${benchmark},profileCPU:${process.argv.includes('--profile-cpu')},sceneCapture:${sceneCapture},continueAfterCapture:${spawnTest},audioEnabled:${offlineAudio||process.argv.includes('--audio')},longRun:${interactive||!!omanTest},control:${control},oman:${process.argv.includes('--oman')},beforeReload:${reloadTest}&&!previous,account:${!!omanTest||process.argv.includes('--account')},frameLimit:${frameLimit},d3dx:${process.env.BF2_D3DX==='1'},replayMode:${replay},smoke:${process.argv.includes('--gpu-test')}},[canvas])
         const targets=previous?${JSON.stringify(afterClicks)}:${JSON.stringify(clicks)}
         const script=(${menuInput.toString()})(view,targets)
         function frame(data){
+            if(data.number===1&&!previous)fetch('./first-present',{method:'POST'})
             if(data.clicks)targets.push(...data.clicks)
             script.frame(data)
         }
@@ -161,11 +163,15 @@ const server=createServer(async(req,res)=>{
             view.addEventListener('contextmenu',e=>e.preventDefault())
         }
         w.onmessage=e=>e.data.sound?sound(e.data.sound):e.data.inputReady?connectInput():e.data.frame?frame(e.data.frame):done(e.data);w.onerror=e=>done({error:e.message})</script>`)
+    }else if(path==='first-present'&&req.method==='POST'){
+        firstFrameMs??=performance.now()-launchTime
+        res.end()
     }else if(path==='result'&&req.method==='POST'){
         let body=''
         for await(const data of req)body+=data
         res.end()
         const result=JSON.parse(body)
+        if(firstFrameMs!==undefined)result.launchToFirstFrameMs=firstFrameMs
         if(omanTest){
             result.navigation=omanTest.history
             result.samples=samples
@@ -198,6 +204,8 @@ const server=createServer(async(req,res)=>{
             const input=frames+'/input.json'
             if(!existsSync(input)){
                 const clicks=omanTest?.next(pixels,Number(req.headers['x-frame']))??[]
+                if(benchmark&&omanTest.history.at(-1)?.state==='selected')
+                    return res.end(JSON.stringify({benchmark:true,clicks}))
                 return res.end(JSON.stringify(clicks))
             }
             const ops=JSON.parse(readFileSync(input))
@@ -238,6 +246,7 @@ server.listen(0,'127.0.0.1')
 await once(server,'listening')
 const timeout=setTimeout(()=>{chrome.kill();server.close();process.exitCode=1},timeoutMs)
 const temporaryProfile=mkdtempSync(tmpdir()+'/bf2-worker-')
+launchTime=performance.now()
 chrome=spawn(process.env.CHROME||'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
     [...(interactive?[]:['--headless=new']),'--no-first-run','--disable-background-networking',
     '--user-data-dir='+temporaryProfile,'http://127.0.0.1:'+server.address().port+prefix],

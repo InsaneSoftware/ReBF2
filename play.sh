@@ -8,4 +8,4 @@ for file in build/web/bf2fx.wasm build/web/codec.wasm generated/client/data/memo
     fi
 done
 export BF2_D3DX=1
-exec node tools/browser.mjs --interactive --account --control --audio
+exec node tools/browser.mjs --interactive --account --audio
