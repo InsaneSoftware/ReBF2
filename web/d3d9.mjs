@@ -599,8 +599,13 @@ export function graphics({imports,alloc,get,put,view,guest,handles,wideStr,relea
             const old=bank[first]
             if(!old||old.fields.start_register!==first||old.fields.vector_count!==count)return false
             for(let i=1;i<count;i++)if(bank[first+i]!==old)return false
+            // All three register formats are multiples of four bytes.
+            // Compare the raw bits, including unaligned input, signed zero
+            // and NaN payloads. A mutable entry keeps the same owned buffer.
             const bytes=old.meta.blob
-            for(let i=0;i<count*stride;i++)if(bytes[i]!==guest[address+i])return false
+            const saved=old.bits??=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength)
+            for(let i=0;i<count*stride;i+=4)
+                if(saved.getUint32(i,true)!==view.getUint32(address+i,true))return false
             return true
         }
         for(const name of ["SetPixelShader","SetVertexShader","SetVertexDeclaration"]){

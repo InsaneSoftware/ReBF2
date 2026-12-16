@@ -229,6 +229,28 @@ for(const [slot,stride] of [[94,16],[96,16],[98,4],[109,16],[111,16],[113,4]]){
     assert.equal(call(repeated,2),0)
     assert.equal(call(state,2),0)
 }
+// Change each bit of an unaligned range independently. Float comparisons
+// would lose a signed zero or merge different NaN payloads.
+for(const [slot,length] of [[94,64],[109,16],[98,4]]){
+    const address=2101
+    guest.fill(0,address,address+length)
+    if(length>4)put(address+4,0x7fc01000)
+    const set=()=>assert.equal(call(device,slot,21,address,length===64?4:1),0)
+    set()
+    for(let bit=0;bit<length*8;bit++){
+        const n=commands.length
+        set()
+        assert.equal(commands.length,n)
+        const pos=address+(bit>>3),mask=1<<(bit&7)
+        guest[pos]^=mask
+        set()
+        assert.equal(commands.length,n+1)
+        assert.deepEqual(commands.at(-1).meta.blob,guest.slice(address,address+length))
+        guest[pos]^=mask
+        set()
+        assert.equal(commands.length,n+2)
+    }
+}
 // Capture a single mutable register. Replacing that register in place
 // must leave both the earlier packet and the captured value intact.
 {
