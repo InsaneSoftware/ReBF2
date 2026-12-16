@@ -133,6 +133,13 @@ node tools/check_device.mjs build/browser.json
 
 开发时可以用 BF2_CHECKPOINT=save 运行上面的 Node 启动探针，再用 `BF2_CHECKPOINT=resume node tools/probe.mjs` 重放本机 build/root.v8 中的首次 Direct3DCreate9 调用。快照包含游戏内存，仅在相同输入、ABI、Node 版本及目录清单下用于诊断。Node 缺少 WebGPU 后端，不能用于浏览器验收。
 
+### 性能验收
+
+`node tests/fast_imports.mjs` 在当前默认 Wasm 上检查内联调用和回退。
+[性能报告](reports/performance.md) 记录了 Chrome 冷启动、进图和无读回的对局采样方法。
+目标检查器未达标时返回 2，执行失败时返回 1。日常游玩用 `./play.sh`，
+诊断截图和输入文件使用 `--control`。
+
 ### 纯源码复测
 
 `JOBS=3 sh tests/source_build.sh` 将构建入口、驱动和源码快照复制到临时目录，
