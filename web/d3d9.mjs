@@ -575,6 +575,7 @@ export function graphics({imports,alloc,get,put,view,guest,handles,wideStr,relea
             }finally{release(tmp)}
         }
         function submit(name,fields={},meta){
+            if(!gpu.capturing&&gpu.writeState?.(name,id,fields,meta))return 0
             gpu.command(name,{device_handle:id,...fields},meta)
             return 0
         }
@@ -647,7 +648,7 @@ export function graphics({imports,alloc,get,put,view,guest,handles,wideStr,relea
             map.set(key,entry)
         }
         function apply(key,entry){
-            gpu.command(entry.name,{device_handle:id,...entry.fields},entry.meta)
+            submit(entry.name,entry.fields,entry.meta)
             if(entry.fields.vector_count){
                 bankFor(entry.name)[entry.fields.start_register]=entry
             }else replace(current,key,entry)

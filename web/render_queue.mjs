@@ -36,8 +36,7 @@ export function batches(post,capacity=65536){
         reusable=true
         add=[]
     }
-    function push(name,payload,id=0,blob,borrowed=false){
-        const length=payload.length+(blob?.length??0)
+    function reserve(name,length,id){
         const size=12+Math.ceil(length/4)*4
         if(!used||used+size>data.length){
             flush()
@@ -51,13 +50,19 @@ export function batches(post,capacity=65536){
         view.setUint32(used,names.get(name),true)
         view.setUint32(used+4,length,true)
         view.setUint32(used+8,id,true)
-        data.set(payload,used+12)
-        if(blob)data.set(blob,used+12+payload.length)
+        const start=used+12
+        used+=size
+        return start
+    }
+    function push(name,payload,id=0,blob,borrowed=false){
+        const length=payload.length+(blob?.length??0)
+        const start=reserve(name,length,id)
+        data.set(payload,start)
+        if(blob)data.set(blob,start+payload.length)
         // Only handlers already allowed to consume borrowed guest views
         // or reusable state headers are eligible for transfer back.
         if(!borrowed)reusable=false
-        if(length%4)data.fill(0,used+12+length,used+size)
-        used+=size
+        if(length%4)data.fill(0,start+length,used)
         // Send the first completed query following indexed geometry to
         // the GPU while the guest continues drawing the rest of the frame.
         // The leading timestamp query alone must not split the frame.
@@ -69,7 +74,69 @@ export function batches(post,capacity=65536){
             drawn=submitted=false
         }
     }
-    return {push,flush,recycle,stats}
+    // Only the device shim uses these fixed field sets. Validate the
+    // pinned wire layout once and fall back to the general encoder on drift.
+    function stateWriter(protocol){
+        const layouts={
+            SetRenderState:'state value reserved',SetSamplerState:'sampler state value',
+            SetTextureStageState:'stage state value',SetTexture:'stage texture_handle reserved',
+            SetStreamSource:'stream buffer_handle stride offset_in_bytes reserved',
+            SetIndices:'buffer_handle',SetShader:'shader_handle',SetVertexDeclaration:'declaration_handle',
+            SetShaderConstantF:'start_register vector_count data_offset',
+            DrawPrimitive:'primitive_type start_vertex primitive_count',
+            DrawIndexedPrimitive:'primitive_type base_vertex_index min_vertex_index vertex_count start_index primitive_count'
+        }
+        for(const [schema,keys] of Object.entries(layouts)){
+            const layout=protocol.STRUCTS[schema],names=('device_handle '+keys).split(' ')
+            if(layout?.size!==4*names.length||names.some((key,i)=>{
+                const f=layout.fields[key]
+                return !f||f.offset!==4*i||f.count!==1||f.bytes!==4||
+                    (f.type!=='uint32_t'&&f.type!=='int32_t')
+            }))return
+        }
+        const put=(p,v)=>view.setUint32(p,v,true)
+        return function write(name,id,f,meta){
+            let p
+            switch(name){
+            case 'SetVertexShaderConstantF':case 'SetPixelShaderConstantF':{
+                const blob=meta.blob
+                if(blob.length>4096||blob.length!==16*f.vector_count)return false
+                p=reserve(name,16+blob.length,0)
+                put(p+4,f.start_register);put(p+8,f.vector_count);put(p+12,16)
+                data.set(blob,p+16)
+                break
+            }
+            case 'SetVertexShader':case 'SetPixelShader':
+                p=reserve(name,8,0);put(p+4,f.shader_handle);break
+            case 'SetVertexDeclaration':
+                p=reserve(name,8,0);put(p+4,f.declaration_handle);break
+            case 'SetIndices':
+                p=reserve(name,8,0);put(p+4,f.buffer_handle);break
+            case 'SetStreamSource':
+                p=reserve(name,24,0);put(p+4,f.stream);put(p+8,f.buffer_handle)
+                put(p+12,f.stride);put(p+16,f.offset_in_bytes);put(p+20,0);break
+            case 'SetTexture':
+                p=reserve(name,16,0);put(p+4,f.stage);put(p+8,f.texture_handle);put(p+12,0);break
+            case 'SetRenderState':
+                p=reserve(name,16,0);put(p+4,f.state);put(p+8,f.value);put(p+12,0);break
+            case 'SetSamplerState':case 'SetTextureStageState':
+                p=reserve(name,16,0);put(p+4,name==='SetSamplerState'?f.sampler:f.stage)
+                put(p+8,f.state);put(p+12,f.value);break
+            case 'DrawPrimitive':
+                p=reserve(name,16,0);put(p+4,f.primitive_type);put(p+8,f.start_vertex);put(p+12,f.primitive_count);break
+            case 'DrawIndexedPrimitive':
+                p=reserve(name,28,0);put(p+4,f.primitive_type);put(p+8,f.base_vertex_index)
+                put(p+12,f.min_vertex_index);put(p+16,f.vertex_count)
+                put(p+20,f.start_index);put(p+24,f.primitive_count)
+                drawn=true
+                break
+            default:return false
+            }
+            put(p,id)
+            return true
+        }
+    }
+    return {push,flush,recycle,stats,stateWriter}
 }
 
 export function unpack(names,{data,add},accept){
@@ -345,14 +412,22 @@ export async function threaded(canvas,profile){
         await wait
         if(failure)throw failure
     }
+    let directStates=0
+    const write=batch.stateWriter(globalThis.D9WGProtocol)
     return {command,executor,drain,recordStats,synchronousDraws:true,
+        writeState:write&&((name,id,fields,meta)=>{
+            if(failure)throw failure
+            if(!write(name,id,fields,meta))return false
+            directStates++
+            return true
+        }),
         create(fields){batch.flush();post({op:'create',fields})},
         pixels:()=>request('pixels'),
         async verify(){
             await drain()
             // The transferred canvas belongs to the renderer. Keep it
             // alive until the parent Worker is closed by the page.
-            return {...await request('verify'),transferBytes:batch.stats,discardMirror:mirror.stats}
+            return {...await request('verify'),directStates,transferBytes:batch.stats,discardMirror:mirror.stats}
         },
         // Present messages are serialized. Leave the full fence intact
         // for drain() even when a particular result arrives earlier.

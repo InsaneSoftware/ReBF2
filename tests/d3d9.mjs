@@ -57,6 +57,23 @@ assert.equal(call(device,82,4,0xffffffff,0,3,0,1),0)
 const indexed=commands.at(-1)
 assert.equal(direct('IDirect3DDevice9!DrawIndexedPrimitive',device,4,0xffffffff,0,3,0,1),0)
 assert.deepEqual(commands.at(-1),indexed)
+{
+    const count=commands.length
+    let writes=0
+    gpu.writeState=(op,id,fields,meta)=>{
+        writes++
+        assert.deepEqual({op,fields:{device_handle:id,...fields},meta},indexed)
+        return true
+    }
+    for(const capturing of [false,true]){
+        gpu.capturing=capturing
+        assert.equal(direct('IDirect3DDevice9!DrawIndexedPrimitive',device,4,0xffffffff,0,3,0,1),0)
+        assert.equal(writes,1)
+        assert.equal(commands.length,count+Number(capturing))
+    }
+    delete gpu.writeState
+    delete gpu.capturing
+}
 assert.equal(call(device,42),0)
 assert.equal(call(device,48,800),0)
 assert.deepEqual([get(808),get(812),view.getFloat32(820,true)],[800,600,1])
