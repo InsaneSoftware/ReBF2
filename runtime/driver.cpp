@@ -81,10 +81,8 @@ extern "C" __attribute__((export_name("dispatch_misses"))) double dispatch_misse
 #ifdef BF2_HOT
 Block hot_lookup(unsigned);
 #endif
-static Block resolve(unsigned pc) {
-    const unsigned hash=pc*2654435761u;
+static __attribute__((noinline)) Block lookup_miss(unsigned pc,unsigned hash) {
     CachedBlock &e=cache[hash>>16];
-    if(Block hit=e.find(hash))return hit;
     CachedBlock &other=alternate[hash>>16];
     if(Block hit=other.find(hash)){
         unsigned saved=other.packed;
@@ -119,6 +117,11 @@ static Block resolve(unsigned pc) {
     }
     e.remember(hash,fn,other);
     return fn;
+}
+static inline Block resolve(unsigned pc) {
+    const unsigned hash=pc*2654435761u;
+    if(Block hit=cache[hash>>16].find(hash))return hit;
+    return lookup_miss(pc,hash);
 }
 
 #ifdef BF2_DIRECT_CALLS
