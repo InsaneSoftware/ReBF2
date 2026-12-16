@@ -55,3 +55,41 @@ for(const size of [524288,524292,1081344,8<<20]){
     assert.equal(update(),false)
     assert.equal(update(),true)
 }
+
+if(process.argv.includes('--bench')){
+    // Time only the sender. Exercise short odd-offset writes between
+    // whole-buffer submissions, with occasional changes at the very end.
+    const size=1081344
+    const create=protocol.encode('CreateBuffer',{resource_handle:1,resource_kind:1,byte_count:size})
+    const header=(n,start,flags)=>protocol.encode('UpdateBuffer',{resource_handle:1,byte_count:n,
+        destination_offset:start,lock_flags:flags,data_offset:protocol.STRUCTS.UpdateBuffer.size})
+    const full=header(size,0,0x2000)
+    const patches=Array.from({length:20},(_,i)=>{
+        const start=i*4096+3
+        return [header(512,start,0x1000),new Uint8Array(512).fill(i),start]
+    })
+    const blob=new Uint8Array(size)
+    const times=[[],[]]
+    for(let round=0;round<13;round++)for(const mode of [round%2,1-round%2]){
+        const mirror=discardMirror(protocol.F,undefined,mode?{module}:undefined)
+        mirror.track('CreateBuffer',create)
+        blob.fill(0)
+        mirror.repeat(full,blob)
+        const start=performance.now()
+        for(let i=0;i<200;i++){
+            for(const [h,part,offset] of patches){
+                part[0]=i
+                blob.set(part,offset)
+                mirror.repeat(h,part)
+            }
+            if(i%7===6)blob[size-1]^=1
+            mirror.repeat(full,blob)
+        }
+        const elapsed=performance.now()-start
+        assert.equal(mirror.stats.skipped,172)
+        assert.equal(mirror.stats.changed,28)
+        assert.equal(mirror.stats.patched,4000)
+        if(round>=4)times[mode].push(elapsed)
+    }
+    console.log('200 sender checks + 4000 patches, median ms (JS, SIMD)',times.map(xs=>xs.sort((a,b)=>a-b)[4]))
+}
