@@ -1,0 +1,956 @@
+{
+  "runs": [
+    {
+      "launchToFirstFrameMs": 13978.057832999999,
+      "selectionToJoinMs": 76353.29999999702,
+      "gameplay": {
+        "from": 945,
+        "to": 1545,
+        "elapsed": 12885,
+        "fps": 46.56577415599534,
+        "steps": 804325182,
+        "draws": 126093,
+        "presents": 601,
+        "intervals": 600,
+        "p50Ms": 23.299999997019768,
+        "p95Ms": 28.299999997019768,
+        "p99Ms": 34
+      },
+      "meets": {
+        "startup": true,
+        "load": false,
+        "fps": false
+      },
+      "sha256": "3a72193fb9344f76f71b63c3496a84e4a516f663c151c9e5ee1a827fa2ba5790",
+      "gpu": {
+        "shadersTranslated": 1189,
+        "shaderTranslationFailures": 0,
+        "drawCalls": 66237,
+        "indexedDrawCalls": 217187,
+        "presents": 1545,
+        "programCacheHits": 28458,
+        "programBuilds": 254966
+      },
+      "errors": [],
+      "transferBytes": {
+        "allocated": 2560467716,
+        "reused": 2684621896
+      },
+      "redundantBuffers": 892,
+      "partialFlushes": 1021,
+      "loading": [
+        {
+          "frame": 285,
+          "elapsedMs": 22042.79999999702,
+          "heapBytes": 116808400,
+          "indexedDrawCalls": 0
+        },
+        {
+          "frame": 300,
+          "elapsedMs": 22204.5,
+          "heapBytes": 116808400,
+          "indexedDrawCalls": 0
+        },
+        {
+          "frame": 315,
+          "elapsedMs": 22367.19999998808,
+          "heapBytes": 116808400,
+          "indexedDrawCalls": 0
+        },
+        {
+          "frame": 330,
+          "elapsedMs": 22548.89999999106,
+          "heapBytes": 116812000,
+          "indexedDrawCalls": 0
+        },
+        {
+          "frame": 345,
+          "elapsedMs": 39472.69999998808,
+          "heapBytes": 175294544,
+          "indexedDrawCalls": 0
+        },
+        {
+          "frame": 360,
+          "elapsedMs": 48306.79999999702,
+          "heapBytes": 179115440,
+          "indexedDrawCalls": 0
+        },
+        {
+          "frame": 375,
+          "elapsedMs": 55907.5,
+          "heapBytes": 180948384,
+          "indexedDrawCalls": 0
+        },
+        {
+          "frame": 390,
+          "elapsedMs": 63589.09999999404,
+          "heapBytes": 182710048,
+          "indexedDrawCalls": 0
+        },
+        {
+          "frame": 405,
+          "elapsedMs": 71782.59999999404,
+          "heapBytes": 201573232,
+          "indexedDrawCalls": 0
+        },
+        {
+          "frame": 420,
+          "elapsedMs": 75021.59999999404,
+          "heapBytes": 257225136,
+          "indexedDrawCalls": 0
+        },
+        {
+          "frame": 435,
+          "elapsedMs": 76927.69999998808,
+          "heapBytes": 259299600,
+          "indexedDrawCalls": 0
+        },
+        {
+          "frame": 450,
+          "elapsedMs": 84069.59999999404,
+          "heapBytes": 426103904,
+          "indexedDrawCalls": 0
+        },
+        {
+          "frame": 465,
+          "elapsedMs": 87096.89999999106,
+          "heapBytes": 453606784,
+          "indexedDrawCalls": 0
+        },
+        {
+          "frame": 480,
+          "elapsedMs": 89304.09999999404,
+          "heapBytes": 454941104,
+          "indexedDrawCalls": 0
+        },
+        {
+          "frame": 495,
+          "elapsedMs": 93642.39999999106,
+          "heapBytes": 624597600,
+          "indexedDrawCalls": 0
+        },
+        {
+          "frame": 510,
+          "elapsedMs": 98225.09999999404,
+          "heapBytes": 728510096,
+          "indexedDrawCalls": 0
+        },
+        {
+          "frame": 525,
+          "elapsedMs": 98396.09999999404,
+          "heapBytes": 728510096,
+          "indexedDrawCalls": 0
+        }
+      ]
+    },
+    {
+      "launchToFirstFrameMs": 14420.728167,
+      "selectionToJoinMs": 54959.20000000298,
+      "gameplay": {
+        "from": 885,
+        "to": 1485,
+        "elapsed": 7561.29999999702,
+        "fps": 79.35143427720584,
+        "steps": 357246314,
+        "draws": 55200,
+        "presents": 601,
+        "intervals": 600,
+        "p50Ms": 10,
+        "p95Ms": 20.600000008940697,
+        "p99Ms": 23.900000005960464
+      },
+      "meets": {
+        "startup": true,
+        "load": true,
+        "fps": false
+      },
+      "sha256": "3a72193fb9344f76f71b63c3496a84e4a516f663c151c9e5ee1a827fa2ba5790",
+      "gpu": {
+        "shadersTranslated": 1189,
+        "shaderTranslationFailures": 0,
+        "drawCalls": 52840,
+        "indexedDrawCalls": 119343,
+        "presents": 1485,
+        "programCacheHits": 27320,
+        "programBuilds": 144863
+      },
+      "errors": [],
+      "transferBytes": {
+        "allocated": 2372491240,
+        "reused": 2348863140
+      },
+      "redundantBuffers": 855,
+      "partialFlushes": 1006,
+      "loading": [
+        {
+          "frame": 285,
+          "elapsedMs": 22824.20000000298,
+          "heapBytes": 116807680,
+          "indexedDrawCalls": 0
+        },
+        {
+          "frame": 300,
+          "elapsedMs": 22989.29999999702,
+          "heapBytes": 116807680,
+          "indexedDrawCalls": 0
+        },
+        {
+          "frame": 315,
+          "elapsedMs": 23153.70000000298,
+          "heapBytes": 116807680,
+          "indexedDrawCalls": 0
+        },
+        {
+          "frame": 330,
+          "elapsedMs": 23378.20000000298,
+          "heapBytes": 117134448,
+          "indexedDrawCalls": 0
+        },
+        {
+          "frame": 345,
+          "elapsedMs": 41056.40000000596,
+          "heapBytes": 176030288,
+          "indexedDrawCalls": 0
+        },
+        {
+          "frame": 360,
+          "elapsedMs": 48736.90000000596,
+          "heapBytes": 194329776,
+          "indexedDrawCalls": 0
+        },
+        {
+          "frame": 375,
+          "elapsedMs": 52480.59999999404,
+          "heapBytes": 256591856,
+          "indexedDrawCalls": 0
+        },
+        {
+          "frame": 390,
+          "elapsedMs": 54793,
+          "heapBytes": 259206368,
+          "indexedDrawCalls": 0
+        },
+        {
+          "frame": 405,
+          "elapsedMs": 60636.40000000596,
+          "heapBytes": 375311856,
+          "indexedDrawCalls": 0
+        },
+        {
+          "frame": 420,
+          "elapsedMs": 65255,
+          "heapBytes": 452941024,
+          "indexedDrawCalls": 0
+        },
+        {
+          "frame": 435,
+          "elapsedMs": 67355.20000000298,
+          "heapBytes": 454779040,
+          "indexedDrawCalls": 0
+        },
+        {
+          "frame": 450,
+          "elapsedMs": 70202.90000000596,
+          "heapBytes": 531600208,
+          "indexedDrawCalls": 0
+        },
+        {
+          "frame": 465,
+          "elapsedMs": 77584.09999999404,
+          "heapBytes": 728506800,
+          "indexedDrawCalls": 0
+        },
+        {
+          "frame": 480,
+          "elapsedMs": 77783.40000000596,
+          "heapBytes": 728506800,
+          "indexedDrawCalls": 0
+        }
+      ]
+    },
+    {
+      "launchToFirstFrameMs": 14866.234875,
+      "selectionToJoinMs": 55276.09999999404,
+      "gameplay": {
+        "from": 900,
+        "to": 1500,
+        "elapsed": 12028.40000000596,
+        "fps": 49.881946060964275,
+        "steps": 693386510,
+        "draws": 146545,
+        "presents": 601,
+        "intervals": 600,
+        "p50Ms": 22.100000008940697,
+        "p95Ms": 27.5,
+        "p99Ms": 33
+      },
+      "meets": {
+        "startup": true,
+        "load": true,
+        "fps": false
+      },
+      "sha256": "3a72193fb9344f76f71b63c3496a84e4a516f663c151c9e5ee1a827fa2ba5790",
+      "gpu": {
+        "shadersTranslated": 1189,
+        "shaderTranslationFailures": 0,
+        "drawCalls": 68469,
+        "indexedDrawCalls": 235864,
+        "presents": 1500,
+        "programCacheHits": 36307,
+        "programBuilds": 268026
+      },
+      "errors": [],
+      "transferBytes": {
+        "allocated": 2427646388,
+        "reused": 2431238536
+      },
+      "redundantBuffers": 907,
+      "partialFlushes": 1021,
+      "loading": [
+        {
+          "frame": 285,
+          "elapsedMs": 22962.5,
+          "heapBytes": 116807680,
+          "indexedDrawCalls": 0
+        },
+        {
+          "frame": 300,
+          "elapsedMs": 23154.79999999702,
+          "heapBytes": 116807680,
+          "indexedDrawCalls": 0
+        },
+        {
+          "frame": 315,
+          "elapsedMs": 23388.40000000596,
+          "heapBytes": 116807680,
+          "indexedDrawCalls": 0
+        },
+        {
+          "frame": 330,
+          "elapsedMs": 23594.29999999702,
+          "heapBytes": 116811280,
+          "indexedDrawCalls": 0
+        },
+        {
+          "frame": 345,
+          "elapsedMs": 41251.70000000298,
+          "heapBytes": 175091632,
+          "indexedDrawCalls": 0
+        },
+        {
+          "frame": 360,
+          "elapsedMs": 49005.59999999404,
+          "heapBytes": 196393376,
+          "indexedDrawCalls": 0
+        },
+        {
+          "frame": 375,
+          "elapsedMs": 52680,
+          "heapBytes": 256591856,
+          "indexedDrawCalls": 0
+        },
+        {
+          "frame": 390,
+          "elapsedMs": 55013.09999999404,
+          "heapBytes": 259206368,
+          "indexedDrawCalls": 0
+        },
+        {
+          "frame": 405,
+          "elapsedMs": 60964.29999999702,
+          "heapBytes": 375188880,
+          "indexedDrawCalls": 0
+        },
+        {
+          "frame": 420,
+          "elapsedMs": 65862.29999999702,
+          "heapBytes": 452940240,
+          "indexedDrawCalls": 0
+        },
+        {
+          "frame": 435,
+          "elapsedMs": 67995.79999999702,
+          "heapBytes": 454778256,
+          "indexedDrawCalls": 0
+        },
+        {
+          "frame": 450,
+          "elapsedMs": 71014.40000000596,
+          "heapBytes": 523260784,
+          "indexedDrawCalls": 0
+        },
+        {
+          "frame": 465,
+          "elapsedMs": 78079.20000000298,
+          "heapBytes": 728506800,
+          "indexedDrawCalls": 0
+        },
+        {
+          "frame": 480,
+          "elapsedMs": 78238.59999999404,
+          "heapBytes": 728506800,
+          "indexedDrawCalls": 0
+        }
+      ]
+    }
+  ],
+  "profiles": {
+    "base": {
+      "gameplay": {
+        "from": 885,
+        "to": 1485,
+        "elapsed": 8642.20000000298,
+        "fps": 69.42676633262283,
+        "steps": 366222147,
+        "draws": 54600,
+        "presents": 601,
+        "intervals": 600,
+        "p50Ms": 10.899999991059303,
+        "p95Ms": 20.700000002980232,
+        "p99Ms": 23.30000001192093
+      },
+      "wasmMs": 5509.100000366569,
+      "hostMs": 906.0999995917082,
+      "pending": [
+        {
+          "name": "Present",
+          "calls": 600,
+          "ms": 551.0000000447035
+        },
+        {
+          "name": "GetData",
+          "calls": 599,
+          "ms": 1310.0999998897314
+        }
+      ],
+      "fences": {
+        "samples": 600,
+        "ready": 2,
+        "fenceMs": 1359.399658203125,
+        "beforeWaitMs": 133.171630859375,
+        "remainingMs": 1231.827880859375,
+        "observedMs": 1310.103515625
+      }
+    },
+    "probe": {
+      "gameplay": {
+        "from": 885,
+        "to": 1485,
+        "elapsed": 16405.10000000894,
+        "fps": 36.573992234102384,
+        "steps": 811895617,
+        "draws": 147784,
+        "presents": 601,
+        "intervals": 600,
+        "p50Ms": 28,
+        "p95Ms": 35.099999994039536,
+        "p99Ms": 40.79999999701977
+      },
+      "wasmMs": 10834.900000110269,
+      "hostMs": 2052.7000002264977,
+      "pending": [
+        {
+          "name": "Present",
+          "calls": 600,
+          "ms": 838.1999998688698
+        },
+        {
+          "name": "GetData",
+          "calls": 599,
+          "ms": 1814.099999934435
+        }
+      ],
+      "fences": {
+        "samples": 600,
+        "ready": 2,
+        "fenceMs": 1876.9013671875,
+        "beforeWaitMs": 83.061767578125,
+        "remainingMs": 1796.33984375,
+        "observedMs": 1817.799072265625
+      }
+    },
+    "part": {
+      "gameplay": {
+        "from": 885,
+        "to": 1485,
+        "elapsed": 8495,
+        "fps": 70.62978222483814,
+        "steps": 362340887,
+        "draws": 54600,
+        "presents": 601,
+        "intervals": 600,
+        "p50Ms": 10.599999994039536,
+        "p95Ms": 20.899999991059303,
+        "p99Ms": 24.400000005960464
+      },
+      "wasmMs": 5645.199999973178,
+      "hostMs": 944.9999999701977,
+      "pending": [
+        {
+          "name": "Present",
+          "calls": 600,
+          "ms": 520.2000000625849
+        },
+        {
+          "name": "GetData",
+          "calls": 599,
+          "ms": 1026.0000000745058
+        }
+      ],
+      "fences": {
+        "samples": 600,
+        "ready": 2,
+        "fenceMs": 1076.30029296875,
+        "beforeWaitMs": 14.267822265625,
+        "remainingMs": 1067.432373046875,
+        "observedMs": 1026.40185546875
+      }
+    },
+    "late": {
+      "gameplay": {
+        "from": 900,
+        "to": 1500,
+        "elapsed": 7843.70000000298,
+        "fps": 76.49451151876946,
+        "steps": 359860503,
+        "draws": 54600,
+        "presents": 601,
+        "intervals": 600,
+        "p50Ms": 10,
+        "p95Ms": 20.799999997019768,
+        "p99Ms": 25.099999994039536
+      },
+      "wasmMs": 6066.099999368191,
+      "hostMs": 917.9000001251698,
+      "pending": [
+        {
+          "name": "Present",
+          "calls": 600,
+          "ms": 446.3000000566244
+        },
+        {
+          "name": "GetData",
+          "calls": 599,
+          "ms": 52.799999952316284
+        }
+      ],
+      "fences": {
+        "samples": 600,
+        "ready": 461,
+        "fenceMs": 85.700927734375,
+        "beforeWaitMs": 100.190185546875,
+        "remainingMs": 41.8798828125,
+        "observedMs": 51.69775390625
+      }
+    },
+    "shape": {
+      "gameplay": {
+        "from": 900,
+        "to": 1500,
+        "elapsed": 7527,
+        "fps": 79.71303308090873,
+        "steps": 338922052,
+        "draws": 54600,
+        "presents": 601,
+        "intervals": 600,
+        "p50Ms": 10.199999988079071,
+        "p95Ms": 19.299999997019768,
+        "p99Ms": 22.900000005960464
+      },
+      "wasmMs": 5776.800000041723,
+      "hostMs": 867.1999999284744,
+      "pending": [
+        {
+          "name": "Present",
+          "calls": 600,
+          "ms": 466.0000000447035
+        },
+        {
+          "name": "GetData",
+          "calls": 599,
+          "ms": 71.69999998807907
+        }
+      ],
+      "fences": {
+        "samples": 600,
+        "ready": 173,
+        "fenceMs": 110.40185546875,
+        "beforeWaitMs": 23.7998046875,
+        "remainingMs": 102.401611328125,
+        "observedMs": 70.800048828125
+      },
+      "patterns": [
+        [
+          "0/82=91",
+          710
+        ],
+        [
+          "=0",
+          482
+        ],
+        [
+          "0/210=214",
+          161
+        ],
+        [
+          "0/164=173",
+          47
+        ],
+        [
+          "0/174=183",
+          23
+        ],
+        [
+          "0/81=90",
+          23
+        ],
+        [
+          "0/179=188",
+          21
+        ],
+        [
+          "0/159=168",
+          10
+        ],
+        [
+          "0/87=96",
+          10
+        ],
+        [
+          "0/86=95",
+          5
+        ],
+        [
+          "0/83=92",
+          2
+        ],
+        [
+          "213=217",
+          1
+        ],
+        [
+          "0/216=220",
+          1
+        ],
+        [
+          "0/214=218",
+          1
+        ],
+        [
+          "0/212=216",
+          1
+        ],
+        [
+          "0/211=215",
+          1
+        ],
+        [
+          "0/154=163",
+          1
+        ]
+      ]
+    },
+    "end": {
+      "gameplay": {
+        "from": 900,
+        "to": 1500,
+        "elapsed": 16752.10000000894,
+        "fps": 35.81640510740025,
+        "steps": 849548611,
+        "draws": 125024,
+        "presents": 601,
+        "intervals": 600,
+        "p50Ms": 24.799999997019768,
+        "p95Ms": 52.599999994039536,
+        "p99Ms": 108
+      },
+      "wasmMs": 12301.799999505281,
+      "hostMs": 2518.900000050664,
+      "pending": [
+        {
+          "name": "Present",
+          "calls": 600,
+          "ms": 893.6000000089407
+        },
+        {
+          "name": "GetData",
+          "calls": 599,
+          "ms": 131.0999998897314
+        }
+      ],
+      "fences": {
+        "samples": 600,
+        "ready": 461,
+        "fenceMs": 159.697998046875,
+        "beforeWaitMs": 116.14111328125,
+        "remainingMs": 119.822265625,
+        "observedMs": 129.2998046875
+      }
+    },
+    "pool": {
+      "gameplay": {
+        "from": 900,
+        "to": 1500,
+        "elapsed": 15095.29999999702,
+        "fps": 39.7474710671612,
+        "steps": 843613227,
+        "draws": 126028,
+        "presents": 601,
+        "intervals": 600,
+        "p50Ms": 26.200000002980232,
+        "p95Ms": 32.70000000298023,
+        "p99Ms": 37.29999999701977
+      },
+      "wasmMs": 11297.100000217557,
+      "hostMs": 2053.399999141693,
+      "pending": [
+        {
+          "name": "Present",
+          "calls": 600,
+          "ms": 636.4999999850988
+        },
+        {
+          "name": "GetData",
+          "calls": 599,
+          "ms": 296.29999992251396
+        }
+      ],
+      "fences": {
+        "samples": 600,
+        "ready": 487,
+        "fenceMs": 322.19921875,
+        "beforeWaitMs": 170.227783203125,
+        "remainingMs": 270.394775390625,
+        "observedMs": 294.802978515625
+      },
+      "transferBytes": {
+        "allocated": 6895152760,
+        "reused": 434332420
+      }
+    },
+    "lru": {
+      "gameplay": {
+        "from": 900,
+        "to": 1500,
+        "elapsed": 8377.40000000596,
+        "fps": 71.62126674142014,
+        "steps": 375315344,
+        "draws": 54600,
+        "presents": 601,
+        "intervals": 600,
+        "p50Ms": 10.100000008940697,
+        "p95Ms": 23.100000008940697,
+        "p99Ms": 26.200000002980232
+      },
+      "wasmMs": 6300.999999627471,
+      "hostMs": 875.2000003010035,
+      "pending": [
+        {
+          "name": "Present",
+          "calls": 600,
+          "ms": 439.69999995827675
+        },
+        {
+          "name": "GetData",
+          "calls": 599,
+          "ms": 388.2000001370907
+        }
+      ],
+      "fences": {
+        "samples": 600,
+        "ready": 307,
+        "fenceMs": 415.60302734375,
+        "beforeWaitMs": 16.38720703125,
+        "remainingMs": 405.458251953125,
+        "observedMs": 386.90185546875
+      },
+      "transferBytes": {
+        "allocated": 2998935244,
+        "reused": 2522728792
+      },
+      "volumes": [
+        [
+          "UpdateBuffer/1081344",
+          648806400
+        ],
+        [
+          "UpdateBuffer/35640",
+          17427960
+        ],
+        [
+          "UpdateBuffer/26136",
+          12780504
+        ],
+        [
+          "UpdateBuffer/30888",
+          10038600
+        ],
+        [
+          "UpdateBuffer/19008",
+          6177600
+        ],
+        [
+          "UpdateBuffer/4752",
+          3226608
+        ],
+        [
+          "UpdateBuffer/6336",
+          2230272
+        ],
+        [
+          "UpdateBuffer/1584",
+          1900800
+        ],
+        [
+          "UpdateBuffer/3168",
+          1900800
+        ],
+        [
+          "UpdateBuffer/7128",
+          1539648
+        ]
+      ]
+    },
+    "dirty": {
+      "gameplay": {
+        "from": 900,
+        "to": 1500,
+        "elapsed": 13905.70000000298,
+        "fps": 43.14777393442052,
+        "steps": 830786501,
+        "draws": 151996,
+        "presents": 601,
+        "intervals": 600,
+        "p50Ms": 23.5,
+        "p95Ms": 34.29999999701977,
+        "p99Ms": 41.3999999910593
+      },
+      "wasmMs": 10214.900000110269,
+      "hostMs": 1862.8999997973442,
+      "pending": [
+        {
+          "name": "Present",
+          "calls": 600,
+          "ms": 694.0999996960163
+        },
+        {
+          "name": "GetData",
+          "calls": 599,
+          "ms": 308.90000000596046
+        }
+      ],
+      "fences": {
+        "samples": 600,
+        "ready": 145,
+        "fenceMs": 348.6015625,
+        "beforeWaitMs": 34.341552734375,
+        "remainingMs": 330.354736328125,
+        "observedMs": 307.69970703125
+      },
+      "transferBytes": {
+        "allocated": 4194998532,
+        "reused": 2822653980
+      },
+      "changed": {
+        "1081344/8192": {
+          "n": 600,
+          "bytes": 0,
+          "skips": 600
+        }
+      },
+      "volumes": [
+        [
+          "UpdateTexture/2097152",
+          1434451968
+        ],
+        [
+          "UpdateBuffer/1081344",
+          648806400
+        ],
+        [
+          "UpdateBuffer/19008",
+          26002944
+        ],
+        [
+          "UpdateBuffer/115200",
+          24192000
+        ],
+        [
+          "UpdateBuffer/35640",
+          19602000
+        ],
+        [
+          "UpdateBuffer/16632",
+          6469848
+        ],
+        [
+          "UpdateBuffer/45144",
+          4424112
+        ],
+        [
+          "UpdateBuffer/4752",
+          2960496
+        ],
+        [
+          "UpdateBuffer/3168",
+          2623104
+        ],
+        [
+          "UpdateBuffer/7128",
+          2509056
+        ]
+      ],
+      "surfacesProbe": {
+        "512/16/512/1024/512/16/21/0/0/2": 67,
+        "512/16/512/1024/15/15/21/0/0/2": 67,
+        "128/128/512/1024/6/11/21/0/0/2": 118,
+        "128/128/512/1024/2/11/21/0/0/2": 117,
+        "128/128/512/1024/5/11/21/0/0/2": 158,
+        "128/128/512/1024/4/11/21/0/0/2": 81,
+        "128/128/512/1024/8/11/21/0/0/2": 46,
+        "128/128/512/1024/3/11/21/0/0/2": 30
+      }
+    },
+    "final": {
+      "gameplay": {
+        "from": 900,
+        "to": 1500,
+        "elapsed": 13392.09999999404,
+        "fps": 44.802532836542966,
+        "steps": 745715339,
+        "draws": 149412,
+        "presents": 601,
+        "intervals": 600,
+        "p50Ms": 23.100000008940697,
+        "p95Ms": 30.599999994039536,
+        "p99Ms": 34.29999999701977
+      },
+      "wasmMs": 10139.700000599027,
+      "hostMs": 1787.6000002622604,
+      "pending": [
+        {
+          "name": "Present",
+          "calls": 600,
+          "ms": 312.49999991059303
+        },
+        {
+          "name": "GetData",
+          "calls": 599,
+          "ms": 301.19999988377094
+        }
+      ],
+      "fences": {
+        "samples": 600,
+        "ready": 175,
+        "fenceMs": 342.59912109375,
+        "beforeWaitMs": 27.8212890625,
+        "remainingMs": 329.811767578125,
+        "observedMs": 299.500732421875
+      },
+      "transferBytes": {
+        "allocated": 2424390764,
+        "reused": 2445487392
+      }
+    }
+  }
+}
