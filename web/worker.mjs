@@ -281,6 +281,11 @@ try {
     function warmObjects(){
         if(d3dx&&prefetch&&self.crossOriginIsolated&&batch===readPages)
             batch=archivePrefetch(list,readPages,benchmark?ahead:null)
+        if(d3dx&&prefetch)read.warmScripts(async ()=>{
+            const response=await fetch('./match-scripts')
+            if(!response.ok)throw Error('script prefetch failed')
+            return new Uint8Array(await response.arrayBuffer())
+        }).then(bytes=>{startup.scriptBytes=bytes})
         if(d3dx)read.warmObjects(async (i,start,n)=>{
             const response=await fetch('asset-'+i+'-'+start+'-'+n)
             if(!response.ok)throw Error('prefetch failed')

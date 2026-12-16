@@ -1,5 +1,5 @@
 import {workerSampler} from './worker_sampler.mjs'
-import {startupRanges} from '../web/asset_cache.mjs'
+import {startupRanges,scriptRanges} from '../web/asset_cache.mjs'
 import {output} from '../web/audio.mjs'
 import {omanControl} from './oman_control.mjs'
 import {menuInput} from './menu_input.mjs'
@@ -290,9 +290,9 @@ const server=createServer(async(req,res)=>{
             writeFileSync(dir+'/'+path.split('-').at(-1).padStart(6,'0')+'.rgba',Buffer.concat(chunks))
             return res.end()
         }
-        if(path==='startup-assets'){
+        if(path==='startup-assets'||path==='match-scripts'){
             try{
-                const ranges=startupRanges(catalogue.list)
+                const ranges=(path==='match-scripts'?scriptRanges:startupRanges)(catalogue.list)
                 res.setHeader('Content-Length',ranges.reduce((n,r)=>n+r[2],0))
                 for(const range of ranges)res.write(catalogue.read(...range))
                 return res.end()

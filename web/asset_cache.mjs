@@ -120,6 +120,22 @@ export function assetReader(list,read,limit=128*1024*1024,seed,readPages){
         }
     }
     get.warmObjects=fetchRange=>warming??=warm(fetchRange).catch(()=>{})
+    let scripts
+    async function warmScripts(fetchBundle){
+        const ranges=scriptRanges(list)
+        const total=ranges.reduce((n,r)=>n+r[2],0)
+        if(!total||total>limit)return 0
+        const data=await fetchBundle()
+        if(!(data instanceof Uint8Array)||data.length!==total)return 0
+        let pos=0
+        for(const [i,base,size] of ranges){
+            const key=i+':'+base+':'+size
+            if(!cache.has(key))insert(key,Uint8Array.prototype.slice.call(data,pos,pos+size))
+            pos+=size
+        }
+        return total
+    }
+    get.warmScripts=fetchBundle=>scripts??=warmScripts(fetchBundle).catch(()=>0)
     return get
     function get(i,start,n){
         const file=list[i]
@@ -257,6 +273,30 @@ export function startupRanges(list){
                 for(let p=first;p<=last;p++)add(i,p*262144,Math.min(262144,size-p*262144))
             }
         }
+    })
+    return ranges
+}
+
+// Small read-only scripts and the library pages used to initialize an
+// offline match. The menu can fetch this bundle after the first Present.
+export function scriptRanges(list){
+    const ranges=[]
+    let remaining=2*1024*1024
+    function add(i,start,size){
+        if(size>0&&size<=remaining){
+            ranges.push([i,start,size])
+            remaining-=size
+        }
+    }
+    list.forEach(({path,size},i)=>{
+        const file=path.toLowerCase()
+        if(file==='pylib-2.3.4.zip'&&size===2872597){
+            for(const page of [5,6,7,8,10])
+                add(i,page*262144,Math.min(262144,size-page*262144))
+        }else if(size<=65536&&(
+            (file.endsWith('.py')&&(file.startsWith('python/bf2/')||file.startsWith('mods/bf2/python/game/')))||
+            /^mods\/bf2\/(bst|std)_archive(_mod)?\.md5$/.test(file)
+        ))add(i,0,size)
     })
     return ranges
 }
