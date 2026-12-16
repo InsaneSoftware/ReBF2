@@ -52,6 +52,7 @@ runs('objects',641042098,[
 // Read-only installation files only. Profiles remain in the mutable VFS.
 // Cache exact byte ranges across reopens and coalesce nearby small ZIP reads.
 export function assetReader(list,read,limit=128*1024*1024,seed,readPages){
+    const fetched=new Set()
     const grouped=list.map(file=>{
         const hint=groupIndex.get(file.path.toLowerCase())
         return hint?.size===file.size?hint.pages:null
@@ -164,7 +165,10 @@ export function assetReader(list,read,limit=128*1024*1024,seed,readPages){
             // Request only missing pages. If a server has no batch endpoint,
             // disable this option and retry the original single-range path.
             const group=readPages&&stream&&size===page&&grouped[i]?.get(base/page)
-            if(group){
+            // After eviction, revisit just the demanded page. Replaying an
+            // entire group for one late reference can evict the next batch.
+            const revisit=group&&fetched.has(group)
+            if(group&&!revisit){
                 const pages=[base/page]
                 for(const p of group){
                     if((pages.length+1)*page>limit)break
@@ -175,6 +179,7 @@ export function assetReader(list,read,limit=128*1024*1024,seed,readPages){
                     let batch
                     try{batch=readPages(i,pages)}catch{}
                     if(batch instanceof Uint8Array&&batch.length===pages.length*page){
+                        fetched.add(group)
                         // Own each page separately. Insert the demand page last.
                         for(let j=pages.length-1;j>=0;j--){
                             const part=Uint8Array.prototype.slice.call(batch,j*page,(j+1)*page)
@@ -187,7 +192,7 @@ export function assetReader(list,read,limit=128*1024*1024,seed,readPages){
                 }
             }
             let bytes=size
-            if(stream?.steps>=2){
+            if(!revisit&&stream?.steps>=2){
                 const max=Math.min(limit,file.size-base,page*(1+(stream.steps>>1)))
                 while(bytes+page<=max){
                     const next=i+':'+(base+bytes)+':'+page
@@ -196,7 +201,7 @@ export function assetReader(list,read,limit=128*1024*1024,seed,readPages){
                 }
             }
             let first=base
-            const span=stream&&nearby[i]?.get(base/page)
+            const span=!revisit&&stream&&nearby[i]?.get(base/page)
             if(span){
                 const max=Math.min(limit,8*page)
                 const missing=p=>!cache.has(i+':'+p+':'+page)&&!shared.has(i+':'+p+':'+page)

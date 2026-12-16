@@ -36,7 +36,9 @@ const limited=assetReader(list,range,page*2,null,(i,pages)=>{
     return archiveBatch(catalogue,i,pages)
 })
 for(const p of group)assert.equal(limited(0,p*page,1)[0],p&255)
-assert.ok(seen>1)
+assert.equal(seen,1)
+assert.equal(limited(0,group[0]*page,1)[0],group[0]&255)
+assert.equal(seen,1)
 for(const bad of [()=>{throw Error('unsupported')},()=>new Uint8Array(32)]){
     let tries=0
     const get=assetReader(list,range,undefined,null,()=>{tries++;return bad()})
