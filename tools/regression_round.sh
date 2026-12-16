@@ -8,6 +8,7 @@ for test in asset_cache audio codec d3d9 files fpclass gpu_draw_state input menu
     node "tests/$test.mjs"
 done
 python3 tests/chain.py
+python3 tests/layout.py
 python3 tests/regression.py
 python3 tests/packed.py
 python3 tests/extra_packed.py

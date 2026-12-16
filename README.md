@@ -11,10 +11,17 @@
 ```
 
 需要 Python 3.9+ 和 emsdk。可用 JOBS=3 限制并发。构建只读取本项目的
-`runtime/driver.cpp`、构建脚本及 `generated/client/src` 中的 C/C++、头文件和清单。
+`runtime/driver.cpp`、构建脚本、数字跳转提示及 `generated/client/src` 中的 C/C++、头文件和清单。
 它会校验源码快照，从空对象目录编译，写入 `build/web/bf2fx.wasm` 和
 `build/web/codec.wasm`，退出时清理临时对象。无需 EXE、DLL、PE 镜像、旧对象、
 安装目录或相邻 MapleStory 工程。无需运行下面的 S0–S2。
+
+当前源码清单匹配时，默认构建会采用 `tools/hot_groups.json` 中的数字地址分组。
+该文件只包含代码块编号和优先检查的后继地址，不含指令或资源。
+更换快照会自动停用这份提示。用 `python3 tools/build_client.py --no-layout --out build/unprofiled`
+可单独构建对照版本。重新采样时可在 `tools/browser.mjs --benchmark --offline-audio`
+命令中加 `--profile-cpu`，将 JSON 保存到 build 目录后运行
+`python3 tools/layout.py build/sample.json build/groups.json`，再传入 `--layout build/groups.json` 构建。
 
 浏览器另需 `generated/client/data` 的模块布局和初始化内存镜像、web 运行时、
 同级 v86 的图形后端、Chrome、Node 及 BF2_GAME 指向的游戏资源目录。
