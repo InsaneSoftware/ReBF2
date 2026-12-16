@@ -3,7 +3,7 @@ import {compareBytes,tokenizer,ctype1} from './strings.mjs'
 import {codec} from './codec.mjs'
 import {scheduler} from './threads.mjs'
 import {offline} from './offline.mjs'
-import {directInput,messages} from './input.mjs'
+import {directInput,messages,virtualKey,asciiKey} from './input.mjs'
 import {graphics} from './d3d9.mjs'
 import {mount} from "./files.mjs"
 const hex=x=>'0x'+(x>>>0).toString(16)
@@ -783,6 +783,14 @@ export async function load(read,assets,options={}){
             if(flags&64)win.visible=true
             if(flags&128)win.visible=false
             value=1;n=7;break
+        }
+        case 'MapVirtualKeyExA':
+            if(b!==1)throw Error('unsupported key mapping '+b)
+            n=3;value=virtualKey(a);break
+        case 'ToAsciiEx':{
+            const ch=asciiKey(a,b,guest.subarray(c,c+256))
+            if(ch)view.setUint16(d,ch,true)
+            n=6;value=Number(!!ch);break
         }
         case 'GetKeyboardLayout':n=1;value=0x4090409;break
         case 'mixerOpen':n=5;value=6;break

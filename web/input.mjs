@@ -214,3 +214,36 @@ export function messages(){
             return remove?queue.splice(i,1)[0]:queue[i]
         }}
 }
+
+// The guest reports the 0409 US layout. Translate DirectInput make codes
+// through the same physical-key table as the window message source.
+const virtual=new Map()
+const named={Escape:27,Tab:9,Backspace:8,Enter:13,NumpadEnter:13,Space:32,
+    ShiftLeft:16,ShiftRight:16,ControlLeft:17,ControlRight:17,AltLeft:18,AltRight:18,CapsLock:20,
+    Minus:189,Equal:187,BracketLeft:219,BracketRight:221,Semicolon:186,Quote:222,Backquote:192,
+    Backslash:220,Comma:188,Period:190,Slash:191,NumLock:144,ScrollLock:145,PrintScreen:44,
+    NumpadMultiply:106,NumpadAdd:107,NumpadSubtract:109,NumpadDecimal:110,NumpadDivide:111,
+    Home:36,End:35,PageUp:33,PageDown:34,Insert:45,Delete:46,Clear:12,
+    ArrowLeft:37,ArrowUp:38,ArrowRight:39,ArrowDown:40}
+for(const [name,scan] of scans){
+    const key=named[name]??(/^Key|^Digit/.test(name)?name.charCodeAt(name.length-1):
+        /^F\d+$/.test(name)?111+Number(name.slice(1)):96+Number(name.slice(6)))
+    virtual.set(scan,key)
+}
+export function virtualKey(scan){
+    return virtual.get((scan&0xff00)===0xe000?128|(scan&127):scan)??0
+}
+const punctuation={186:';:',187:'=+',188:',<',189:'-_',190:'.>',191:'/?',
+    192:'`~',219:'[{',220:'\\|',221:']}',222:"'\""}
+export function asciiKey(v,scan,state){
+    if(scan&0x8000)return 0
+    const shift=!!(state[16]&128)
+    if(v>=65&&v<=90){
+        if(state[17]&128)return v-64
+        return shift!==!!(state[20]&1)?v:v+32
+    }
+    if(v>=48&&v<=57)return shift?')!@#$%^&*('.charCodeAt(v-48):v
+    if(v>=96&&v<=111)return '0123456789*+,-./'.charCodeAt(v-96)
+    if([8,9,13,27,32].includes(v))return v
+    return punctuation[v]?.charCodeAt(+shift)??0
+}

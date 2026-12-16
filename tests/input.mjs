@@ -85,3 +85,16 @@ for(const [msg,w] of [[28,1],[6,1],[7,0]]){
     assert.equal(item.msg,msg)
     assert.equal(item.w,w)
 }
+
+import {virtualKey,asciiKey} from '../web/input.mjs'
+const stateUS=new Uint8Array(256)
+assert.equal(virtualKey(1),27)
+assert.equal(virtualKey(0xe048),38)
+assert.equal(virtualKey(0x11),87)
+assert.equal(asciiKey(27,1,stateUS),27)
+assert.equal(asciiKey(87,0x11,stateUS),119)
+stateUS[16]=128
+assert.equal(asciiKey(87,0x11,stateUS),87)
+assert.equal(asciiKey(49,2,stateUS),33)
+assert.equal(asciiKey(87,0x8011,stateUS),0)
+assert.equal(asciiKey(38,72,stateUS),0)
