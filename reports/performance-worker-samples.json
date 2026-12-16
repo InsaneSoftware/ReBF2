@@ -1,0 +1,596 @@
+{
+  "diagnostics": [
+    {
+      "name": "cpusample1",
+      "steps": 398486334,
+      "draws": 54600,
+      "durationMs": 9358.472,
+      "samples": 23312,
+      "totals": {
+        "runtime": 1551,
+        "wasm": 19194,
+        "js": 2567
+      },
+      "wasmGroups": {
+        "bf2_hot_": 8399,
+        "group_": 7658,
+        "other": 3105,
+        "bf2_extra_": 32
+      },
+      "top": [
+        {
+          "name": "run",
+          "kind": "wasm",
+          "count": 2342
+        },
+        {
+          "name": "(idle)",
+          "kind": "runtime",
+          "count": 785
+        },
+        {
+          "name": "ticks",
+          "kind": "js",
+          "count": 506
+        },
+        {
+          "name": "bf2_hot_004df210(X86*)",
+          "kind": "wasm",
+          "count": 362
+        },
+        {
+          "name": "postMessage",
+          "kind": "runtime",
+          "count": 321
+        },
+        {
+          "name": "",
+          "kind": "js",
+          "count": 283
+        },
+        {
+          "name": "bf2_hot_0044d937(X86*)",
+          "kind": "wasm",
+          "count": 219
+        },
+        {
+          "name": "bf2_hot_006d9840(X86*)",
+          "kind": "wasm",
+          "count": 213
+        },
+        {
+          "name": "hostSlow",
+          "kind": "js",
+          "count": 190
+        },
+        {
+          "name": "now",
+          "kind": "runtime",
+          "count": 180
+        },
+        {
+          "name": "group_0040cafe(X86*)",
+          "kind": "wasm",
+          "count": 180
+        },
+        {
+          "name": "command",
+          "kind": "js",
+          "count": 173
+        },
+        {
+          "name": "execute",
+          "kind": "js",
+          "count": 159
+        },
+        {
+          "name": "bf2_hot_006a6c90(X86*)",
+          "kind": "wasm",
+          "count": 158
+        },
+        {
+          "name": "host",
+          "kind": "js",
+          "count": 141
+        },
+        {
+          "name": "bf2_hot_00546770(X86*)",
+          "kind": "wasm",
+          "count": 140
+        },
+        {
+          "name": "bf2_hot_006a62e0(X86*)",
+          "kind": "wasm",
+          "count": 135
+        },
+        {
+          "name": "bf2_lookup(unsigned int)",
+          "kind": "wasm",
+          "count": 127
+        },
+        {
+          "name": "bf2_hot_0070b3a0(X86*)",
+          "kind": "wasm",
+          "count": 116
+        },
+        {
+          "name": "push",
+          "kind": "js",
+          "count": 112
+        },
+        {
+          "name": "bf2_hot_006dac70(X86*)",
+          "kind": "wasm",
+          "count": 106
+        },
+        {
+          "name": "bf2_hot_0308bc67(X86*)",
+          "kind": "wasm",
+          "count": 106
+        },
+        {
+          "name": "bf2_hot_00440060(X86*)",
+          "kind": "wasm",
+          "count": 106
+        },
+        {
+          "name": "bf2_hot_0068aed0(X86*)",
+          "kind": "wasm",
+          "count": 103
+        },
+        {
+          "name": "now",
+          "kind": "js",
+          "count": 101
+        },
+        {
+          "name": "bf2_hot_0045b0f0(X86*)",
+          "kind": "wasm",
+          "count": 98
+        },
+        {
+          "name": "encode",
+          "kind": "js",
+          "count": 98
+        },
+        {
+          "name": "send",
+          "kind": "js",
+          "count": 97
+        },
+        {
+          "name": "bf2_hot_03026a50(X86*)",
+          "kind": "wasm",
+          "count": 95
+        },
+        {
+          "name": "bf2_hot_006e1e48(X86*)",
+          "kind": "wasm",
+          "count": 93
+        },
+        {
+          "name": "bf2_hot_004d2ab0(X86*)",
+          "kind": "wasm",
+          "count": 85
+        },
+        {
+          "name": "bf2_hot_004639b0(X86*)",
+          "kind": "wasm",
+          "count": 84
+        },
+        {
+          "name": "bf2_hot_005f5320(X86*)",
+          "kind": "wasm",
+          "count": 83
+        },
+        {
+          "name": "bf2_hot_03026500(X86*)",
+          "kind": "wasm",
+          "count": 78
+        },
+        {
+          "name": "bf2_hot_03026541(X86*)",
+          "kind": "wasm",
+          "count": 77
+        },
+        {
+          "name": "bf2_hot_00432f45(X86*)",
+          "kind": "wasm",
+          "count": 77
+        },
+        {
+          "name": "group_030777ef(X86*)",
+          "kind": "wasm",
+          "count": 76
+        },
+        {
+          "name": "encode",
+          "kind": "runtime",
+          "count": 75
+        },
+        {
+          "name": "group_006a6d3d(X86*)",
+          "kind": "wasm",
+          "count": 75
+        },
+        {
+          "name": "bf2_hot_005a81c4(X86*)",
+          "kind": "wasm",
+          "count": 73
+        }
+      ]
+    },
+    {
+      "name": "cpusample2",
+      "steps": 816175523,
+      "draws": 151607,
+      "durationMs": 14944.11,
+      "samples": 39860,
+      "totals": {
+        "runtime": 3085,
+        "wasm": 33182,
+        "js": 3593
+      },
+      "wasmGroups": {
+        "group_": 12153,
+        "other": 6109,
+        "bf2_hot_": 14821,
+        "bf2_extra_": 99
+      },
+      "top": [
+        {
+          "name": "run_quantum",
+          "kind": "wasm",
+          "count": 4606
+        },
+        {
+          "name": "(idle)",
+          "kind": "runtime",
+          "count": 2198
+        },
+        {
+          "name": "bf2_hot_004df210(X86*)",
+          "kind": "wasm",
+          "count": 692
+        },
+        {
+          "name": "bf2_hot_006dac70(X86*)",
+          "kind": "wasm",
+          "count": 618
+        },
+        {
+          "name": "bf2_hot_006d9840(X86*)",
+          "kind": "wasm",
+          "count": 583
+        },
+        {
+          "name": "",
+          "kind": "js",
+          "count": 542
+        },
+        {
+          "name": "postMessage",
+          "kind": "runtime",
+          "count": 469
+        },
+        {
+          "name": "bf2_hot_00546770(X86*)",
+          "kind": "wasm",
+          "count": 410
+        },
+        {
+          "name": "command",
+          "kind": "js",
+          "count": 401
+        },
+        {
+          "name": "bf2_hot_0044d937(X86*)",
+          "kind": "wasm",
+          "count": 346
+        },
+        {
+          "name": "bf2_hot_03026a50(X86*)",
+          "kind": "wasm",
+          "count": 338
+        },
+        {
+          "name": "bf2_hot_006a62e0(X86*)",
+          "kind": "wasm",
+          "count": 330
+        },
+        {
+          "name": "hostSlow",
+          "kind": "js",
+          "count": 309
+        },
+        {
+          "name": "hot_lookup(unsigned int)",
+          "kind": "wasm",
+          "count": 248
+        },
+        {
+          "name": "fast_import(unsigned int, unsigned int)",
+          "kind": "wasm",
+          "count": 237
+        },
+        {
+          "name": "host",
+          "kind": "js",
+          "count": 220
+        },
+        {
+          "name": "bf2_hot_005f5320(X86*)",
+          "kind": "wasm",
+          "count": 217
+        },
+        {
+          "name": "bf2_hot_0045b0f0(X86*)",
+          "kind": "wasm",
+          "count": 210
+        },
+        {
+          "name": "execute",
+          "kind": "js",
+          "count": 207
+        },
+        {
+          "name": "push",
+          "kind": "js",
+          "count": 197
+        },
+        {
+          "name": "group_030777ef(X86*)",
+          "kind": "wasm",
+          "count": 194
+        },
+        {
+          "name": "bf2_hot_006a6c90(X86*)",
+          "kind": "wasm",
+          "count": 192
+        },
+        {
+          "name": "bf2_hot_0070b3a0(X86*)",
+          "kind": "wasm",
+          "count": 185
+        },
+        {
+          "name": "bf2_lookup(unsigned int)",
+          "kind": "wasm",
+          "count": 174
+        },
+        {
+          "name": "bf2_hot_0072a110(X86*)",
+          "kind": "wasm",
+          "count": 166
+        },
+        {
+          "name": "bf2_hot_0303a140(X86*)",
+          "kind": "wasm",
+          "count": 162
+        },
+        {
+          "name": "bf2_hot_006e1e48(X86*)",
+          "kind": "wasm",
+          "count": 147
+        },
+        {
+          "name": "bf2_hot_00682bc0(X86*)",
+          "kind": "wasm",
+          "count": 146
+        },
+        {
+          "name": "invokeQueued",
+          "kind": "js",
+          "count": 145
+        },
+        {
+          "name": "bf2_hot_00440060(X86*)",
+          "kind": "wasm",
+          "count": 141
+        },
+        {
+          "name": "bf2_hot_0045bfc0(X86*)",
+          "kind": "wasm",
+          "count": 140
+        },
+        {
+          "name": "send",
+          "kind": "js",
+          "count": 138
+        },
+        {
+          "name": "submit",
+          "kind": "js",
+          "count": 137
+        },
+        {
+          "name": "bf2_hot_031c6aa0(X86*)",
+          "kind": "wasm",
+          "count": 134
+        },
+        {
+          "name": "bf2_hot_004639b0(X86*)",
+          "kind": "wasm",
+          "count": 133
+        },
+        {
+          "name": "bf2_hot_006de530(X86*)",
+          "kind": "wasm",
+          "count": 130
+        },
+        {
+          "name": "env.crt_service",
+          "kind": "js",
+          "count": 127
+        },
+        {
+          "name": "bf2_hot_03026500(X86*)",
+          "kind": "wasm",
+          "count": 126
+        },
+        {
+          "name": "bf2_hot_0068aed0(X86*)",
+          "kind": "wasm",
+          "count": 124
+        },
+        {
+          "name": "bf2_hot_03026580(X86*)",
+          "kind": "wasm",
+          "count": 124
+        }
+      ]
+    }
+  ],
+  "runs": [
+    {
+      "name": "dispatchnew1",
+      "demand": {
+        "reads": 502,
+        "bytes": 369897181,
+        "readMs": 2393.499999925494,
+        "steps": 7949815285
+      },
+      "launchToFirstFrameMs": 13027.464582999999,
+      "selectionToJoinMs": 51457.5,
+      "gameplay": {
+        "from": 915,
+        "to": 1515,
+        "elapsed": 10862.10000000894,
+        "fps": 55.23793741537144,
+        "steps": 722188356,
+        "draws": 125535,
+        "presents": 601,
+        "intervals": 600,
+        "p50Ms": 20.5,
+        "p95Ms": 24.5,
+        "p99Ms": 27.600000008940697
+      },
+      "meets": {
+        "startup": true,
+        "load": true,
+        "fps": false
+      },
+      "firstFrame": "3a72193fb9344f76f71b63c3496a84e4a516f663c151c9e5ee1a827fa2ba5790",
+      "startup": {
+        "compileMs": 1453,
+        "prefetchBytes": 33447568,
+        "readyMs": 1574.300000011921
+      },
+      "peakTreeRSSKiB": 2118112,
+      "input": {
+        "mouse": {
+          "queued": 9,
+          "read": 9,
+          "dropped": 0,
+          "polls": 1032
+        },
+        "keyboard": {
+          "queued": 6,
+          "read": 6,
+          "dropped": 0,
+          "polls": 1156
+        }
+      },
+      "audio": {
+        "uploads": 2756,
+        "bytes": 57352564,
+        "plays": 353,
+        "errors": 0,
+        "signalBuffers": 2756,
+        "listenerGain": 1,
+        "maxPlayingGain": 1
+      },
+      "offlineAudio": {
+        "peak": 0.32827770709991455,
+        "nonzero": 959998,
+        "rate": 48000,
+        "frames": 480000
+      },
+      "gpu": {
+        "shadersTranslated": 1189,
+        "shaderTranslationFailures": 0,
+        "drawCalls": 63600,
+        "indexedDrawCalls": 219947,
+        "presents": 1515,
+        "programCacheHits": 28999,
+        "programBuilds": 254548
+      },
+      "errors": []
+    },
+    {
+      "name": "dispatchnew2",
+      "demand": {
+        "reads": 502,
+        "bytes": 369897181,
+        "readMs": 2468.3999999165535,
+        "steps": 7944379930
+      },
+      "launchToFirstFrameMs": 12727.948875,
+      "selectionToJoinMs": 48743.60000000894,
+      "gameplay": {
+        "from": 930,
+        "to": 1530,
+        "elapsed": 10611.79999999702,
+        "fps": 56.540831904122626,
+        "steps": 665610481,
+        "draws": 149351,
+        "presents": 601,
+        "intervals": 600,
+        "p50Ms": 19.100000008940697,
+        "p95Ms": 25.200000002980232,
+        "p99Ms": 29.599999994039536
+      },
+      "meets": {
+        "startup": true,
+        "load": true,
+        "fps": false
+      },
+      "firstFrame": "3a72193fb9344f76f71b63c3496a84e4a516f663c151c9e5ee1a827fa2ba5790",
+      "startup": {
+        "compileMs": 1117.5999999940395,
+        "prefetchBytes": 33447568,
+        "readyMs": 1350.5999999940395
+      },
+      "peakTreeRSSKiB": 2133952,
+      "input": {
+        "mouse": {
+          "queued": 9,
+          "read": 9,
+          "dropped": 0,
+          "polls": 1047
+        },
+        "keyboard": {
+          "queued": 6,
+          "read": 6,
+          "dropped": 0,
+          "polls": 1170
+        }
+      },
+      "audio": {
+        "uploads": 2677,
+        "bytes": 56813870,
+        "plays": 332,
+        "errors": 0,
+        "signalBuffers": 2677,
+        "listenerGain": 1,
+        "maxPlayingGain": 1
+      },
+      "offlineAudio": {
+        "peak": 0.3372965455055237,
+        "nonzero": 959998,
+        "rate": 48000,
+        "frames": 480000
+      },
+      "gpu": {
+        "shadersTranslated": 1189,
+        "shaderTranslationFailures": 0,
+        "drawCalls": 70130,
+        "indexedDrawCalls": 244991,
+        "presents": 1530,
+        "programCacheHits": 37421,
+        "programBuilds": 277700
+      },
+      "errors": []
+    }
+  ]
+}
