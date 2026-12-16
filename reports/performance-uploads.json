@@ -1,0 +1,156 @@
+{
+  "uploadsOnly": {
+    "name": "splituploads",
+    "launchToFirstFrameMs": 15344.324917,
+    "selectionToJoinMs": 60226.90000000596,
+    "gameplay": {
+      "from": 915,
+      "to": 1515,
+      "elapsed": 21145.5,
+      "fps": 28.374831524437823,
+      "steps": 928014353,
+      "draws": 119689,
+      "presents": 601,
+      "intervals": 600,
+      "p50Ms": 33.79999999701977,
+      "p95Ms": 49.19999998807907,
+      "p99Ms": 56.900000005960464
+    },
+    "meets": {
+      "startup": true,
+      "load": false,
+      "fps": false
+    },
+    "sha256": "3a72193fb9344f76f71b63c3496a84e4a516f663c151c9e5ee1a827fa2ba5790",
+    "errors": [],
+    "shaderFailures": 0
+  },
+  "defaultRuns": [
+    {
+      "name": "lz96",
+      "launchToFirstFrameMs": 13993.259625,
+      "selectionToJoinMs": 53221,
+      "gameplay": {
+        "from": 900,
+        "to": 1500,
+        "elapsed": 19029.5,
+        "fps": 31.529992905751595,
+        "steps": 940419250,
+        "draws": 119977,
+        "presents": 601,
+        "intervals": 600,
+        "p50Ms": 30.799999997019768,
+        "p95Ms": 40.599999994039536,
+        "p99Ms": 50.5
+      },
+      "meets": {
+        "startup": true,
+        "load": true,
+        "fps": false
+      },
+      "sha256": "3a72193fb9344f76f71b63c3496a84e4a516f663c151c9e5ee1a827fa2ba5790",
+      "errors": [],
+      "shaderFailures": 0
+    },
+    {
+      "name": "lz96b",
+      "launchToFirstFrameMs": 13818.761709,
+      "selectionToJoinMs": 53400.29999999702,
+      "gameplay": {
+        "from": 900,
+        "to": 1500,
+        "elapsed": 20931.10000000894,
+        "fps": 28.665478641817376,
+        "steps": 1041419484,
+        "draws": 152500,
+        "presents": 601,
+        "intervals": 600,
+        "p50Ms": 33.70000000298023,
+        "p95Ms": 47.599999994039536,
+        "p99Ms": 52.6000000089407
+      },
+      "meets": {
+        "startup": true,
+        "load": true,
+        "fps": false
+      },
+      "sha256": "3a72193fb9344f76f71b63c3496a84e4a516f663c151c9e5ee1a827fa2ba5790",
+      "errors": [],
+      "shaderFailures": 0
+    },
+    {
+      "name": "lz96c",
+      "launchToFirstFrameMs": 13756.961917,
+      "selectionToJoinMs": 57267.29999999702,
+      "gameplay": {
+        "from": 900,
+        "to": 1500,
+        "elapsed": 11327.09999999404,
+        "fps": 52.97031014119375,
+        "steps": 450331947,
+        "draws": 54993,
+        "presents": 601,
+        "intervals": 600,
+        "p50Ms": 21.400000005960464,
+        "p95Ms": 26.900000005960464,
+        "p99Ms": 33.29999999701977
+      },
+      "meets": {
+        "startup": true,
+        "load": true,
+        "fps": false
+      },
+      "sha256": "3a72193fb9344f76f71b63c3496a84e4a516f663c151c9e5ee1a827fa2ba5790",
+      "errors": [],
+      "shaderFailures": 0
+    }
+  ],
+  "archiveReads": {
+    "requests": 10,
+    "bytes": 30932992
+  },
+  "inflate": [
+    {
+      "count": 6,
+      "distance": 1,
+      "oldMs": 1.5615410000000338,
+      "newMs": 1.6047909999999774
+    },
+    {
+      "count": 258,
+      "distance": 1,
+      "oldMs": 3.202209000000039,
+      "newMs": 0.22395800000003874
+    },
+    {
+      "count": 258,
+      "distance": 3,
+      "oldMs": 1.2052080000000842,
+      "newMs": 0.4819999999999709
+    },
+    {
+      "count": 258,
+      "distance": 13,
+      "oldMs": 0.6802499999998872,
+      "newMs": 0.4349170000000413
+    },
+    {
+      "count": 31,
+      "distance": 7,
+      "oldMs": 0.16554100000007566,
+      "newMs": 0.16091700000015408
+    },
+    {
+      "count": 96,
+      "distance": 7,
+      "oldMs": 0.31191599999988284,
+      "newMs": 0.3506250000000364
+    },
+    {
+      "count": 96,
+      "distance": 36,
+      "oldMs": 0.2985000000001037,
+      "newMs": 0.23204200000009223
+    }
+  ]
+}
