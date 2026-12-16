@@ -102,6 +102,81 @@ void recomp_backedge_poll(){if(++steps>(BF2_D3DX_ENABLED?120000000000ULL:4000000
 int recomp_rep_bulk(X86*,unsigned,int){return 0;} // use inline scalar path
 void recomp_watch_hit(unsigned,unsigned,uint64_t){__builtin_trap();}
 
+#ifdef BF2_FAST_IMPORTS
+// Only immutable CRT/kernel imports are bound. Unsupported arguments,
+// contended locks and diagnostics return to the normal host shim.
+static constexpr unsigned slots=4096;
+static uint8_t intrinsic[slots];
+static uint32_t hits[slots];
+extern "C" unsigned bind_fast(unsigned slot,unsigned kind){
+    if(slot>=slots)return 0;
+    intrinsic[slot]=kind;
+    return (unsigned)&hits[slot];
+}
+static inline bool valid(unsigned a,unsigned n){
+    return a<=sizeof(arena) && n<=sizeof(arena)-a;
+}
+static bool fast_import(unsigned pc,unsigned thread){
+    const unsigned index=(pc-GUEST_SHIM_BASE)/16;
+    if(index>=slots || (pc&15) || !intrinsic[index])return false;
+    const unsigned sp=cpu.r[R_ESP];
+    if(!valid(sp,16))return false;
+    const unsigned ret=rd32(sp),a=rd32(sp+4),b=rd32(sp+8),c=rd32(sp+12);
+    const unsigned kind=intrinsic[index];
+    unsigned value=0,pop=4;
+    switch(kind){
+    case 1:value=a>='A'&&a<='Z'?a+32:a;break;
+    case 2:value=a>='a'&&a<='z'?a-32:a;break;
+    case 3:fpush(&cpu,__builtin_floor(rdf64(sp+4)));break;
+    case 4:
+        if(!valid(a,c))return false;
+        memset(arena+a,b,c);value=a;break;
+    case 5:
+        if(!valid(a,c)||!valid(b,c))return false;
+        memmove(arena+a,arena+b,c);value=a;break;
+    case 6:
+        if(!valid(a,c)||!valid(b,c))return false;
+        for(unsigned i=0;i<c&&!value;i++)value=arena[a+i]-arena[b+i];
+        break;
+    case 7:case 8:case 9:case 10:{
+        const unsigned n=kind>=9?c:UINT32_MAX;
+        if(a>=sizeof(arena)||b>=sizeof(arena))return false;
+        const unsigned avail=sizeof(arena)-(a>b?a:b);
+        for(unsigned i=0;i<n;i++){
+            if(i>=avail)return false;
+            unsigned x=arena[a+i],y=arena[b+i];
+            if(kind==8||kind==10){
+                if(x>='A'&&x<='Z')x+=32;
+                if(y>='A'&&y<='Z')y+=32;
+            }
+            if(x!=y){value=x<y?-1:1;break;}
+            if(!x)break;
+        }
+        break;
+    }
+    case 11:
+        if(a>=sizeof(arena))return false;
+        while(value<sizeof(arena)-a&&arena[a+value])++value;
+        if(value==sizeof(arena)-a)return false;
+        break;
+    case 12:value=thread;break;
+    case 13:case 14:{
+        if(!valid(a,16))return false;
+        const unsigned depth=rd32(a+8);
+        if((depth&&rd32(a+12)!=thread)||(!depth&&kind==14))return false;
+        const unsigned delta=kind==13?1:-1;
+        wr32(a+4,rd32(a+4)+delta);wr32(a+8,depth+delta);
+        wr32(a+12,depth+delta?thread:0);
+        value=kind==13;pop=8;break;
+    }
+    default:return false;
+    }
+    ++hits[index];
+    cpu.r[R_EAX]=value;cpu.r[R_ESP]=sp+pop;cpu.eip=ret;
+    return true;
+}
+#endif
+
 extern "C" {
 unsigned fx24(){
 #if BF2_FX24
@@ -123,7 +198,7 @@ void enter(unsigned pc,unsigned sp) {
     cpu.fpu_cw=0x37f; cpu.fpu_tag=0xffff; cpu.eflags_misc=0x202;
 }
 // 0 slice completed, 1 import, 10 returned, other values are explicit errors
-unsigned run(unsigned budget) {
+unsigned run(unsigned budget,unsigned thread) {
 #ifdef BF2_CHAIN
     bf2_left=budget;
     while(bf2_left && !fault) {
@@ -133,7 +208,14 @@ unsigned run(unsigned budget) {
 #endif
         unsigned pc=cpu.eip;
         if(pc==GUEST_RETURN_SENTINEL)return 10;
-        if(pc>=GUEST_SHIM_BASE && pc<GUEST_SHIM_END)return 1;
+        if(pc>=GUEST_SHIM_BASE && pc<GUEST_SHIM_END){
+#ifdef BF2_FAST_IMPORTS
+            // End this slice even for an inline import. The scheduler still
+            // checks exactly the same thread and quantum boundaries.
+            if(thread && fast_import(pc,thread))return 0;
+#endif
+            return 1;
+        }
         Block fn=resolve(pc);
         if(!fn)return 6;
         called=false;last_pc=pc;++steps;

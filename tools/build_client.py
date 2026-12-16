@@ -74,7 +74,8 @@ with tempfile.TemporaryDirectory(dir=out) as tmp:
     chained = not (args.baseline or args.generic or args.no_chain)
     if chained:
         from chain import chain
-        common.append('-DBF2_CHAIN=1')
+        common.extend(['-DBF2_CHAIN=1','-DBF2_FAST_IMPORTS=1','-mbulk-memory'])
+        exports += ' bind_fast'
     def compile_one(item):
         i, (path, flags) = item
         obj = work/f'{i}.o'

@@ -1361,6 +1361,23 @@ export async function load(read,assets,options={}){
         }
         r[0]=value;r[4]+=4+4*n;r[8]=ret
     }
+    // Keep the JS path for older modules, checkpoints and detailed traces.
+    const fastCounters=[]
+    if(w.bind_fast&&!options.save&&!globalThis.BF2_TRACE){
+        const crt=new Map([['tolower',1],['toupper',2],['floor',3],['memset',4],
+            ['memcpy',5],['memmove',5],['memcmp',6],['strcmp',7],['_strcmpi',8],
+            ['_stricmp',8],['strncmp',9],['_strnicmp',10],['strlen',11]])
+        const kernel=new Map([['GetCurrentThreadId',12],['EnterCriticalSection',13],
+            ['TryEnterCriticalSection',13],['LeaveCriticalSection',14]])
+        for(const [pc,[dll,s]] of imports){
+            const lib=dll.toLowerCase()
+            const kind=lib==='kernel32.dll'?kernel.get(s):
+                lib==='msvcr71.dll'||lib==='msvcrt.dll'?crt.get(s):undefined
+            if(!kind)continue
+            const ptr=w.bind_fast((pc-0xff00000)>>>4,kind)
+            if(ptr)fastCounters.push([dll+'!'+s,new Uint32Array(w.memory.buffer,ptr,1)])
+        }
+    }
     let delay=null
     const histogram=options.profile&&new Map()
     let sampled=0
@@ -1371,7 +1388,7 @@ export async function load(read,assets,options={}){
         while(remaining){
             if(sampled<=0)sampled=1024+Math.floor(Math.random()*2048)
             const n=Math.min(sampled,remaining),before=w.count()
-            const status=w.run(n)
+            const status=w.run(n,threads.id)
             sampled-=w.count()-before
             if(sampled<=0){
                 const pc=w.last()
@@ -1392,7 +1409,7 @@ export async function load(read,assets,options={}){
         let checkpoint=1000000
         try{
             while(w.count()<(options.d3dx?(options.longRun?120000000000:12000000000):400000000)){
-                const status=histogram?runSlice():w.run(10000)
+                const status=histogram?runSlice():w.run(10000,threads.id)
                 if(globalThis.BF2_TRACE && w.count()>=checkpoint){console.error(w.count(),hex(w.last()),recent().at(-1),[...fs.used].at(-1));checkpoint+=1000000}
                 if(status===1){
                     host()
@@ -1453,6 +1470,10 @@ export async function load(read,assets,options={}){
         if(histogram){
             options.profile.samples=[...histogram.values()].reduce((a,b)=>a+b,0)
             options.profile.top=[...histogram].sort((a,b)=>b[1]-a[1]).slice(0,128).map(([pc,n])=>[hex(pc),n])
+        }
+        for(const [key,counter] of fastCounters){
+            if(counter[0])calls[key]=(calls[key]||0)+counter[0]
+            counter[0]=0
         }
         records.push(rec)
         return reason==='returned'&&r[0]!==0

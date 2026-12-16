@@ -1,0 +1,52 @@
+// Minimal CPU fixture using the actual linked runtime, no PE or assets.
+import assert from 'node:assert/strict'
+import {readFileSync} from 'node:fs'
+const module=await WebAssembly.compile(readFileSync(process.argv[2]||'build/web/bf2fx.wasm'))
+const env=Object.create(Math)
+Object.assign(env,{ticks:()=>0,ldexp:(x,n)=>x*2**n,nextafterf:()=>{throw Error('unexpected import')}})
+const w=new WebAssembly.Instance(module,{env}).exports
+const bytes=new Uint8Array(w.memory.buffer,w.guest(),w.capacity())
+const view=new DataView(bytes.buffer,bytes.byteOffset,bytes.length)
+const regs=new Uint32Array(w.memory.buffer,w.regs(),9)
+const sp=0xeffff00,pc=0xff00000,a=0x3000,b=0x3100
+const put=(p,n)=>view.setUint32(p,n,true)
+const get=p=>view.getUint32(p,true)
+function call(kind,x=0,y=0,n=0,thread=1,ok=true){
+    const ptr=w.bind_fast(0,kind)
+    const hits=new Uint32Array(w.memory.buffer,ptr,1),before=hits[0]
+    w.enter(pc,sp)
+    put(sp,0xfdfff00)
+    if(kind===3)view.setFloat64(sp+4,x,true)
+    else{put(sp+4,x);put(sp+8,y);put(sp+12,n)}
+    assert.equal(w.run(100,thread),ok?0:1)
+    assert.equal(hits[0],before+Number(ok))
+    assert.equal(regs[8],ok?0xfdfff00:pc)
+    assert.equal(regs[4],sp+(ok?(kind>=13?8:4):0))
+    return regs[0]|0
+}
+assert.equal(call(1,65),97)
+assert.equal(call(2,122),90)
+call(3,-1.5)
+assert.equal(w.pop_float(),-2)
+assert.equal(call(4,a,0x141,7),a)
+assert.equal(call(5,a+2,a,7),a+2)
+assert.equal(call(11,a),9)
+bytes.set([97,97,66,0],b)
+assert.equal(call(6,a,b,2),-32)
+assert.equal(call(7,a,b),-1)
+assert.equal(call(8,a,b),-1)
+assert.equal(call(9,a,b,1),-1)
+assert.equal(call(10,a,b,2),0)
+assert.equal(call(12,0,0,0,5),5)
+bytes.fill(0,b,b+16);put(b+4,-1)
+assert.equal(call(13,b),1)
+assert.equal(call(13,b),1)
+assert.equal(get(b+8),2)
+call(13,b,0,0,2,false)
+call(14,b,0,0,2,false)
+call(14,b);call(14,b)
+assert.equal(get(b+12),0)
+assert.equal(get(b+4),0xffffffff)
+call(14,b,0,0,1,false)
+call(4,bytes.length-4,0,8,1,false)
+call(0,0,0,0,1,false)
