@@ -1,10 +1,11 @@
+import {effectCache} from './effects.mjs'
 import {archivePrefetch} from './archive_prefetch.mjs'
 import {assetReader} from './asset_cache.mjs'
 import {timing,clockBursts} from './timing.mjs'
 import {profiles,localAccount} from './profiles.mjs'
 import {load} from './boot.mjs'
 import {initialize} from './gpu.mjs'
-self.onmessage=async ({data:{canvas,threadedGPU,prefetch=true,play,benchmark,profileClock,sampleWorker,splitLoading,profileCPU,profileTime,costProfile,sceneCapture,continueAfterCapture,smoke,replayMode,d3dx,frameLimit,account,beforeReload,oman,control,longRun,audioEnabled}})=>{
+self.onmessage=async ({data:{canvas,threadedGPU,useEffects,prefetch=true,play,benchmark,profileClock,sampleWorker,splitLoading,profileCPU,profileTime,costProfile,sceneCapture,continueAfterCapture,smoke,replayMode,d3dx,frameLimit,account,beforeReload,oman,control,longRun,audioEnabled}})=>{
 try {
     const profile=profileCPU||profileTime?{time:!!profileTime,cost:!!costProfile,reads:0,bytes:0,readMs:0}:undefined
     const started=performance.now()
@@ -235,6 +236,7 @@ try {
         await yieldInput()
         return false
     }:null
+    const cachedEffects=useEffects?effectCache():null
     const store=await profiles()
     const list=await (await fetch("./index")).json()
     if(account){
@@ -292,11 +294,13 @@ try {
             return new Uint8Array(await response.arrayBuffer())
         })
     }
+    const effects=await cachedEffects
+    if(effects)startup.effects=effects.stats
     const vm=await load(async path=>{
         const response=await fetch('./'+path)
         if(!response.ok)throw Error(path+' '+response.status)
         return new Uint8Array(await response.arrayBuffer())
-    },{list,read},{gpu,profile,compiled,clockBursts:bursts,d3dx,frame,oman,longRun,profiles:store,audio:audioEnabled?sound=>postMessage({sound}):null})
+    },{list,read,effects},{gpu,profile,compiled,clockBursts:bursts,d3dx,frame,oman,longRun,profiles:store,audio:audioEnabled?sound=>postMessage({sound}):null})
     let audioRate=0
     self.onmessage=({data})=>{
         if(data.type==='audioReady')audioRate=data.sampleRate
@@ -308,6 +312,7 @@ try {
     for(const n of ['msvcp71.dll','Memory.dll','dice_py.dll','BF2.exe']){
         if(!await vm.execute(n))break
     }
+    await effects?.flush()
     const saved=await settings()
     store.close()
     postMessage({gpu:await gpu.verify(),profile,startup,benchResult,timing:control||frameLimit?times.report():undefined,browser:navigator.userAgent,frames,initial,saved,audioRate,calls:vm.calls,records:vm.records,imports:vm.imports,elapsed:vm.elapsed()})

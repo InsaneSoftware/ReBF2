@@ -1,4 +1,5 @@
-export function mount({list,read}){
+import {effectPath} from './effects.mjs'
+export function mount({list,read,effects}){
     function range(index,pos,size){
         const data=read(index,pos,size)
         if(!(data instanceof Uint8Array)||data.length!==size)throw Error('invalid asset range '+index)
@@ -29,6 +30,11 @@ export function mount({list,read}){
             spelling.set(parent,name);parent=parent.slice(0,parent.lastIndexOf('/'))
         }
     })
+    if(effects)for(const [key,data] of effects.entries){
+        if(!effectPath(key))throw Error('invalid shader path')
+        parents(key)
+        files.set(key,{size:data.length,data:data.slice()})
+    }
     // Export profile data separately from game files for reload tests.
     const profiles='c:/documents and settings/player/my documents/battlefield 2/profiles/'
     function profilePath(k){
@@ -66,7 +72,7 @@ export function mount({list,read}){
             if(!f||mode===2||mode===5){f={size:0,data:new Uint8Array()};files.set(k,f)}
             used.add(k)
             if(profilePath(k))parents(k)
-            return {f,pos:0,profile:profilePath(k),dirty:mode===2||mode===5}
+            return {f,pos:0,effect:effects&&effectPath(k)?k:null,profile:profilePath(k),dirty:mode===2||mode===5}
         },
         readByte(h){
             const {f,pos}=h

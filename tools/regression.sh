@@ -3,6 +3,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 node tests/files.mjs
+node tests/effect_cache.mjs
 node tests/d3d9.mjs
 python3 tests/regression.py
 python3 tools/menu.py

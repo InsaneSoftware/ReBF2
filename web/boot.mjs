@@ -169,6 +169,7 @@ export async function load(read,assets,options={}){
     function closeHandle(id){
         const file=handles.get(id)
         if(options.profiles&&file?.profile&&file.dirty)saving=options.profiles.write(fs.saveProfiles())
+        if(file?.effect&&file.dirty)assets.effects.save(file.effect,file.f.data)
         return handles.delete(id)
     }
     const start=performance.now()

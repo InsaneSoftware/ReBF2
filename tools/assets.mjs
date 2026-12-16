@@ -4,7 +4,7 @@ import {openSync,closeSync,readSync,readdirSync,statSync} from 'node:fs'
 import {homedir} from 'node:os'
 import {join} from 'node:path'
 export function assets(root=process.env.BF2_GAME||join(homedir(),'Downloads/Battlefield 2/Battlefield 2')){
-    const list=[],files=[]
+    const list=[],files=[],modified=[]
     function visit(dir){
         for(const e of readdirSync(join(root,dir),{withFileTypes:true})){
             const path=dir?dir+'/'+e.name:e.name
@@ -12,11 +12,14 @@ export function assets(root=process.env.BF2_GAME||join(homedir(),'Downloads/Batt
             if(dir==='mods'&&e.name.toLowerCase()!=='bf2')continue
             if(e.isDirectory()){visit(path);continue}
             if(!e.isFile()||/\.(dll|exe|asi|bat|cmd|reg)$/i.test(e.name))continue
-            files.push(join(root,path));list.push({path,size:statSync(files.at(-1)).size})
+            files.push(join(root,path))
+            const info=statSync(files.at(-1))
+            list.push({path,size:info.size})
+            modified.push(info.mtimeMs)
         }
     }
     visit('')
-    return {list,read(i,start,n){
+    return {list,modified,read(i,start,n){
         if(![i,start,n].every(x=>Number.isSafeInteger(x)&&x>=0)||n>4194304||!list[i]||start+n>list[i].size)throw Error('range')
         const fd=openSync(files[i],'r')
         try{
