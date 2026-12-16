@@ -61,6 +61,12 @@ try{
     assert.match(mixed.stderr,/different Wasm compiler options/)
     writeFileSync(cold,JSON.stringify({...common,launchToFirstFrameMs:1000,frames:[{}]}))
     assert.equal(JSON.parse(check(rows).stdout).wasmFlags,common.wasmFlags)
+    assert.equal(result.effectCache,undefined)
+    common.startup={effects:{restored:0,writes:1}}
+    writeFileSync(cold,JSON.stringify({...common,launchToFirstFrameMs:1000,frames:[{}]}))
+    common.startup.effects={restored:1,writes:0,readFiles:1}
+    assert.deepEqual(JSON.parse(check(rows).stdout).effectCache,
+        {launch:{restored:0,writes:1},game:common.startup.effects})
 }finally{
     rmSync(dir,{recursive:true,force:true})
 }

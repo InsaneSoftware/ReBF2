@@ -67,7 +67,12 @@ if(selection.readMs!=null&&join.readMs!=null){
         loadingBudget.archive={hits,synchronousBatches:fallback,waitMs}
     }
 }
+// Browser processes are independent. A cold launch can populate a
+// previously empty cache, so report the two initial conditions separately.
+const effectCache=launch.startup?.effects||game.startup?.effects?
+    {launch:launch.startup?.effects??null,game:game.startup?.effects??null}:undefined
 const result={
+    effectCache,
     wasmFlags:game.wasmFlags,launchToFirstFrameMs:launch.launchToFirstFrameMs,
     selectionToJoinMs:load,loadingBudget,gameplay,
     // Track the stretch goal separately from the existing 60 s gate.
