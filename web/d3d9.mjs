@@ -227,7 +227,7 @@ export function graphics({imports,alloc,get,put,view,guest,handles,wideStr,relea
                         if(!locked)return invalid
                         const {offset,n,flags}=locked
                         if(!(flags&16))gpu.command('UpdateBuffer',{resource_handle:ptr,destination_offset:offset,
-                            byte_count:n,lock_flags:flags},{blob:guest.slice(base+offset,base+offset+n)})
+                            byte_count:n,lock_flags:flags},{blob:guest.subarray(base+offset,base+offset+n)})
                         locked=null;return 0
                     }
                     case 13:

@@ -32,7 +32,7 @@ import {stateEncoder} from '../web/gpu.mjs'
 const protocol=require(root+'d9wg_protocol.js')
 const encodeState=stateEncoder(protocol)
 for(const schema of ['SetRenderState','SetSamplerState','SetTextureStageState','SetTexture',
-    'SetStreamSource','SetStreamSourceFreq','SetIndices','SetShader','SetVertexDeclaration','SetShaderConstantF']){
+    'SetStreamSource','SetStreamSourceFreq','SetIndices','SetShader','SetVertexDeclaration','SetShaderConstantF','DrawPrimitive','DrawIndexedPrimitive']){
     const fields=Object.keys(protocol.STRUCTS[schema].fields)
     const full=Object.fromEntries(fields.map((name,i)=>[name,-31+i]))
     const packet=encodeState(schema,full)
@@ -41,7 +41,7 @@ for(const schema of ['SetRenderState','SetSamplerState','SetTextureStageState','
     assert.deepEqual(packet.data,protocol.encode(schema,{}))
     assert.throws(()=>encodeState(schema,{missing:1}),/unknown field/)
 }
-assert.equal(encodeState('DrawIndexedPrimitive',{}),undefined)
+assert.equal(encodeState('DrawIndexedPrimitiveUP',{}),undefined)
 for(const length of [4,16,48,4096]){
     const values={device_handle:1,start_register:9,vector_count:1}
     const blob=new Uint8Array(length).fill(0xc7)
@@ -53,7 +53,7 @@ for(const length of [4,16,48,4096]){
 
 // Compare the real texture decoder with a contiguous capture packet and
 // split header/pixels. Include a non-zero source offset and cube face.
-import {dispatchTexture} from '../web/gpu.mjs'
+import {dispatchUpload} from '../web/gpu.mjs'
 for(const format of [21,22,0x31545844,0x35545844]){
     const compressed=format>22
     const pitch=compressed?(format===0x31545844?8:16):16
@@ -74,7 +74,21 @@ for(const format of [21,22,0x31545844,0x35545844]){
         stageTextureUpload(dest,bytes,layout,size){uploads.push([dest,bytes.slice(),layout,size])},
     })
     send('UpdateTexture',packet)
-    dispatchTexture(send,header,{blob})
+    dispatchUpload(send,'UpdateTexture',header,{blob})
     assert.equal(uploads.length,2)
     assert.deepEqual(uploads[0],uploads[1])
 }
+
+// An unaligned update must preserve the neighboring shadow bytes even
+// when the guest immediately reuses its lock memory.
+const shadow=new Uint8Array(16).fill(7),writes=[]
+Object.assign(executor,{
+    resources:new Map([[32,{shadow,gpuBuffer:4}]]),
+    stageBufferUpload(...args){writes.push(args)},
+})
+const blob=new Uint8Array([0,1,2,3,4,5,6,7]).subarray(2,6)
+dispatchUpload(send,'UpdateBuffer',protocol.encode('UpdateBuffer',{
+    resource_handle:32,destination_offset:3,byte_count:4,lock_flags:0x1000,
+}),{blob})
+blob.fill(0)
+assert.deepEqual(writes,[[4,0,new Uint8Array([7,7,7,2,3,4,5,7]),true]])

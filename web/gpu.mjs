@@ -27,16 +27,16 @@ export function directDispatch(executor,OP){
 
 // The backend consumes these setters synchronously and copies their
 // values into device state. Keep the wire layout, including zero padding.
-// Draws, asynchronous commands and recorded streams retain owned buffers.
+// Ordinary draws decode all fields synchronously. UP draws and captures retain owned buffers.
 export function stateEncoder(protocol){
     const plans=new Map()
     for(const schema of ['SetRenderState','SetSamplerState','SetTextureStageState','SetTexture',
         'SetStreamSource','SetStreamSourceFreq','SetIndices','SetShader','SetVertexDeclaration',
-        'SetShaderConstantF']){
+        'SetShaderConstantF','DrawPrimitive','DrawIndexedPrimitive']){
         const layout=protocol.STRUCTS[schema]
         if(!layout)continue
         const fields=Object.entries(layout.fields)
-        if(fields.some(([,f])=>f.type!=='uint32_t'||f.count!==1||f.bytes!==4))continue
+        if(fields.some(([,f])=>(f.type!=='uint32_t'&&f.type!=='int32_t')||f.count!==1||f.bytes!==4))continue
         plans.set(schema,{layout,fields,packets:new Map()})
     }
     return (schema,values,blob)=>{
@@ -87,12 +87,12 @@ export function presentQueue(executor){
     return {submit,drain,get inFlight(){return !!last}}
 }
 
-// The synchronous texture handler reads fields from the DataView and
-// pixels from bytes.byteOffset + data_offset. Its upload arena copies the
+// Synchronous texture and buffer handlers read fields from the DataView and
+// payloads from bytes.byteOffset + data_offset. Uploads copy the
 // source before returning. Captures still require one owned wire packet.
-export function dispatchTexture(dispatch,header,metadata){
+export function dispatchUpload(dispatch,name,header,metadata){
     const view=new DataView(header.buffer,header.byteOffset,header.byteLength)
-    dispatch('UpdateTexture',metadata.blob,metadata,view)
+    dispatch(name,metadata.blob,metadata,view)
 }
 
 export async function initialize(canvas,capture){
@@ -127,9 +127,10 @@ export async function initialize(canvas,capture){
             return
         }
         let data=globalThis.D9WGProtocol.encode(schema,fields)
-        if(!capture&&name==='UpdateTexture'&&metadata?.blob&&
-            !fields.data_offset&&fields.data_bytes===metadata.blob.byteLength)
-            return dispatchTexture(dispatch,data,metadata)
+        if(!capture&&metadata?.blob&&!fields.data_offset&&
+            (name==='UpdateTexture'&&fields.data_bytes===metadata.blob.byteLength||
+             name==='UpdateBuffer'&&fields.byte_count===metadata.blob.byteLength))
+            return dispatchUpload(dispatch,name,data,metadata)
         if(metadata?.blob){
             const payload=data,blob=metadata.blob
             data=new Uint8Array(payload.length+blob.length)
