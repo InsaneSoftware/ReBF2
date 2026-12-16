@@ -6,6 +6,7 @@ const [launchFile,gameFile]=process.argv.slice(2)
 const read=file=>JSON.parse(readFileSync(file))
 const launch=read(launchFile),game=read(gameFile)
 for(const run of [launch,game]){
+    assert.ok(!run.cpuSamples,'CPU sampling enabled in acceptance run')
     assert.deepEqual(run.gpu.errors,[])
     assert.equal(run.gpu.stats.shaderTranslationFailures,0)
     assert.equal(run.records.at(-1).reason,'frame limit')

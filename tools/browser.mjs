@@ -1,3 +1,4 @@
+import {workerSampler} from './worker_sampler.mjs'
 import {startupRanges} from '../web/asset_cache.mjs'
 import {output} from '../web/audio.mjs'
 import {omanControl} from './oman_control.mjs'
@@ -14,6 +15,10 @@ const threadedGPU=process.argv.includes('--render-worker')||
     (process.env.BF2_D3DX==='1'&&process.env.BF2_INLINE_GPU!=='1')
 const sceneCapture=process.argv.includes('--scene-capture')
 const benchmark=process.argv.includes('--benchmark')
+const sampleWorker=process.argv.includes('--sample-worker')
+if(sampleWorker&&(!benchmark||interactive||process.argv.some(a=>a.startsWith('--profile-'))))
+    throw Error('--sample-worker requires a standalone headless benchmark')
+let sampler,cpuSamples
 const spawnTest=benchmark||process.argv.includes('--spawn-test')
 const omanTest=sceneCapture||spawnTest||process.argv.includes('--oman-test')?omanControl(spawnTest,benchmark):null
 const control=!!omanTest||process.argv.includes('--control')
@@ -115,7 +120,7 @@ const server=createServer(async(req,res)=>{
             }
         }
         const canvas=view.transferControlToOffscreen()
-        w.postMessage({canvas,threadedGPU:${threadedGPU},play:${interactive},benchmark:${benchmark},splitLoading:${process.argv.includes('--split-loading')},profileCPU:${process.argv.includes('--profile-cpu')},profileTime:${costProfile||process.argv.includes('--profile-time')},costProfile:${costProfile},sceneCapture:${sceneCapture},continueAfterCapture:${spawnTest},audioEnabled:${offlineAudio||process.argv.includes('--audio')},longRun:${interactive||!!omanTest},control:${control},oman:${process.argv.includes('--oman')},beforeReload:${reloadTest}&&!previous,account:${!!omanTest||process.argv.includes('--account')},frameLimit:${frameLimit},d3dx:${process.env.BF2_D3DX==='1'},replayMode:${replay},smoke:${process.argv.includes('--gpu-test')}},[canvas])
+        w.postMessage({canvas,threadedGPU:${threadedGPU},play:${interactive},benchmark:${benchmark},sampleWorker:${sampleWorker},splitLoading:${process.argv.includes('--split-loading')},profileCPU:${process.argv.includes('--profile-cpu')},profileTime:${costProfile||process.argv.includes('--profile-time')},costProfile:${costProfile},sceneCapture:${sceneCapture},continueAfterCapture:${spawnTest},audioEnabled:${offlineAudio||process.argv.includes('--audio')},longRun:${interactive||!!omanTest},control:${control},oman:${process.argv.includes('--oman')},beforeReload:${reloadTest}&&!previous,account:${!!omanTest||process.argv.includes('--account')},frameLimit:${frameLimit},d3dx:${process.env.BF2_D3DX==='1'},replayMode:${replay},smoke:${process.argv.includes('--gpu-test')}},[canvas])
         const targets=previous?${JSON.stringify(afterClicks)}:${JSON.stringify(clicks)}
         const script=(${menuInput.toString()})(view,targets)
         function frame(data){
@@ -184,6 +189,7 @@ const server=createServer(async(req,res)=>{
             result.navigation=omanTest.history
             result.samples=samples
         }
+        if(cpuSamples)result.cpuSamples=cpuSamples
         if(frames)result.directory=frames
         if(result.beforeReload)result.beforeReload.directory=frames+'/before'
         sample()
@@ -198,6 +204,16 @@ const server=createServer(async(req,res)=>{
             if(path==='scene-stream')appendFileSync(frames+'/scene.bin.gz',gzipSync(Buffer.concat(parts),{level:1}))
             else writeFileSync(frames+'/'+path+'.rgba',Buffer.concat(parts))
             return res.end()
+        }
+        if(sampleWorker&&req.method==='POST'&&(path==='sample-start'||path==='sample-stop')){
+            try{
+                if(path==='sample-start')await sampler.start()
+                else cpuSamples=await sampler.stop()
+                return res.end()
+            }catch(error){
+                console.error(error)
+                return res.writeHead(500).end()
+            }
         }
         if(benchmark&&path==='bench-progress'&&req.method==='POST'){
             console.error('benchmark progress',Number(req.headers['x-frame']),Number(req.headers['x-age']))
@@ -273,8 +289,10 @@ const temporaryProfile=mkdtempSync(tmpdir()+'/bf2-worker-')
 launchTime=performance.now()
 chrome=spawn(process.env.CHROME||'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
     [...(interactive?[]:['--headless=new']),'--no-first-run','--disable-background-networking',
+    ...(sampleWorker?['--remote-debugging-pipe']:[]),
     '--user-data-dir='+temporaryProfile,'http://127.0.0.1:'+server.address().port+prefix],
-    {stdio:['ignore','ignore','inherit']})
+    {stdio:['ignore','ignore','inherit',...(sampleWorker?['pipe','pipe']:[])]})
+if(sampleWorker)sampler=workerSampler(chrome,'http://127.0.0.1:'+server.address().port+prefix+'worker.mjs')
 const sampling=setInterval(sample,memory.intervalMs)
 sampling.unref()
 chrome.once('exit',()=>{

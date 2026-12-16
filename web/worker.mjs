@@ -3,7 +3,7 @@ import {timing} from './timing.mjs'
 import {profiles,localAccount} from './profiles.mjs'
 import {load} from './boot.mjs'
 import {initialize} from './gpu.mjs'
-self.onmessage=async ({data:{canvas,threadedGPU,play,benchmark,splitLoading,profileCPU,profileTime,costProfile,sceneCapture,continueAfterCapture,smoke,replayMode,d3dx,frameLimit,account,beforeReload,oman,control,longRun,audioEnabled}})=>{
+self.onmessage=async ({data:{canvas,threadedGPU,play,benchmark,sampleWorker,splitLoading,profileCPU,profileTime,costProfile,sceneCapture,continueAfterCapture,smoke,replayMode,d3dx,frameLimit,account,beforeReload,oman,control,longRun,audioEnabled}})=>{
 try {
     const profile=profileCPU||profileTime?{time:!!profileTime,cost:!!costProfile,reads:0,bytes:0,readMs:0}:undefined
     const started=performance.now()
@@ -90,6 +90,10 @@ try {
     const yieldInput=()=>globalThis.scheduler?.yield?.()??new Promise(done=>setTimeout(done,0))
     let presented=0,sceneFrames=0,benchAt=0,benchResult
     let selectionFrame
+    async function sample(stage){
+        const response=await fetch('./sample-'+stage,{method:'POST'})
+        if(!response.ok)throw Error('CPU sampler '+stage+' failed')
+    }
     const cadence=timing(0)
     const frame=control?async ex=>{
         const number=ex.stats.presents
@@ -110,6 +114,7 @@ try {
             else if(age<300)postMessage({frame:{number,cursor,clicks:[]}})
             if(age===300){
                 if(profile){vm.measure("deploy");gpu.recordStats?.()}
+                if(sampleWorker)await sample('start')
                 benchResult={from:number,start:performance.now(),steps:vm.steps(),draws:ex.stats.indexedDrawCalls}
             }
             if(age>=300){
@@ -123,6 +128,7 @@ try {
                     steps:vm.steps()-benchResult.steps,draws:ex.stats.indexedDrawCalls-benchResult.draws,
                     ...cadence.report()}
                 delete benchResult.firstPresentMs
+                if(sampleWorker)await sample('stop')
                 const {pixels}=await import('./replay.mjs')
                 await fetch('./frame-0',{method:'POST',body:await (gpu.pixels?gpu.pixels():pixels(ex.device,ex.backBufferTexture))})
                 return true

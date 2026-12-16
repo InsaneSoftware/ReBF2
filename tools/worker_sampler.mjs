@@ -1,0 +1,92 @@
+// Optional CPU sampling over private pipes to our own benchmark child.
+// No debugging port, global discovery or script evaluation is needed.
+export function workerSampler(child,url){
+    const [input,output]=child.stdio.slice(3)
+    const pending=new Map()
+    let next=0,buffer='',session
+    let page,workerSession
+    output.setEncoding('utf8')
+    output.on('data',chunk=>{
+        buffer+=chunk
+        for(let end;(end=buffer.indexOf('\0'))>=0;){
+            const msg=JSON.parse(buffer.slice(0,end))
+            buffer=buffer.slice(end+1)
+            if(msg.sessionId===page&&msg.method==='Target.attachedToTarget'&&
+                msg.params.targetInfo.type==='worker'&&msg.params.targetInfo.url===url)
+                workerSession=msg.params.sessionId
+            const job=pending.get(msg.id)
+            if(!job)continue
+            pending.delete(msg.id)
+            clearTimeout(job.timer)
+            if(msg.error)job.reject(Error(msg.error.message))
+            else job.resolve(msg.result)
+        }
+    })
+    function fail(e){
+        for(const job of pending.values()){
+            clearTimeout(job.timer)
+            job.reject(e)
+        }
+        pending.clear()
+    }
+    input.on('error',fail)
+    output.on('error',fail)
+    output.on('close',()=>fail(Error('sampling pipe closed')))
+    function send(method,params={},sessionId=session){
+        const id=++next
+        return new Promise((resolve,reject)=>{
+            const timer=setTimeout(()=>{
+                pending.delete(id)
+                reject(Error('profiler timeout '+method))
+            },30000)
+            pending.set(id,{resolve,reject,timer})
+            input.write(JSON.stringify({id,sessionId,method,params})+'\0')
+        })
+    }
+    async function start(){
+        if(session)throw Error('already sampling')
+        const {targetInfos}=await send('Target.getTargets',{filter:[{type:'page'},{exclude:true}]})
+        const pages=targetInfos.filter(t=>t.type==='page'&&t.url===new URL('.',url).href)
+        if(pages.length!==1)throw Error('expected exactly one local benchmark page')
+        page=(await send('Target.attachToTarget',{targetId:pages[0].targetId,flatten:true})).sessionId
+        workerSession=undefined
+        await send('Target.setAutoAttach',{autoAttach:true,waitForDebuggerOnStart:false,flatten:true,
+            filter:[{type:'worker'},{exclude:true}]},page)
+        if(!workerSession)throw Error('local benchmark worker unavailable')
+        session=workerSession
+        await send('Profiler.enable')
+        await send('Profiler.setSamplingInterval',{interval:250})
+        await send('Profiler.start')
+    }
+    async function stop(){
+        if(!session)throw Error('not sampling')
+        const {profile}=await send('Profiler.stop')
+        await send('Profiler.disable')
+        const sessionId=page
+        session=undefined
+        await send('Target.detachFromTarget',{sessionId})
+        return summarize(profile)
+    }
+    return {start,stop}
+}
+
+export function summarize({nodes,samples,startTime,endTime}){
+    const byId=new Map(nodes.map(n=>[n.id,n.callFrame]))
+    const counts=new Map(),totals={},wasmGroups={}
+    for(const id of samples){
+        const frame=byId.get(id)
+        if(!frame)throw Error('unknown CPU sample')
+        const {functionName:name,url}=frame
+        const kind=(url.startsWith('wasm:')||url.endsWith('.wasm'))?'wasm':url?'js':'runtime'
+        totals[kind]=(totals[kind]??0)+1
+        if(kind==='wasm'){
+            const group=['bf2_hot_','bf2_extra_','group_','fn_'].find(prefix=>name.includes(prefix))??'other'
+            wasmGroups[group]=(wasmGroups[group]??0)+1
+        }
+        const key=kind+' '+name
+        if(!counts.has(key))counts.set(key,{name,kind,count:0})
+        counts.get(key).count++
+    }
+    return {durationMs:(endTime-startTime)/1000,samples:samples.length,totals,wasmGroups,
+        top:[...counts.values()].sort((a,b)=>b.count-a.count).slice(0,256)}
+}
