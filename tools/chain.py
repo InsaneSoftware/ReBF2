@@ -155,6 +155,73 @@ def local_x87(body):
     return decl+body[:first]+'\n'.join(lines+stores)+body[last:]
 
 
+# Fuse a hot run of direct branches under one budget and stack guard.
+# Reuse the translated operations verbatim. On any side exit, commit only
+# the prefix actually executed, and resume at the real branch target.
+trace_edge = re.compile(r'c->eip = 0x[0-9a-f]+u; recomp_jump\(c, (0x[0-9a-f]+)u\); return;')
+trace_calls = set('if rd8 rd16 rd32 rd64 wr8 wr16 wr32 wr64 parity8'.split())
+trace_sp = re.compile(r'c->r\[4\] (?:\+=|-=) 4;')
+
+
+def trace_block(body):
+    code = re.sub(r'/\*.*?\*/','',body).strip()
+    edges = list(trace_edge.finditer(code))
+    if not edges or edges[-1].end()!=len(code) or len(code)>3000:
+        return None
+    plain = trace_edge.sub('',code)
+    if (re.search(r'\b(return|while|do|switch|goto|for|break|continue)\b|#|c->(?!r\[[0-7]\]|eflags_)',plain)
+            or set(_fp_calls.findall(plain))-trace_calls):
+        return None
+    # Keep cascaded indexed memory accesses on the original path. Folding
+    # both address calculations into one trace can change pointer wrapping
+    # on sentinel inputs in the generated C++ memory accessors.
+    if len(re.findall(r'\b(?:rd|wr)\d+\([^;\n]*?c->r\[\d\] \* [1248]u',plain))>=2:
+        return None
+    # Every ESP write must be a literal push/pop. Ignore read-only uses.
+    rest = trace_sp.sub('',plain)
+    if re.search(r'c->r\[4\]\s*(?:[+*/%&|^<>-]*=(?!=)|\+\+|--)|(?:\+\+|--|&)c->r\[4\]',rest):
+        return None
+    return code, {int(e[1],16) for e in edges}, 4*len(trace_sp.findall(plain))
+
+
+def hot_traces(group,hints,shortcuts):
+    bodies = {int(m[1],16):trace_block(m[2]) for m in group if m[1] not in shortcuts}
+    links = {}
+    for pc,item in bodies.items():
+        if not item:continue
+        targets = hints.get(pc,())
+        if targets and targets[0] in item[1] and targets[0] in bodies:
+            links[pc]=targets[0]
+    used=set()
+    traces={}
+    def path(start):
+        chain=[]
+        while start in links and start not in chain and start not in used and len(chain)<5:
+            chain.append(start)
+            start=links[start]
+        return chain
+    for start in sorted(links,key=lambda k:-len(path(k))):
+        pcs=path(start)
+        if len(pcs)<2:continue
+        used.update(pcs)
+        slack=sum(bodies[p][2] for p in pcs)
+        parts=[f'if (!fault && bf2_left>={len(pcs)} && c->r[4]>=GUEST_STACK_TOP-GUEST_STACK_SIZE+{slack} && c->r[4]<=GUEST_STACK_TOP-{slack}) {{']
+        for i,pc in enumerate(pcs):
+            def edge(m):
+                target=int(m[1],16)
+                if target==links[pc] and i+1<len(pcs):
+                    return f'goto hot_{pc:08x};'
+                commit=f'bf2_left-={i+1}; c->eip=last_pc={m[1]}u; goto L{target:08x};'
+                if target not in bodies:
+                    commit=f'bf2_left-={i}; last_pc=0x{pc:08x}u; c->eip={m[1]}u; return;'
+                return '{'+commit+'}'
+            parts.extend(['{',trace_edge.sub(edge,bodies[pc][0]),'}'])
+            if i+1<len(pcs):parts.append(f'hot_{pc:08x}:')
+        parts.append('}')
+        traces[f'{start:08x}']='\n'.join(parts)+'\n'
+    return traces
+
+
 def chain(source, manifest=None, groups=None, hints=None, external=False, public_sizes=None, owner_prefix=None):
     prefix, boundary, lookup = source.partition('using Block = void(*)(X86*);')
     matches = list(block.finditer(prefix))
@@ -194,6 +261,7 @@ def chain(source, manifest=None, groups=None, hints=None, external=False, public
                     leaves[leaf[1]]=code
         # Private copies in a later group may lack a prefix's final label.
         local_shortcuts = {**shortcuts, **verified_prefixes(group)}
+        traces = hot_traces(group,hints,local_shortcuts) if hints else {}
         result.append(f'{linkage}void {owner}(X86 *RECOMP_CTX c) {{\nswitch(c->eip){{\n')
         for m in group[:public]:
             owners[m[1]] = owner
@@ -241,6 +309,7 @@ def chain(source, manifest=None, groups=None, hints=None, external=False, public
                 if targets:
                     body = body.replace('recomp_return(c); return;',
                                         'recomp_return(c); '+predict('c->eip')+'return;')
+            body = traces.get(m[1],'') + body
             result.append(f'L{m[1]}: {{\n{body}return;\n}}\n')
         result.append('}\n')
     if external:
