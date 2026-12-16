@@ -196,6 +196,13 @@ with tempfile.TemporaryDirectory(dir=out) as tmp:
          '-sINITIAL_MEMORY=33554432',
          '-sEXPORTED_FUNCTIONS=_malloc,_free,_adler32,_inflateInit2_,_inflate,_inflateEnd,_deflateInit2_,_deflate,_deflateEnd,_zlibVersion',
          *[src/'zlib'/(s+'.c') for s in codec.split()],'-o',work/'codec.wasm'], check=True)
-    for name in ('bf2fx.wasm','codec.wasm'):
+    # Optional SIMD stays separate so the main module still loads on
+    # browsers without SIMD. Reserve page zero for the linked runtime.
+    run(['emcc',root/'runtime/vertex_compare.c','-O3','-msimd128','-c',
+         '-o',work/'vertex.o'],check=True)
+    run(['wasm-ld','--no-entry','--strip-all','--export-memory','-z','stack-size=0',
+         '--initial-memory=65536','--max-memory=16842752',work/'vertex.o',
+         '-o',work/'vertex.wasm'],check=True)
+    for name in ('bf2fx.wasm','codec.wasm','vertex.wasm'):
         (work/name).replace(out/name)
         print(name, (out/name).stat().st_size)

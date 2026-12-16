@@ -11,9 +11,10 @@
 ```
 
 需要 Python 3.9+ 和 emsdk。可用 JOBS=3 限制并发。构建只读取本项目的
-`runtime/driver.cpp`、构建脚本、数字跳转提示及 `generated/client/src` 中的 C/C++、头文件和清单。
-它会校验源码快照，从空对象目录编译，写入 `build/web/bf2fx.wasm` 和
-`build/web/codec.wasm`，退出时清理临时对象。无需 EXE、DLL、PE 镜像、旧对象、
+`runtime/driver.cpp`、`runtime/vertex_compare.c`、构建脚本、数字跳转提示及 `generated/client/src` 中的 C/C++、头文件和清单。
+它会校验源码快照，从空对象目录编译，写入 `build/web/` 下的
+`bf2fx.wasm`、`codec.wasm` 和 `vertex.wasm`，退出时清理临时对象。
+顶点比较模块缺失或浏览器不支持 Wasm SIMD 时，渲染队列使用 JavaScript 逐字比较。无需 EXE、DLL、PE 镜像、旧对象、
 安装目录或相邻 MapleStory 工程。无需运行下面的 S0–S2。
 
 当前源码清单匹配时，默认构建会采用 `tools/hot_groups.json` 中的数字地址分组。
