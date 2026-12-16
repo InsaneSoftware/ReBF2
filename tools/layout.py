@@ -119,7 +119,12 @@ def link_returns(rows, bodies):
 
 def generate(paths, layout):
     copies={}
+    preferred=set()
     if isinstance(layout,dict):
+        for pc in layout.get('preferred',[]):
+            if type(pc) is not int or pc in preferred:
+                raise ValueError('invalid entry hint')
+            preferred.add(pc)
         for owner,edges in layout['copies']:
             if type(owner) is not int or owner in copies or not isinstance(edges,list):
                 raise ValueError('invalid copy owner')
@@ -138,6 +143,8 @@ def generate(paths, layout):
         labels = {row[0] for row in group}
         if any(pc not in labels for row in group for pc in row[1:]):
             raise ValueError('target outside hot group')
+    if not preferred<=wanted or any(sum(row[0] in preferred for row in group)>1 for group in layout):
+        raise ValueError('unknown or ambiguous entry hint')
     # Only the original entries are globally addressable. Private targets
     # are visible through guarded in-function edges, never via hot_lookup.
     expanded=[]
@@ -183,7 +190,7 @@ def generate(paths, layout):
         source += ''.join(bodies[row[0]] for group in chunk for row in group)
         source += 'using Block = void(*)(X86*);\n'
         yield chain(source, groups=[len(g) for g in chunk], hints=links, external=True,
-                    public_sizes=[len(g) for g in layout[pos:pos+32]])
+                    public_sizes=[len(g) for g in layout[pos:pos+32]], preferred=preferred)
     # A switch over thousands of sparse PC labels can exhaust V8's
     # compilation zone. Use a bounded, immutable table on cache misses.
     bits = max(1, (2*len(wanted)).bit_length())

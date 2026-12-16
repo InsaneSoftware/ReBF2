@@ -474,7 +474,7 @@ def return_prediction(label, forward):
             f'--bf2_left; last_pc=0x{dest}u; goto L{dest}; }} ')
 
 
-def chain(source, manifest=None, groups=None, hints=None, external=False, public_sizes=None, owner_prefix=None):
+def chain(source, manifest=None, groups=None, hints=None, external=False, public_sizes=None, owner_prefix=None, preferred=()):
     prefix, boundary, lookup = source.partition('using Block = void(*)(X86*);')
     matches = list(block.finditer(prefix))
     if not matches or not boundary or block.sub('', prefix).strip() != '#include "x86.h"\n#include "intrinsics.h"':
@@ -513,7 +513,13 @@ def chain(source, manifest=None, groups=None, hints=None, external=False, public
         local_shortcuts = {**shortcuts, **verified_prefixes(group)}
         traces = hot_traces(group,hints,local_shortcuts) if hints else {}
         forward = forwarding_jumps(group,local_shortcuts) if hints else {}
-        result.append(f'{linkage}void {owner}(X86 *RECOMP_CTX c) {{\nswitch(c->eip){{\n')
+        selector='c->eip'
+        if preferred:
+            for m in group[:public]:
+                if int(m[1],16) in preferred:
+                    selector=f'__builtin_expect(c->eip,0x{m[1]}u)'
+                    break
+        result.append(f'{linkage}void {owner}(X86 *RECOMP_CTX c) {{\nswitch({selector}){{\n')
         for m in group[:public]:
             owners[m[1]] = owner
             result.append(f'case 0x{m[1]}: goto L{m[1]};\n')

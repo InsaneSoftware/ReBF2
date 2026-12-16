@@ -138,3 +138,21 @@ assert prefix_pcs('3431 006dc860')==['00c03431','006dc860']
 for head in [0x6dc860,0x4df210,0xc03431]:
     plan=extend([[[1]],[[head]]],Counter({(1,head):10}),{1:'',head:''})
     assert plan['copies']==[]
+
+# An entry hint changes only the switch selector, never the public cases
+# or the lookup table. Private copies cannot become public through a hint.
+with TemporaryDirectory() as folder:
+    src=Path(folder)/'hint.cpp'
+    src.write_text(sample)
+    plan=dict(groups=[[[4096],[4098]]],copies=[])
+    plain,table=generate([src],plan)
+    fast,fast_table=generate([src],dict(plan,preferred=[4098]))
+    assert fast_table==table
+    assert fast==plain.replace('switch(c->eip)','switch(__builtin_expect(c->eip,0x00001002u))')
+    for invalid in ([0],[4096.0],[4096,4096],[4096,4098]):
+        try:
+            list(generate([src],dict(plan,preferred=invalid)))
+        except ValueError:
+            pass
+        else:
+            raise AssertionError('invalid hint')
