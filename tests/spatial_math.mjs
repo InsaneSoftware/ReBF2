@@ -42,6 +42,18 @@ function runtime(file){
             float(a+8,-0.9)
             float(a+12,mode==='equal'?0:i===mode?1000:2)
         }
+        if(typeof mode==='string'&&mode.includes(':')){
+            const [kind,index]=mode.split(':')
+            const addr=base+Number(index)*16
+            if(kind==='nan')put(addr+12,0x7fa00001)
+            if(kind==='inf')put(addr+12,0x7f800000)
+            if(kind==='overflow'){put(addr+8,0x7f7fffff);float(point+8,4)}
+            // A later NaN must never be compared after an earlier rejection.
+            if(kind==='skip'){
+                float(addr+12,1000)
+                put(base+16*({4:5,5:0,0:1,1:2,2:3})[index]+12,0x7fa00001)
+            }
+        }
         if(mode==='nan')put(base+84,0x7fa00001)
         if(mode==='threshold')put(s+8,0x7fc12345)
         if(mode==='infinity')put(base+32,0xff800000)
@@ -62,7 +74,7 @@ function runtime(file){
             w.run(6,1)
         }
         const ms=performance.now()-t
-        assert.equal(w.last(),mode===4?0x6dc93e:0x6dc929)
+        assert.equal(w.last(),typeof mode==='number'?0x6dc93e:0x6dc929)
         return ms
     }
     const matrixPC=0x6d9840
@@ -98,8 +110,9 @@ function runtime(file){
 }
 const vms=process.argv.slice(2,4).map(runtime)
 let cases=0
+const special=['nan','inf','overflow','skip'].flatMap(kind=>[4,5,0,1,2].map(i=>kind+':'+i))
 for(let top=0;top<8;top++)for(let bits=0;bits<16;bits++)
-for(const mode of ['pass','equal','nan','threshold','infinity','overflow','tiny','object','point',0,1,2,4,5]){
+for(const mode of ['pass','equal','nan','threshold','infinity','overflow','tiny','object','point',0,1,2,4,5,...special]){
     for(const n of [1,2,3,4,5,6,7,8,9]){
         const s=sp-(top*3)
         const states=vms.map(vm=>vm.test(top,0x7f|(bits<<8),mode,n,s))
@@ -112,7 +125,7 @@ for(const offset of [0,24,27,28,29,44]){
     cases++
 }
 console.log(cases,'plane test snapshots matched')
-if(process.argv.includes('--bench'))for(const [cw,mode] of [[0x37f,'pass'],[0x7f,'pass'],[0x37f,4]]){
+if(process.argv.includes('--bench'))for(const [cw,mode] of [[0x37f,'pass'],[0x7f,'pass'],...[4,5,0,1,2].map(mode=>[0x37f,mode])]){
     const times=[[],[]]
     for(let i=0;i<19;i++)for(const j of [i%2,1-i%2]){
         const ms=vms[j].bench(cw,mode)

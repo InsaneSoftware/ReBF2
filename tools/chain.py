@@ -885,7 +885,7 @@ directory_return = """
 # the outgoing flags. The final block is charged but still runs normally.
 # Require every block, including both sides of a branch, in this group.
 prefixes = [
-    # Five ordered plane tests. Only commit the complete fallthrough.
+    # Five ordered plane tests. Commit through the first ordered rejection.
     # A NaN at any multiply/add propagates to the comparison, so we can
     # defer invalid-operation handling to the original path on failure.
     ('006dc860 006dc892 006dc8bb 006dc8df 006dc904 006dc929', 5, 28,
@@ -905,32 +905,36 @@ prefixes = [
                     last=round(x*rdf32(obj+at));
                     return round(round(sum+last)+rdf32(obj+at+12));
                 };
-                double d4=dot(64); if (!(d4<=threshold)) return false;
-                double d5=dot(80); if (!(d5<=threshold)) return false;
-                double d0=dot(0);  if (!(d0<=threshold)) return false;
-                double d1=dot(16); if (!(d1<=threshold)) return false;
-                double d2=dot(32); if (!(d2<=threshold)) return false;
+                double d4=dot(64),d5=0,d0=0,d1=0,d2=0,value=d4;
+                if (!(value<=threshold)) rejected=1;
+                else if (!((value=d5=dot(80))<=threshold)) rejected=2;
+                else if (!((value=d0=dot(0))<=threshold)) rejected=3;
+                else if (!((value=d1=dot(16))<=threshold)) rejected=4;
+                else if (!((value=d2=dot(32))<=threshold)) rejected=5;
+                // Unordered comparisons need the original x87 exception path.
+                if (rejected && !(value>threshold)) return false;
                 wr32(sp-4,c->r[5]);
                 wrf32(sp-20,fto_float(c,d4));
-                wrf32(sp-16,fto_float(c,d5));
-                wrf32(sp-28,fto_float(c,d0));
-                wrf32(sp-24,fto_float(c,d1));
-                wrf32(sp-12,fto_float(c,d2));
+                if (!rejected || rejected>=2) wrf32(sp-16,fto_float(c,d5));
+                if (!rejected || rejected>=3) wrf32(sp-28,fto_float(c,d0));
+                if (!rejected || rejected>=4) wrf32(sp-24,fto_float(c,d1));
+                if (!rejected || rejected>=5) wrf32(sp-12,fto_float(c,d2));
                 // The last two popped doubles are visible in CPU snapshots.
                 unsigned i=(c->fpu_top-1)&7u,j=(c->fpu_top-2)&7u;
-                c->st[i]=d2; c->st[j]=last;
+                c->st[i]=value; c->st[j]=last;
                 c->st_bits[i]=c->st_bits[j]=0;
                 c->st_exact[i]=c->st_exact[j]=0;
                 c->fpu_tag|=(3u<<(2*i))|(3u<<(2*j));
-                fcom(c,d2,threshold);
+                fcom(c,value,threshold);
                 c->r[0]=(c->r[0]&0xffff0000u)|fstsw(c);
                 c->r[2]=point;
                 c->r[4]=sp-28;
                 c->r[5]=sp-4;
-                // TEST AH,41h sees exactly one set bit for less/equal.
+                // TEST AH,41h sees zero for greater, one bit for less/equal.
                 // It leaves AF from the frame allocation SUB untouched.
                 c->eflags_af=(((sp-4)^24u^(sp-28))>>4)&1u;
-                c->eflags_cf=c->eflags_of=c->eflags_zf=c->eflags_sf=c->eflags_pf=0;
+                c->eflags_cf=c->eflags_of=c->eflags_sf=0;
+                c->eflags_zf=c->eflags_pf=rejected!=0;
                 return true;
             };
             if (c->fpu_cw&0x300u)
@@ -1042,14 +1046,28 @@ def verified_prefixes(group):
             continue
         if sha256(''.join(bodies[pc] for pc in pcs).encode()).hexdigest()!=digest:
             continue
+        declaration=side_exit=''
+        if pcs[0]=='006dc860':
+            if '006dc93e' not in bodies:
+                continue
+            declaration='unsigned rejected=0;'
+            # The first block is charged on entry. Charge the remaining
+            # tests and the actual failure epilogue, never the skipped tests.
+            side_exit="""
+        if (rejected) {
+            bf2_left-=rejected;
+            c->eip=last_pc=0x6dc93eu;
+            goto L006dc93e;
+        }"""
         result[pcs[0]] = f"""
+    {declaration}
     if (!fault && bf2_left>={cost} && c->r[4]>=GUEST_STACK_TOP-GUEST_STACK_SIZE+{stack} &&
         c->r[4]<=GUEST_STACK_TOP && [&](){{
             constexpr unsigned limit=0x40000000u;
             unsigned sp=c->r[4],obj=c->r[1];
 {code}
             return true;
-        }}()) {{
+        }}()) {{{side_exit}
         bf2_left-={cost};
         c->eip=last_pc=0x{pcs[-1]}u;
         goto L{pcs[-1]};
