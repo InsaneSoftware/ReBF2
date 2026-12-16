@@ -52,6 +52,7 @@ const colors=new Set([21,22,23,25,26,32,33,35,36,111,112,113,114,115,116])
 const depths=new Set([75,77,80])
 const textures=new Set([...colors,28,50,51,60,63,0x31545844,0x33545844,0x35545844])
 export function graphics({imports,alloc,get,put,view,guest,handles,wideStr,release,gpu,recordShader}){
+    const constantWrites={submitted:0,redundant:0}
     const objects=new Map(),methods=new Map(),tables=new Map(),events=[]
     function object(type,names,words,run){
         const ptr=alloc(4)
@@ -510,6 +511,22 @@ export function graphics({imports,alloc,get,put,view,guest,handles,wideStr,relea
         }
         let recording=null
         const current=new Map()
+        // Each register points at the most recent owned range containing
+        // it. A partial write replaces just those slots, including Apply.
+        const constants=new Map()
+        function bankFor(name){
+            let bank=constants.get(name)
+            if(!bank)constants.set(name,bank=[])
+            return bank
+        }
+        function unchanged(bank,first,count,address,stride){
+            const old=bank[first]
+            if(!old||old.fields.start_register!==first||old.fields.vector_count!==count)return false
+            for(let i=1;i<count;i++)if(bank[first+i]!==old)return false
+            const bytes=old.meta.blob
+            for(let i=0;i<count*stride;i++)if(bytes[i]!==guest[address+i])return false
+            return true
+        }
         for(const name of ["SetPixelShader","SetVertexShader","SetVertexDeclaration"]){
             const fields=name==="SetVertexDeclaration"?{declaration_handle:0}:{shader_handle:0}
             current.set(name+"/////",{name,fields})
@@ -539,6 +556,7 @@ export function graphics({imports,alloc,get,put,view,guest,handles,wideStr,relea
             bound.clear()
             for(const entry of current.values())if(entry.ref)drop(entry.ref)
             current.clear()
+            constants.clear()
             for(const [k,v] of initial)current.set(k,v)
             pp.splice(0,14,...request)
             gpu.command('Reset',{old_device_handle:id,new_device_handle:id,hwnd:pp[7]||window,
@@ -555,7 +573,9 @@ export function graphics({imports,alloc,get,put,view,guest,handles,wideStr,relea
         }
         function apply(key,entry){
             gpu.command(entry.name,{device_handle:id,...entry.fields},entry.meta)
-            replace(current,key,entry)
+            if(entry.fields.vector_count&&key.includes("ShaderConstant")){
+                bankFor(entry.name)[entry.fields.start_register]=entry
+            }else replace(current,key,entry)
         }
         function block(out){
             if(!recording||!out)return invalid
@@ -567,18 +587,20 @@ export function graphics({imports,alloc,get,put,view,guest,handles,wideStr,relea
                     if(recording)return invalid
                     if(i===4){
                         for(const key of entries.keys()){
-                            let entry=current.get(key)
+                            const recorded=entries.get(key)
+                            const constant=key.includes("ShaderConstant")
+                            let entry=constant?bankFor(recorded.name)[recorded.fields.start_register]:current.get(key)
                             // Live constant writes can span multiple registers.
                             // Capture only the register named by this block,
                             // even after partial overwrites of the original range.
-                            if(entry?.fields.vector_count>1&&key.includes("ShaderConstant")){
-                                const {name,fields}=entries.get(key)
+                            if(constant&&entry?.fields.vector_count>1){
+                                const {name,fields}=recorded
                                 const stride=name.endsWith('B')?4:16
                                 const at=(fields.start_register-entry.fields.start_register)*stride
                                 entry={name,fields,meta:{blob:entry.meta.blob.slice(at,at+stride)}}
                             }
-                            if(!entry&&key.includes("ShaderConstant")){
-                                const {name,fields,meta}=entries.get(key)
+                            if(!entry&&constant){
+                                const {name,fields,meta}=recorded
                                 entry={name,fields,meta:{blob:new Uint8Array(meta.blob.length)}}
                             }
                             if(!entry)throw Error('uncaptured initial state '+key)
@@ -609,11 +631,17 @@ export function graphics({imports,alloc,get,put,view,guest,handles,wideStr,relea
                 const bytes=name.endsWith('B')?4:16
                 if(!b||b+c*bytes>guest.length)return invalid
                 if(!recording&&c>0&&c<=256){
+                    const bank=bankFor(name)
+                    if(!gpu.capturing&&unchanged(bank,a,c,b,bytes)){
+                        constantWrites.redundant++
+                        return 0
+                    }
+                    constantWrites.submitted++
                     const fields={start_register:a,vector_count:c}
                     const meta={blob:guest.slice(b,b+c*bytes)}
                     submit(name,fields,meta)
                     const entry={name,fields,meta}
-                    for(let k=0;k<c;k++)current.set(name+'/////'+(a+k),entry)
+                    for(let k=0;k<c;k++)bank[a+k]=entry
                 }else{
                     for(let k=0;k<c;k++)send({start_register:a+k,vector_count:1},{blob:guest.slice(b+k*bytes,b+(k+1)*bytes)})
                 }
@@ -821,5 +849,5 @@ export function graphics({imports,alloc,get,put,view,guest,handles,wideStr,relea
             return to.unlock(to.level,to.face)
         }finally{release(locked)}
     }
-    return {object,objects,invoke,create,events,coCreate,modes,copySurface,shouldYield(){const v=poll;poll=false;return v}}
+    return {object,objects,invoke,create,events,constantWrites,coCreate,modes,copySurface,shouldYield(){const v=poll;poll=false;return v}}
 }

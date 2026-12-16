@@ -130,5 +130,5 @@ export async function initialize(canvas,capture){
         return {surfaces,errors,features:executor.deviceFeatures,
             stats:{shadersTranslated,shaderTranslationFailures,drawCalls,indexedDrawCalls,presents}}
     }
-    return {create,command,verify,executor,takePending(){const p=pending;pending=null;return p}}
+    return {create,command,verify,executor,capturing:!!capture,takePending(){const p=pending;pending=null;return p}}
 }

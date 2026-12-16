@@ -6,8 +6,9 @@ const get=p=>view.getUint32(p,true),put=(p,v)=>view.setUint32(p,v,true)
 const handles=new Map([[1,{width:800,height:624,clientHeight:600}]])
 let fields
 const commands=[]
+const gpu={create:f=>{fields=f},command:(op,fields,meta)=>commands.push({op,fields,meta})}
 const video=graphics({guest,view,get,put,imports,handles,alloc:n=>{heap+=n;return heap-n},
-    release:()=>{},gpu:{create:f=>{fields=f},command:(op,fields,meta)=>commands.push({op,fields,meta})}})
+    release:()=>{},gpu})
 function call(ptr,slot,...args){
     const pc=get(get(ptr)+4*slot)
     const result=video.invoke(pc,i=>[ptr,...args][i])
@@ -125,6 +126,15 @@ for(const [slot,stride] of [[94,16],[96,16],[98,4],[109,16],[111,16],[113,4]]){
     assert.equal(commands.length,start+1)
     assert.equal(commands.at(-1).fields.vector_count,4)
     assert.equal(commands.at(-1).meta.blob.length,4*stride)
+    // Only a byte-identical repetition of the current range is redundant.
+    assert.equal(call(device,slot,2,at,4),0)
+    assert.equal(commands.length,start+1)
+    guest[at+stride*4-1]^=128
+    assert.equal(call(device,slot,2,at,4),0)
+    assert.equal(commands.length,start+2)
+    guest[at+stride*4-1]^=128
+    assert.equal(call(device,slot,2,at,4),0)
+    assert.equal(commands.length,start+3)
     put(at,99)
     assert.equal(call(device,slot,4,at,1),0)
     assert.equal(call(state,4),0)
@@ -133,6 +143,20 @@ for(const [slot,stride] of [[94,16],[96,16],[98,4],[109,16],[111,16],[113,4]]){
     assert.equal(call(state,5),0)
     assert.deepEqual(commands.slice(-2).map(x=>[x.fields.start_register,x.fields.vector_count,x.meta.blob[0],x.meta.blob.length]),
         [[3,1,11,stride],[4,1,99,stride]])
+    const applied=commands.length
+    // Apply changed the middle two slots of the last all-zero range.
+    assert.equal(call(device,slot,2,at,4),0)
+    assert.equal(commands.length,applied+1)
+    assert.equal(call(device,slot,2,at,4),0)
+    assert.equal(commands.length,applied+1)
+    // State block recording must retain even a redundant write.
+    assert.equal(call(device,60),0)
+    assert.equal(call(device,slot,2,at,4),0)
+    assert.equal(call(device,61,1324),0)
+    const repeated=get(1324)
+    assert.equal(call(repeated,5),0)
+    assert.equal(commands.length,applied+5)
+    assert.equal(call(repeated,2),0)
     assert.equal(call(state,2),0)
 }
 for(const [slot,version,op] of [[91,0xfffe0101,'CreateVertexShader'],[106,0xffff0200,'CreatePixelShader']]){
@@ -178,7 +202,18 @@ assert.equal(commands.at(-1).meta.blob.length,64)
 assert.equal(call(device,42),0)
 assert.equal(call(device,17,0,0,0,0),0)
 assert.equal(commands.at(-1).op,'Present')
+const start=commands.length
+assert.equal(call(device,94,7,2000,1),0)
+assert.equal(call(device,94,7,2000,1),0)
+assert.equal(commands.length,start+1)
+gpu.capturing=true
+assert.equal(call(device,94,7,2000,1),0)
+assert.equal(commands.length,start+2)
+gpu.capturing=false
 assert.equal(call(device,16,pp),0)
 assert.equal(commands.at(-1).op,'Reset')
+assert.equal(call(device,94,7,2000,1),0)
+assert.equal(commands.length,start+4)
+assert.ok(video.constantWrites.redundant>=13)
 for(const p of [surface,swap,device,root])assert.equal(call(p,2),0)
 assert.throws(()=>call(device,1),/invalid COM receiver/)
