@@ -303,7 +303,21 @@ loops = [
                 wr32(bp-4u,tail);
                 if (distance>=count)
                     memcpy(RECOMP_GUEST_BASE+output,RECOMP_GUEST_BASE+src,count);
-                else
+                else if (count<12)
+                    for (unsigned i=0;i<count;i++) wr8(output+i,rd8(src+i));
+                else if (distance==1)
+                    memset(RECOMP_GUEST_BASE+output,rd8(src),count);
+                else if (count>=96) {
+                    // LZ matches may read their own earlier output. Each
+                    // chunk is disjoint and doubles the available prefix.
+                    unsigned done=0;
+                    while (done<count) {
+                        unsigned available=distance+done, remaining=count-done;
+                        unsigned n=available<remaining?available:remaining;
+                        memcpy(RECOMP_GUEST_BASE+output+done,RECOMP_GUEST_BASE+src,n);
+                        done+=n;
+                    }
+                } else
                     for (unsigned i=0;i<count;i++) wr8(output+i,rd8(src+i));
                 unsigned eax=src+count-1;
                 if (tail==2) eax=((eax-1u)&0xffffff00u)|rd8(output+count-1u);

@@ -65,45 +65,53 @@ for(const bits of [0,1,14,15,16,23,31]){
     }
     check(18,4,bits,8,0,5,0,0,0x6012)
 }
+for(const count of [11,12,13,23,24,25,32,95,96,97,127,258]){
+    for(const distance of [1,3,5,7,11,17,count-1,count,count+1]){
+        check(count,distance,15,5,0,5,0,0)
+    }
+}
 for(const polls of [4010,4011,4094,4095])check(258,2,0,5,0,5,0,0,0x7100,polls)
 console.log(cases,'inflate pair budgets matched')
 
 // Exercise a long chain of overlapping runs across many scheduler polls.
 // Time only execution, keeping setup and comparisons out of the sample.
-function cycle(vm){
+function cycle(vm,count,distance){
     let dst
     vm.prepare(0x747c71,(r,bytes,put)=>{
         const bp=r[5]=0x4000
         r[2]=0x10000
         r[6]=0x300000
         put(bp-8,r[2])
-        put(bp-64,0x2ffff0)
+        put(bp-64,0x2fff00)
         put(bp-48,0x200000)
         put(bp-52,0x800000)
         put(bp-32,0x2000)
         put(bp-36,0x2400)
-        put(0x2000,(6<<16)|0x510)
-        put(0x2400,(1<<16)|0x510)
-        dst=bytes.subarray(0x300000,0x400000)
+        put(0x2000,(count<<16)|0x510)
+        put(0x2400,(distance<<16)|0x510)
+        dst=bytes.subarray(0x300000,0x500000)
         dst.fill(0)
-        dst[0]=42
+        for(let i=0;i<distance;i++)bytes[0x300000-i]=42+i
     })
     const start=performance.now()
-    const result=vm.run(2000000)
+    const result=vm.run(count===6?2000000:120000)
     const ms=performance.now()-start
     assert.equal(result[0],0)
-    assert.equal(dst[700000],42)
+    const sample=count===6?700000:count*5000
+    assert.equal(dst[sample],42+(distance-sample%distance)%distance)
     return {result,ms,dst}
 }
-const timings=[[],[]]
-const measure=process.argv.includes('--bench')
-for(let i=0;i<(measure?31:1);i++){
-    const x=cycle(i%2?before:after),y=cycle(i%2?after:before)
-    assert.deepEqual(x.result,y.result)
-    assert.deepEqual(x.dst,y.dst)
-    if(i>=10){
-        timings[0].push(i%2?x.ms:y.ms)
-        timings[1].push(i%2?y.ms:x.ms)
+for(const [count,distance] of [[6,1],[258,1],[258,3],[258,13],[31,7],[96,7],[96,36]]){
+    const timings=[[],[]]
+    const measure=process.argv.includes('--bench')
+    for(let i=0;i<(measure?31:1);i++){
+        const x=cycle(i%2?before:after,count,distance),y=cycle(i%2?after:before,count,distance)
+        assert.deepEqual(x.result,y.result)
+        assert.deepEqual(x.dst,y.dst)
+        if(i>=10){
+            timings[0].push(i%2?x.ms:y.ms)
+            timings[1].push(i%2?y.ms:x.ms)
+        }
     }
+    if(measure)console.log({count,distance},'median ms',...timings.map(values=>values.sort((a,b)=>a-b)[10]))
 }
-if(measure)console.log('median ms',...timings.map(values=>values.sort((a,b)=>a-b)[10]))
