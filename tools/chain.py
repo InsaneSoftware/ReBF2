@@ -50,11 +50,19 @@ def direct_calls(source):
     return source
 
 
+def call_site(body):
+    if body.count('recomp_call(')==1:
+        tail = call_tail.search(body)
+        if tail:
+            push = re.search(r'c->r\[4\] -= 4; wr32\(c->r\[4\], (0x[0-9a-f]+)u\);\n\Z', body[:tail.start()])
+            if push:
+                return tail,int(push[1],16)
+    return None,None
+
+
 def lower_call(body):
-    if body.count('recomp_call(') != 1:
-        return body
-    tail = call_tail.search(body)
-    if not tail or not re.search(r'c->r\[4\] -= 4; wr32\(c->r\[4\], 0x[0-9a-f]+u\);\n\Z', body[:tail.start()]):
+    tail,_ = call_site(body)
+    if not tail:
         return body
     target = tail[1] or tail[2]
     return body[:tail.start()] + f'        c->eip = {target}; return;\n    }}\n'
@@ -261,6 +269,12 @@ def hot_traces(group,hints,shortcuts):
     return traces
 
 
+def short_leaf(code):
+    return (code.count('/*')<=6 and code.count('return;')==1
+            and 'recomp_return(c); return;' in code and 'goto ' not in code
+            and 'recomp_call(' not in code and 'recomp_jump(' not in code)
+
+
 def chain(source, manifest=None, groups=None, hints=None, external=False, public_sizes=None, owner_prefix=None):
     prefix, boundary, lookup = source.partition('using Block = void(*)(X86*);')
     matches = list(block.finditer(prefix))
@@ -294,9 +308,7 @@ def chain(source, manifest=None, groups=None, hints=None, external=False, public
         if hints:
             for leaf in group:
                 code = leaf[2]
-                if (code.count('/*')<=6 and code.count('return;')==1
-                    and 'recomp_return(c); return;' in code and 'goto ' not in code
-                    and 'recomp_call(' not in code and 'recomp_jump(' not in code):
+                if short_leaf(code):
                     leaves[leaf[1]]=code
         # Private copies in a later group may lack a prefix's final label.
         local_shortcuts = {**shortcuts, **verified_prefixes(group)}
@@ -327,10 +339,9 @@ def chain(source, manifest=None, groups=None, hints=None, external=False, public
             if 'recomp_call(' in body or 'recomp_shim_call(' in body:
                 lowered = lower_call(body)
                 if lowered != body and targets:
-                    call = call_tail.search(body)
+                    call,continuation = call_site(body)
                     target = call[1] or call[2]
-                    continuation = re.search(r'wr32\(c->r\[4\], (0x[0-9a-f]+)u\);\n\Z', body[:call.start()])
-                    resume = f'{int(continuation[1],16):08x}'
+                    resume = f'{continuation:08x}'
                     checks = []
                     for label in targets:
                         action = f'goto L{label}; '

@@ -3,7 +3,7 @@ from collections import Counter, defaultdict
 import json
 from pathlib import Path
 
-from chain import block, chain
+from chain import block, chain, call_site, short_leaf
 
 
 def sample_weights(profile):
@@ -93,6 +93,30 @@ def extend(groups, weights, bodies, limit=1800, width=12):
     return {'groups':groups,'copies':[[owner,edges] for owner,edges in sorted(copies.items()) if edges]}
 
 
+def link_returns(rows, bodies):
+    """Keep a bounded number of leaf continuations private to this group."""
+    local={row[0] for row in rows}
+    limit=min(len(rows)+6,128)
+    for row in rows[:]:
+        if len(rows)>=limit:
+            break
+        body=block.match(bodies[row[0]])[2]
+        tail,resume=call_site(body)
+        if not tail:
+            continue
+        targets=[int(tail[2][:-1],16)] if tail[2] else row[1:]
+        if not any(pc in local and short_leaf(block.match(bodies[pc])[2]) for pc in targets):
+            continue
+        if resume not in local:
+            code=bodies.get(resume)
+            if not code or len(code)>4000 or 'L_' in code or 'RECOMP_BACKEDGE' in code:
+                continue
+            rows.append([resume])
+            local.add(resume)
+        if tail[2] and targets[0] not in row[1:]:
+            row.append(targets[0])
+
+
 def generate(paths, layout):
     copies={}
     if isinstance(layout,dict):
@@ -135,6 +159,18 @@ def generate(paths, layout):
     bodies = collect(paths,required)
     if set(bodies)!=required:
         raise ValueError('missing hot entries')
+    # Private copies can reuse predictions whose destinations are also local.
+    predictions=defaultdict(list)
+    for rows in expanded:
+        for pc,*targets in rows:
+            predictions[pc].extend(targets)
+    for group,rows in zip(layout,expanded):
+        local={row[0] for row in rows}
+        for row in rows[len(group):]:
+            for pc in predictions[row[0]]:
+                if pc in local and pc not in row[1:]:
+                    row.append(pc)
+        link_returns(rows,bodies)
     for pos in range(0,len(layout),32):
         chunk = expanded[pos:pos+32]
         links = defaultdict(list)

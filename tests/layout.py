@@ -84,3 +84,45 @@ assert 'if (0x1000u==0x00001000u && bf2_next(c,0x00001000u)) {' in short
 assert chain(local,groups=[2]).count('c->eip = rd32(c->r[4]);')==1
 branched=local.replace('    c->eip = rd32','    if (c->r[0]) return;\n    c->eip = rd32')
 assert chain(branched,groups=[2],hints=hints).count('c->eip = rd32(c->r[4]);')==1
+
+# A caller, a leaf and a separate continuation. Only the real owner can
+# dispatch into the continuation from outside the group.
+with TemporaryDirectory() as folder:
+    src=Path(folder)/'split.cpp'
+    split=sample.replace('using Block', '''void fn_00001234(X86 *RECOMP_CTX c) {
+    c->eip = 0x1234u; recomp_jump(c, 0x1234u); return;
+}
+using Block''')
+    src.write_text(split)
+    plan=[[[4098],[4096]],[[0x1234]]]
+    functions,table=generate([src],plan)
+    assert functions.count('L00001234: {')==2
+    assert functions.count('case 0x00001234:')==1
+    assert 'if (c->eip==0x00001234u && bf2_next(c,0x00001234u))' in functions
+    assert table.count('{0x1234u,bf2_hot_00001234}')==1
+    assert plan==[[[4098],[4096]],[[0x1234]]]
+    src.write_text(split.replace('c->eip = 0x1234u;', 'L_internal: c->eip = 0x1234u;'))
+    assert next(generate([src],plan)).count('L00001234: {')==1
+
+# Private return predictions must work even when the public source is
+# compiled in a different chunk. A missing destination stays unpredicted.
+with TemporaryDirectory() as folder:
+    src=Path(folder)/'private.cpp'
+    fillers=[[[pc]] for pc in range(0x2000,0x201f)]
+    extra=''.join(f'void fn_{pc:08x}(X86 *RECOMP_CTX c) {{\n    return;\n}}\n'
+                  for [[pc]] in fillers)
+    src.write_text(split.replace('using Block',extra+'using Block'))
+    groups=[[[4098]],*fillers,[[4096,0x1234],[0x1234]]]
+    plan=dict(groups=groups,copies=[[4098,[[4098,4096],[4096,0x1234]]]])
+    first,second,table=generate([src],plan)
+    assert first.count('case 0x')==32
+    assert 'case 0x00001000:' not in first
+    assert 'case 0x00001234:' not in first
+    assert 'case 0x00001000:' in second and 'case 0x00001234:' in second
+    assert '{0x1000u,bf2_hot_00001000}' in table
+    # Change the caller's saved return to isolate the private RET prediction.
+    src.write_text(src.read_text().replace('wr32(c->r[4], 0x1234u)', 'wr32(c->r[4], 0x9999u)'))
+    plan['copies']=[[4098,[[4098,4096],[4098,0x1234]]]]
+    assert 'if (c->eip==0x00001234u' in next(generate([src],plan))
+    plan['copies']=[[4098,[[4098,4096]]]]
+    assert 'if (c->eip==0x00001234u' not in next(generate([src],plan))
