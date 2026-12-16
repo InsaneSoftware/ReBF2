@@ -9,13 +9,15 @@ import {Readable} from 'node:stream'
 import {instrument,saveDraw} from './draw_capture.mjs'
 import {scripts} from '../web/gpu.mjs'
 import {assets,archiveBatch} from "./assets.mjs"
-const wasmTest=process.env.BF2_WASM_TEST
+const wasmMode=process.env.BF2_WASM_MODE||'default'
 const wasmOptions=new Map([
+    ['default',null],
     ['indirect','--no-wasm-inlining-call-indirect'],
     ['eager','--no-wasm-lazy-compilation'],
     ['optimized','--no-liftoff --wasm-lazy-compilation']
 ])
-if(wasmTest&&!wasmOptions.has(wasmTest))throw Error('unknown Wasm compiler test')
+if(!wasmOptions.has(wasmMode))throw Error('unknown Wasm compiler mode')
+const wasmFlags=wasmOptions.get(wasmMode)
 const offlineAudio=process.argv.includes('--offline-audio')
 const interactive=process.argv.includes('--interactive')
 const threadedGPU=process.argv.includes('--render-worker')||
@@ -197,7 +199,7 @@ const server=createServer(async(req,res)=>{
         for await(const data of req)body+=data
         res.end()
         const result=JSON.parse(body)
-        if(wasmTest)result.wasmFlags=wasmOptions.get(wasmTest)
+        if(wasmFlags)result.wasmFlags=wasmFlags
         if(firstFrameMs!==undefined)result.launchToFirstFrameMs=firstFrameMs
         if(omanTest){
             result.navigation=omanTest.history
@@ -339,7 +341,7 @@ launchTime=performance.now()
 chrome=spawn(process.env.CHROME||'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
     [...(interactive?[]:['--headless=new']),'--no-first-run','--disable-background-networking',
     ...(cpuSampling?['--remote-debugging-pipe']:[]),
-    ...(wasmTest?['--js-flags='+wasmOptions.get(wasmTest)]:[]),
+    ...(wasmFlags?['--js-flags='+wasmFlags]:[]),
     '--user-data-dir='+temporaryProfile,'http://127.0.0.1:'+server.address().port+prefix],
     {stdio:['ignore','ignore','inherit',...(cpuSampling?['pipe','pipe']:[])]})
 if(cpuSampling)sampler=workerSampler(chrome,'http://127.0.0.1:'+server.address().port+prefix+'worker.mjs')

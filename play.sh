@@ -8,4 +8,5 @@ for file in build/web/bf2fx.wasm build/web/codec.wasm generated/client/data/memo
     fi
 done
 export BF2_D3DX=1
+export BF2_WASM_MODE="${BF2_WASM_MODE:-eager}"
 exec node tools/browser.mjs --interactive --account --audio

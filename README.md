@@ -62,6 +62,8 @@ node tools/check_frame_profile.mjs build/thread-time.json
 浏览器另需 `generated/client/data` 的模块布局和初始化内存镜像、web 运行时、
 同级 v86 的图形后端、Chrome、Node 及 BF2_GAME 指向的游戏资源目录。
 资源目录可不含 EXE 和 DLL。用 `./play.sh` 打开独立 Chrome 窗口。选择 LocalPlayer 登录，点击画面解锁声音。
+本地启动脚本默认请求 Chrome 提前编译 Wasm。若要降低编译期间的内存压力或恢复浏览器自身的策略，
+用 `BF2_WASM_MODE=default ./play.sh`。此设置只影响启动脚本创建的独立进程。
 完整客户端默认由独立 Worker 执行 WebGPU 命令。用 `BF2_INLINE_GPU=1 ./play.sh`
 可切回同线程渲染。场景录制、回放和 GPU 自检继续使用同线程路径。
 详见[性能复测](reports/performance.md)。
@@ -186,14 +188,14 @@ node tools/check_device.mjs build/browser.json
 单次 600 个间隔的样本只覆盖该窗口，不能代表整场对局。
 
 ~~~sh
-BF2_D3DX=1 BF2_FRAMES=1 node tools/browser.mjs --account >build/launch.json
-BF2_D3DX=1 BF2_FRAMES=0 node tools/browser.mjs --benchmark --offline-audio >build/game.json
+BF2_WASM_MODE=eager BF2_D3DX=1 BF2_FRAMES=1 node tools/browser.mjs --account >build/launch.json
+BF2_WASM_MODE=eager BF2_D3DX=1 BF2_FRAMES=0 node tools/browser.mjs --benchmark --offline-audio >build/game.json
 node tools/check_targets.mjs build/launch.json build/game.json
 ~~~
 
 对照 Chrome 的 Wasm 编译策略时，可在首帧和对局两条命令前同时指定
-`BF2_WASM_TEST=indirect`（关闭间接调用内联）、`eager`（关闭延迟编译）
-或 `optimized`（按需直接使用优化编译器）。默认不传 V8 选项。
+`BF2_WASM_MODE=indirect`（关闭间接调用内联）、`eager`（关闭延迟编译）
+或 `optimized`（按需直接使用优化编译器）。直接调用 browser.mjs 不设置该变量时不传 V8 选项。
 `wasmFlags` 记录启动器请求的选项，浏览器版本可能影响实际支持情况。
 验收工具拒绝混用不同选项的两份记录。
 
