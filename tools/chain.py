@@ -135,7 +135,7 @@ def local_x87(body):
     return decl+body[:first]+'\n'.join(lines+stores)+body[last:]
 
 
-def chain(source, manifest=None, groups=None, hints=None, external=False, public_sizes=None):
+def chain(source, manifest=None, groups=None, hints=None, external=False, public_sizes=None, owner_prefix=None):
     prefix, boundary, lookup = source.partition('using Block = void(*)(X86*);')
     matches = list(block.finditer(prefix))
     if not matches or not boundary or block.sub('', prefix).strip() != '#include "x86.h"\n#include "intrinsics.h"':
@@ -158,7 +158,7 @@ def chain(source, manifest=None, groups=None, hints=None, external=False, public
     for size,public in zip(groups,public_sizes):
         group = matches[pos:pos+size]
         pos += size
-        owner = ('bf2_hot_' if external else 'group_')+group[0][1]
+        owner = (owner_prefix or ('bf2_hot_' if external else 'group_'))+group[0][1]
         linkage = '' if external else 'static '
         labels = {m[1] for m in group}
         # Private copies in a later group may lack a prefix's final label.
@@ -754,3 +754,40 @@ def link_switches(source):
     if not n or n!=source.count('void fn_'):
         raise ValueError('unrecognized switch group')
     return include+next_helper+result
+
+
+# The supplemental main export uses one sorted lookup table for all
+# units. Preserve each searchable PC, replacing only its function pointer
+# with the owner of a local group. No transition between units is linked.
+extra_decl = re.compile(r'^void fn_([a-f0-9]{8})\(X86\*\);$', re.M)
+extra_entry = re.compile(r'^\{0x([a-f0-9]+),fn_([a-f0-9]{8})\},$', re.M)
+extra_width = 32
+
+
+def extra_table(table, units):
+    owners = {}
+    for source in units:
+        pcs = [m[1] for m in block.finditer(source)]
+        if not pcs or source.count('void fn_') != len(pcs):
+            raise ValueError('unsupported supplemental source')
+        for i,pc in enumerate(pcs):
+            if pc in owners:
+                raise ValueError('duplicate supplemental PC')
+            owners[pc] = pcs[i-i%extra_width]
+    decls = extra_decl.findall(table)
+    entries = extra_entry.findall(table)
+    if not owners or sorted(owners) != decls or [pc for _,pc in entries] != decls or any(
+            int(key,16)!=int(pc,16) for key,pc in entries):
+        raise ValueError('invalid supplemental lookup')
+    def declare(m):
+        return f'void bf2_extra_{m[1]}(X86*);' if owners[m[1]]==m[1] else ''
+    def point(m):
+        return '{0x'+m[1]+',bf2_extra_'+owners[m[2]]+'},'
+    return extra_entry.sub(point,extra_decl.sub(declare,table))
+
+
+def extra_unit(source):
+    count = source.count('void fn_')
+    sizes = [min(extra_width,count-i) for i in range(0,count,extra_width)]
+    return chain(source+'\nusing Block = void(*)(X86*);\n',groups=sizes,
+                 external=True,owner_prefix='bf2_extra_')

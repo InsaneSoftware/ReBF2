@@ -105,6 +105,12 @@ with tempfile.TemporaryDirectory(dir=out) as tmp:
             path = work/f'hot{i}.cpp'
             path.write_text(source)
             jobs.append((path,['-O2']))
+    if chained:
+        from chain import extra_table, extra_unit
+        extra_paths = sorted((src/name for name in manifest if name.startswith('main/extra/')
+                              and name.endswith('.cpp')))
+        table_path = extra_paths[0]
+        table_source = extra_table(table_path.read_text(),(p.read_text() for p in extra_paths[1:]))
     if args.object_cache:
         cache = args.object_cache.resolve()
         cache.mkdir(parents=True, exist_ok=True)
@@ -129,6 +135,8 @@ with tempfile.TemporaryDirectory(dir=out) as tmp:
         if i and chained and path.parent!=work and path.relative_to(src).parts[:2] in (
                 ('d3dx24','units'),('d3dx24','extra'),('d3dx','extra')):
             translated = link_switches(path.read_text()).encode()
+        if chained and path.parent == src/'main/extra':
+            translated = (table_source if path==table_path else extra_unit(path.read_text())).encode()
         cached = None
         # Never cache driver.o (a 1 GiB unlinked arena). Relink after
         # every run, and publish only completed object files.
