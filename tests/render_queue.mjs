@@ -1,0 +1,36 @@
+import assert from 'node:assert/strict'
+import {createRequire} from 'node:module'
+import {batches,unpack} from '../web/render_queue.mjs'
+import {commandEncoder,stateEncoder} from '../web/gpu.mjs'
+const require=createRequire(import.meta.url)
+const protocol=globalThis.D9WGProtocol=require('../../v86/src/browser/glbridge/d3d9-webgpu/d9wg_protocol.js')
+const messages=[]
+const queue=batches((data,transfer)=>messages.push(structuredClone(data,{transfer})),72)
+const send=commandEncoder((name,bytes,meta)=>queue.push(name,bytes,meta?.id),stateEncoder(protocol))
+const expected=[]
+function check(name,fields,blob,id=0){
+    send(name,fields,{blob,id})
+    const schema=name==='SetVertexShaderConstantF'?'SetShaderConstantF':name
+    const header=protocol.encode(schema,fields)
+    const bytes=new Uint8Array(header.length+(blob?.length||0))
+    bytes.set(header)
+    if(blob){
+        new DataView(bytes.buffer).setUint32(protocol.F[schema].data_offset,header.length,true)
+        bytes.set(blob,header.length)
+        blob.fill(0)
+    }
+    expected.push([name,bytes,id])
+}
+for(let i=0;i<100;i++){
+    check('DrawIndexedPrimitive',{device_handle:1,base_vertex_index:-i,start_index:i})
+    check('SetVertexShaderConstantF',{device_handle:1,vector_count:1},new Uint8Array(16).fill(i))
+}
+check('UpdateBuffer',{resource_handle:2,byte_count:97},new Uint8Array(97).fill(5))
+check('ReadbackSurface',{device_handle:1,request_id:9},null,97)
+queue.flush()
+queue.flush()
+const names=[],actual=[]
+for(const msg of messages)unpack(names,msg,(...args)=>actual.push(args))
+assert.deepEqual(actual,expected)
+assert.throws(()=>unpack([], {data:new Uint8Array(12),add:[]},()=>{}),/invalid/)
+console.log(actual.length,'queued commands matched')

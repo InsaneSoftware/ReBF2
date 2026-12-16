@@ -3,7 +3,7 @@ import {timing} from './timing.mjs'
 import {profiles,localAccount} from './profiles.mjs'
 import {load} from './boot.mjs'
 import {initialize} from './gpu.mjs'
-self.onmessage=async ({data:{canvas,play,benchmark,profileCPU,profileTime,costProfile,sceneCapture,continueAfterCapture,smoke,replayMode,d3dx,frameLimit,account,beforeReload,oman,control,longRun,audioEnabled}})=>{
+self.onmessage=async ({data:{canvas,threadedGPU,play,benchmark,profileCPU,profileTime,costProfile,sceneCapture,continueAfterCapture,smoke,replayMode,d3dx,frameLimit,account,beforeReload,oman,control,longRun,audioEnabled}})=>{
 try {
     const profile=profileCPU||profileTime?{time:!!profileTime,cost:!!costProfile,reads:0,bytes:0,readMs:0}:undefined
     const started=performance.now()
@@ -31,6 +31,8 @@ try {
     }
     let capture
     const [gpu,compiled]=await Promise.all([
+        threadedGPU&&!sceneCapture&&!smoke&&!replayMode?
+            import('./render_queue.mjs').then(m=>m.threaded(canvas)):
         initialize(canvas,sceneCapture?{record(name,data){capture?.record(name,data)}}:null),
         compile()
     ])
@@ -118,7 +120,7 @@ try {
                     ...cadence.report()}
                 delete benchResult.firstPresentMs
                 const {pixels}=await import('./replay.mjs')
-                await fetch('./frame-0',{method:'POST',body:await pixels(ex.device,ex.backBufferTexture)})
+                await fetch('./frame-0',{method:'POST',body:await (gpu.pixels?gpu.pixels():pixels(ex.device,ex.backBufferTexture))})
                 return true
             }
             await yieldInput()
@@ -126,7 +128,7 @@ try {
         }
         if(capture?.indexed){
             const {pixels}=await import('./replay.mjs')
-            const body=await pixels(ex.device,ex.backBufferTexture)
+            const body=await (gpu.pixels?gpu.pixels():pixels(ex.device,ex.backBufferTexture))
             const result=await fetch('./scene-'+sceneFrames,{method:'POST',body})
             if(!result.ok)throw Error('scene readback failed')
             if(++sceneFrames===4){
@@ -137,7 +139,7 @@ try {
         let clicks=[]
         if(number%15===0){
             const {pixels}=await import('./replay.mjs')
-            const body=await pixels(ex.device,ex.backBufferTexture)
+            const body=await (gpu.pixels?gpu.pixels():pixels(ex.device,ex.backBufferTexture))
             clicks=await (await fetch('./snapshot',{method:'POST',headers:{'X-Elapsed':String(performance.now()-started),'X-Frame':String(number),'X-Heap':String(vm.heapBytes()),'X-Draws':String(ex.stats.indexedDrawCalls)},body})).json()
             if(clicks==='stop')return true
             if(profile&&Array.isArray(clicks)&&clicks.length){
@@ -153,8 +155,8 @@ try {
         times.present(performance.now())
         if(ex.stats.presents!==frames.length+1)throw Error('missed presentation')
         const {pixels}=await import('./replay.mjs')
-        const target=ex.backBufferTexture
-        const data=await pixels(ex.device,target)
+        const target=ex.backBufferTexture??ex.stats
+        const data=await (gpu.pixels?gpu.pixels():pixels(ex.device,target))
         const res=await fetch((beforeReload?'./before-frame-':'./frame-')+frames.length,{method:'POST',body:data})
         if(!res.ok)throw Error('frame capture failed')
         const sha=await crypto.subtle.digest('SHA-256',data)
