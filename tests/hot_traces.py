@@ -38,7 +38,7 @@ for source in generate(paths,layout):
             start,n=m.groups()
             unique.add(start)
             count+=1
-            labels=re.findall(r'^hot_([a-f0-9]+):',m[0],re.M)
+            labels=re.findall(rf'^hot_([a-f0-9]+)_{start}:',m[0],re.M)
             assert len(labels)==int(n)-1 and labels[0]==start
             if start not in public or re.search(r'\bwr\d+\(',m[0]):continue
             # Node checks the actual next PC before extending a slice.

@@ -236,7 +236,12 @@ def trace_block(body):
     edges = list(trace_edge.finditer(code))
     if not edges or edges[-1].end()!=len(code) or len(code)>3000:
         return None
-    plain = trace_edge.sub('',code)
+    slack=trace_slack(trace_edge.sub('',code))
+    if slack is not None:
+        return code, {int(e[1],16) for e in edges}, slack
+
+
+def trace_slack(plain):
     if (re.search(r'\b(return|while|do|switch|goto|for|break|continue)\b|#|c->(?!r\[[0-7]\]|eflags_)',plain)
             or set(_fp_calls.findall(plain))-trace_calls):
         return None
@@ -249,42 +254,122 @@ def trace_block(body):
     rest = trace_sp.sub('',plain)
     if re.search(r'c->r\[4\]\s*(?:[+*/%&|^<>-]*=(?!=)|\+\+|--)|(?:\+\+|--|&)c->r\[4\]',rest):
         return None
-    return code, {int(e[1],16) for e in edges}, 4*len(trace_sp.findall(plain))
+    return 4*len(trace_sp.findall(plain))
+
+
+trace_ret = re.compile(r'c->eip = rd32\(c->r\[4\]\); c->r\[4\] \+= (\d+)u; recomp_return\(c\); return;\Z')
+
+
+def trace_transfer(body, prediction):
+    """Normalize a terminal transfer, retaining the real indirect target."""
+    tail,_=call_site(body)
+    if tail:
+        target=tail[1] or tail[2]
+        if tail[2] and int(target[:-1],16)!=prediction:
+            return None
+        # Keep t_ in scope and preserve its load before the guest PUSH.
+        head=body[:tail.start()]
+        if tail[1] and not re.search(r'\buint32_t t_ = [^;]+;\s*c->r\[4\] -= 4; wr32\(',head):
+            return None
+        code=re.sub(r'/\*.*?\*/','',head).strip()
+        dynamic=bool(tail[1])
+        extra=0
+    else:
+        plain=re.sub(r'/\*.*?\*/','',body).strip()
+        ret=trace_ret.search(plain)
+        if not ret or int(ret[1]) not in range(4,69,4):
+            return None
+        extra=int(ret[1])
+        code=plain[:ret.start()]
+        dynamic=True
+    if len(code)>3000 or code.count('{')-code.count('}')!=int(bool(tail)):
+        return None
+    slack=trace_slack(code)
+    if slack is None:
+        return None
+    if tail:
+        if dynamic:
+            code='unsigned bf2_actual;\n'+code+'\nbf2_actual=t_;'
+        code+='\n}\n'
+    else:
+        code+=f'unsigned bf2_actual=rd32(c->r[4]); c->r[4]+={extra}u;\n'
+    return code,slack+extra,dynamic
 
 
 def hot_traces(group,hints,shortcuts):
     bodies = {int(m[1],16):trace_block(m[2]) for m in group if m[1] not in shortcuts}
+    transfers={}
+    returns={}
     links = {}
-    for pc,item in bodies.items():
-        if not item:continue
-        targets = hints.get(pc,())
-        if targets and targets[0] in item[1] and targets[0] in bodies:
-            links[pc]=targets[0]
-    used=set()
+    for m in group:
+        pc=int(m[1],16)
+        if pc not in bodies:continue
+        targets=[t for t in hints.get(pc,()) if t in bodies]
+        if 'recomp_return(c); return;' in m[2] and trace_transfer(m[2],0):
+            predictions=''.join(f'if (c->eip==0x{t:x}u && bf2_next(c,0x{t:x}u)) goto L{t:08x}; '
+                                for t in targets)
+            returns[pc]=m[2].replace('recomp_return(c); return;',
+                                     'recomp_return(c); '+predictions+'return;')
+        if not targets:continue
+        if bodies[pc]:
+            if targets[0] in bodies[pc][1]:
+                links[pc]=targets[0]
+        elif len(targets)==1:
+            transfer=trace_transfer(m[2],targets[0])
+            if transfer:
+                code,slack,transfers[pc]=transfer
+                bodies[pc]=code,{targets[0]},slack
+                links[pc]=targets[0]
+    # Preserve the existing direct paths when an incoming CALL would
+    # otherwise claim a shared suffix. Allow bounded overlap between the
+    # two sets, never two traces at the same entry.
+    def paths(edges):
+        used=set()
+        def path(start):
+            chain=[]
+            while start in edges and start not in chain and start not in used and len(chain)<5:
+                chain.append(start)
+                start=edges[start]
+            return chain
+        for start in sorted(edges,key=lambda k:-len(path(k))):
+            pcs=path(start)
+            if len(pcs)<2:continue
+            used.update(pcs)
+            yield start,pcs
+    direct={pc:t for pc,t in links.items() if pc not in transfers}
+    plans=dict(paths(direct))
+    for pc,pcs in paths(links):
+        if pc not in plans:
+            plans[pc]=pcs
     traces={}
-    def path(start):
-        chain=[]
-        while start in links and start not in chain and start not in used and len(chain)<5:
-            chain.append(start)
-            start=links[start]
-        return chain
-    for start in sorted(links,key=lambda k:-len(path(k))):
-        pcs=path(start)
-        if len(pcs)<2:continue
-        used.update(pcs)
+    for start,pcs in plans.items():
         slack=sum(bodies[p][2] for p in pcs)
         parts=[f'if (!fault && bf2_left>={len(pcs)} && c->r[4]>=GUEST_STACK_TOP-GUEST_STACK_SIZE+{slack} && c->r[4]<=GUEST_STACK_TOP-{slack}) {{']
         for i,pc in enumerate(pcs):
-            def edge(m):
-                target=int(m[1],16)
+            def branch(target):
                 if target==links[pc] and i+1<len(pcs):
-                    return f'goto hot_{pc:08x};'
-                commit=f'bf2_left-={i+1}; c->eip=last_pc={m[1]}u; goto L{target:08x};'
+                    return f'goto hot_{pc:08x}_{start:08x};'
+                # A terminal RET is already charged. Execute its real POP
+                # before checking the next PC or returning to the scheduler.
+                if target==links[pc] and target in returns:
+                    return (f'{{bf2_left-={i+1}; last_pc=0x{target:x}u;\n'
+                            +returns[target]+'}')
+                commit=f'bf2_left-={i+1}; c->eip=last_pc=0x{target:x}u; goto L{target:08x};'
                 if target not in bodies:
-                    commit=f'bf2_left-={i}; last_pc=0x{pc:08x}u; c->eip={m[1]}u; return;'
+                    commit=f'bf2_left-={i}; last_pc=0x{pc:08x}u; c->eip=0x{target:x}u; return;'
                 return '{'+commit+'}'
-            parts.extend(['{',trace_edge.sub(edge,bodies[pc][0]),'}'])
-            if i+1<len(pcs):parts.append(f'hot_{pc:08x}:')
+            code=bodies[pc][0]
+            if pc in transfers:
+                # A miss consumes the real transfer, but never charges the
+                # first block of the incorrectly predicted destination.
+                if transfers[pc]:
+                    code+=(f'if (bf2_actual!=0x{links[pc]:x}u) {{bf2_left-={i}; '
+                           f'last_pc=0x{pc:08x}u; c->eip=bf2_actual; return;}} ')
+                code+=branch(links[pc])
+            else:
+                code=trace_edge.sub(lambda m:branch(int(m[1],16)),code)
+            parts.extend(['{',code,'}'])
+            if i+1<len(pcs):parts.append(f'hot_{pc:08x}_{start:08x}:')
         parts.append('}')
         traces[f'{start:08x}']='\n'.join(parts)+'\n'
     return traces

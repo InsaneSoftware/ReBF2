@@ -93,3 +93,20 @@ assert 'if (x!=x)' in fast
 for extra in ('    {\n','    }\n','    double v_ = 1.0;\n',
               '    c->fpu_cw = 0;\n','    unknown(c);\n'):
     assert 'bf2_single' not in local_x87(pair+operation*4+extra+pops,specialize=True)
+
+# Trace only a complete, bounded transfer. Dynamic destinations are
+# loaded before the PUSH, including aliased stack operands.
+from chain import trace_transfer
+op='    {\n'
+assert trace_transfer(op+direct,0x5500)[1:]==(4,False)
+assert not trace_transfer(direct,0x5500)
+assert not trace_transfer(op+direct,0x5501)
+assert not trace_transfer(op+indirect,0x5500)
+dynamic=op+'        uint32_t t_ = rd32(c->r[4]);\n'+indirect
+assert trace_transfer(dynamic,0x5500)[1:]==(4,True)
+ret='    c->eip = rd32(c->r[4]); c->r[4] += 12u; recomp_return(c); return;\n'
+assert trace_transfer(ret,0x5500)[1:]==(12,True)
+for bad in ['c->r[4] = 0;', 'recomp_div_error(c);', 'return;', 'c->eip = 0;']:
+    for body in [dynamic,op+direct,ret]:
+        assert trace_transfer(bad+'\n'+body,0x5500) is None
+assert not trace_transfer(ret.replace('12u','128u'),0x5500)

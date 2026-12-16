@@ -78,7 +78,11 @@ with TemporaryDirectory() as folder:
 # With the return address in this group, emit a guarded inline copy.
 local=sample.replace('0x1234u','0x1002u')
 short=chain(local,groups=[2],hints=hints)
-assert short.count('c->eip = rd32(c->r[4]);')==2
+# The two-step trace also contains the terminal RET. The original entry
+# and the guarded one-step fallback still perform their own stack loads.
+assert short.count('c->eip = rd32(c->r[4]);')==3
+assert 'bf2_left-=2; last_pc=0x1000u;' in short
+assert 'c->eip=bf2_actual; return;' in short
 assert short.count('if (c->eip==0x00001002u && bf2_next(c,0x00001002u))')==2
 assert 'if (0x1000u==0x00001000u && bf2_next(c,0x00001000u)) {' in short
 assert chain(local,groups=[2]).count('c->eip = rd32(c->r[4]);')==1

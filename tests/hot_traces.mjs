@@ -21,19 +21,23 @@ async function create(path){
         setup(r,guest,put)
         return [w.run(budget,1),w.count(),w.last(),cpu,guest.subarray(0x2000,0x5000),guest.subarray(s-128,s+128)]
     }
-    function bench(){
-        w.enter(0x71ae20,sp)
+    function bench(entry){
+        const steps=1000000*(entry===0x71ae20?4:entry===0x71db10?2:6)
+        w.enter(entry,sp)
         r[1]=0x2000
         put(0x2004,0)
-        put(0x200c,1)
-        new Uint32Array(guest.buffer,guest.byteOffset+sp,1000000).fill(0x71ae20)
+        put(0x200c,0x3000)
+        put(0x2010,0x2000)
+        put(0x2018,0x2000)
+        put(0x3044,1);put(0x3048,1)
+        new Uint32Array(guest.buffer,guest.byteOffset+sp,1000000).fill(entry)
         const start=performance.now()
-        const status=w.run(4000000,1)
+        const status=w.run(steps,1)
         const ms=performance.now()-start
         assert.equal(status,0)
-        assert.equal(w.count(),4000000)
+        assert.equal(w.count(),steps)
         assert.equal(r[4],sp+4000000)
-        assert.equal(r[8],0x71ae20)
+        assert.equal(r[8],entry)
         return ms
     }
     return {run,bench}
@@ -85,6 +89,37 @@ for(const count of [0,1,2,9])for(const v of [0,1,0x1234]){
         for(let i=0;i<count;i++)put(0x3000+4*i,v&31)
     })
 }
+// Direct call into a cached or recursive lookup, with the saved return
+// aliasing a field of the callee's object on some paths.
+for(const s of [sp,low,low+4,low+8,top-4,top]){
+    for(const entry of [0x682c90,0x6e38a0])for(const ptr of [0,0x2000,s-16]){
+        for(const value of [0,0x3000]){
+            compare(entry,s,8,(r,guest,put)=>{
+                r[1]=0x2100
+                put(0x2110,ptr);put(0x2118,ptr)
+                if(ptr)put(ptr+12,value)
+            })
+        }
+    }
+    // A fallthrough, a predicted RET and several alternate destinations.
+    for(const next of [end,0,0xff00000,0x721d57,0x71db10]){
+        compare(0x71db10,s,3,(r,guest,put)=>{
+            r[1]=0x2000
+            r[5]=s+16
+            r[6]=0x3000
+            put(s,next)
+        })
+    }
+    for(const target of [end,0,0xff00000,0x682c90,0x6e38a0]){
+        compare(0x6f2393,s,6,(r,guest,put)=>{
+            r[6]=0x2000
+            r[1]=0x2100
+            put(0x2000,0x3000)
+            put(0x314c,target)
+            put(0x2110,0x2100);put(0x2118,0x2100);put(0x210c,0x2200)
+        })
+    }
+}
 console.log(count,'trace states matched')
 if(process.argv.includes('--paths')){
     const [plans,readOnly]=JSON.parse(readFileSync(0,'utf8'))
@@ -118,13 +153,13 @@ if(process.argv.includes('--paths')){
     assert.ok(fast>100)
     console.log(tested,'read-only prefix states,',fast,'full budgets,',traps,'matching traps')
 }
-if(process.argv.includes('--bench')){
+if(process.argv.includes('--bench'))for(const entry of [0x71ae20,0x71db10,0x682c90,0x6e38a0]){
     const samples=[[],[]]
     for(let i=0;i<19;i++)for(const j of [i%2,1-i%2]){
-        const ms=vms[j].bench()
+        const ms=vms[j].bench(entry)
         if(i>=8)samples[j].push(ms)
     }
-    console.log('1M cached traversals, median ms',samples.map(xs=>xs.sort((a,b)=>a-b)[5]))
+    console.log('1M traversals, median ms',entry.toString(16),samples.map(xs=>xs.sort((a,b)=>a-b)[5]))
 }
 
 // Isolate an invalid sentinel chain observed during stress testing. Do
