@@ -2,8 +2,9 @@ import {timing} from './timing.mjs'
 import {profiles,localAccount} from './profiles.mjs'
 import {load} from './boot.mjs'
 import {initialize} from './gpu.mjs'
-self.onmessage=async ({data:{canvas,sceneCapture,continueAfterCapture,smoke,replayMode,d3dx,frameLimit,account,beforeReload,oman,control,longRun,audioEnabled}})=>{
+self.onmessage=async ({data:{canvas,profileCPU,sceneCapture,continueAfterCapture,smoke,replayMode,d3dx,frameLimit,account,beforeReload,oman,control,longRun,audioEnabled}})=>{
 try {
+    const profile=profileCPU?{reads:0,bytes:0,readMs:0}:undefined
     const started=performance.now()
     const times=timing(started)
     const startup={}
@@ -136,12 +137,14 @@ try {
         if(!response.ok)throw Error(path+' '+response.status)
         return new Uint8Array(await response.arrayBuffer())
     },{list,read(i,start,n){
+        const then=profile&&performance.now()
         const req=new XMLHttpRequest()
         req.open("GET","asset-"+i+"-"+start+"-"+n,false)
         req.responseType="arraybuffer";req.send()
         if(req.status!==200)throw Error("asset "+i)
+        if(profile){profile.reads++;profile.bytes+=n;profile.readMs+=performance.now()-then}
         return new Uint8Array(req.response)
-    }},{gpu,compiled,d3dx,frame,oman,longRun,profiles:store,audio:audioEnabled?sound=>postMessage({sound}):null})
+    }},{gpu,profile,compiled,d3dx,frame,oman,longRun,profiles:store,audio:audioEnabled?sound=>postMessage({sound}):null})
     let audioRate=0
     self.onmessage=({data})=>{
         if(data.type==='audioReady')audioRate=data.sampleRate
@@ -154,6 +157,6 @@ try {
     }
     const saved=await settings()
     store.close()
-    postMessage({gpu:await gpu.verify(),startup,timing:frame?times.report():undefined,browser:navigator.userAgent,frames,initial,saved,audioRate,calls:vm.calls,records:vm.records,imports:vm.imports,elapsed:vm.elapsed()})
+    postMessage({gpu:await gpu.verify(),profile,startup,timing:frame?times.report():undefined,browser:navigator.userAgent,frames,initial,saved,audioRate,calls:vm.calls,records:vm.records,imports:vm.imports,elapsed:vm.elapsed()})
 } catch(e){postMessage({error:String(e),stack:e.stack})}
 }

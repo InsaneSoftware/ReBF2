@@ -1362,6 +1362,26 @@ export async function load(read,assets,options={}){
         r[0]=value;r[4]+=4+4*n;r[8]=ret
     }
     let delay=null
+    const histogram=options.profile&&new Map()
+    let sampled=0
+    function runSlice(){
+        // Retain the same 10k scheduler boundary when sampling. Vary the
+        // spacing to avoid locking onto the period of a hot loop.
+        let remaining=10000
+        while(remaining){
+            if(sampled<=0)sampled=1024+Math.floor(Math.random()*2048)
+            const n=Math.min(sampled,remaining),before=w.count()
+            const status=w.run(n)
+            sampled-=w.count()-before
+            if(sampled<=0){
+                const pc=w.last()
+                histogram.set(pc,(histogram.get(pc)||0)+1)
+            }
+            if(status)return status
+            remaining-=n
+        }
+        return 0
+    }
     async function execute(name,resumed=false){
         const m=modules[name],sp=0xeffff00
         if(!resumed){
@@ -1372,7 +1392,7 @@ export async function load(read,assets,options={}){
         let checkpoint=1000000
         try{
             while(w.count()<(options.d3dx?(options.longRun?120000000000:12000000000):400000000)){
-                const status=w.run(10000)
+                const status=histogram?runSlice():w.run(10000)
                 if(globalThis.BF2_TRACE && w.count()>=checkpoint){console.error(w.count(),hex(w.last()),recent().at(-1),[...fs.used].at(-1));checkpoint+=1000000}
                 if(status===1){
                     host()
@@ -1430,6 +1450,10 @@ export async function load(read,assets,options={}){
         rec.omanFiles=[...fs.used].filter(k=>k.startsWith('d:/bf2/mods/bf2/levels/gulf_of_oman/'))
         rec.effects=effects.slice()
         rec.graphics=video.events.slice();rec.heapBytes=heap-0x9000000-(heap>=0x10000000?0x2000000:0);rec.files=[...fs.used].slice(-12);rec.attached=[...attached]
+        if(histogram){
+            options.profile.samples=[...histogram.values()].reduce((a,b)=>a+b,0)
+            options.profile.top=[...histogram].sort((a,b)=>b[1]-a[1]).slice(0,128).map(([pc,n])=>[hex(pc),n])
+        }
         records.push(rec)
         return reason==='returned'&&r[0]!==0
     }
