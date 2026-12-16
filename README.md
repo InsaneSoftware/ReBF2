@@ -26,6 +26,8 @@
 浏览器另需 `generated/client/data` 的模块布局和初始化内存镜像、web 运行时、
 同级 v86 的图形后端、Chrome、Node 及 BF2_GAME 指向的游戏资源目录。
 资源目录可不含 EXE 和 DLL。用 `./play.sh` 打开独立 Chrome 窗口。选择 LocalPlayer 登录，点击画面解锁声音。
+完整客户端默认由独立 Worker 执行 WebGPU 命令。用 `BF2_INLINE_GPU=1 ./play.sh`
+可切回同线程渲染。场景录制、回放和 GPU 自检继续使用同线程路径。
 详见[性能复测](reports/performance.md)。
 BF2_WEB_ROOT 和 BF2_DATA_ROOT 可分别指定其他 Wasm 和初始化数据目录。
 

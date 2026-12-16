@@ -10,10 +10,12 @@ import {scripts} from '../web/gpu.mjs'
 import {assets} from "./assets.mjs"
 const offlineAudio=process.argv.includes('--offline-audio')
 const interactive=process.argv.includes('--interactive')
+const threadedGPU=process.argv.includes('--render-worker')||
+    (process.env.BF2_D3DX==='1'&&process.env.BF2_INLINE_GPU!=='1')
 const sceneCapture=process.argv.includes('--scene-capture')
 const benchmark=process.argv.includes('--benchmark')
 const spawnTest=benchmark||process.argv.includes('--spawn-test')
-const omanTest=sceneCapture||spawnTest||process.argv.includes('--oman-test')?omanControl(spawnTest):null
+const omanTest=sceneCapture||spawnTest||process.argv.includes('--oman-test')?omanControl(spawnTest,benchmark):null
 const control=!!omanTest||process.argv.includes('--control')
 const samples=[]
 const timeoutMs=Number(process.env.BF2_TIMEOUT_MS||(interactive?14400000:omanTest?7200000:process.env.BF2_D3DX==='1'?900000:300000))
@@ -113,7 +115,7 @@ const server=createServer(async(req,res)=>{
             }
         }
         const canvas=view.transferControlToOffscreen()
-        w.postMessage({canvas,threadedGPU:${process.argv.includes('--render-worker')},play:${interactive},benchmark:${benchmark},profileCPU:${process.argv.includes('--profile-cpu')},profileTime:${costProfile||process.argv.includes('--profile-time')},costProfile:${costProfile},sceneCapture:${sceneCapture},continueAfterCapture:${spawnTest},audioEnabled:${offlineAudio||process.argv.includes('--audio')},longRun:${interactive||!!omanTest},control:${control},oman:${process.argv.includes('--oman')},beforeReload:${reloadTest}&&!previous,account:${!!omanTest||process.argv.includes('--account')},frameLimit:${frameLimit},d3dx:${process.env.BF2_D3DX==='1'},replayMode:${replay},smoke:${process.argv.includes('--gpu-test')}},[canvas])
+        w.postMessage({canvas,threadedGPU:${threadedGPU},play:${interactive},benchmark:${benchmark},profileCPU:${process.argv.includes('--profile-cpu')},profileTime:${costProfile||process.argv.includes('--profile-time')},costProfile:${costProfile},sceneCapture:${sceneCapture},continueAfterCapture:${spawnTest},audioEnabled:${offlineAudio||process.argv.includes('--audio')},longRun:${interactive||!!omanTest},control:${control},oman:${process.argv.includes('--oman')},beforeReload:${reloadTest}&&!previous,account:${!!omanTest||process.argv.includes('--account')},frameLimit:${frameLimit},d3dx:${process.env.BF2_D3DX==='1'},replayMode:${replay},smoke:${process.argv.includes('--gpu-test')}},[canvas])
         const targets=previous?${JSON.stringify(afterClicks)}:${JSON.stringify(clicks)}
         const script=(${menuInput.toString()})(view,targets)
         function frame(data){

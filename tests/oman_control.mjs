@@ -35,3 +35,15 @@ if(process.argv[4]){
     assert.deepEqual(flow.next(selected,225),[{dx:184,dy:103,frames:4},{code:'Enter',frames:4}])
     assert.deepEqual(flow.next(selected,240),[])
 }
+if(process.argv[3]){
+    const bench=omanControl(true,true)
+    assert.deepEqual(bench.next(pixels,30),[[335,14]])
+    assert.deepEqual(bench.next(pixels,60),[[84,343]])
+    assert.deepEqual(bench.next(readFileSync(process.argv[2]),105),[[726,584]])
+    const join=readFileSync(process.argv[3])
+    assert.deepEqual(bench.next(join,150),[{code:'Escape',frames:1}])
+    assert.deepEqual(bench.history.at(-1),{state:'loading',number:150,code:'Escape'})
+    assert.deepEqual(bench.next(join,165),[])
+    if(process.argv[4])assert.deepEqual(bench.next(readFileSync(process.argv[4]),180),
+        [{dx:87,dy:103,frames:5},[726,584]])
+}

@@ -6,16 +6,18 @@ const selected=new Set([
     JSON.parse(readFileSync(new URL('../reports/menu-reload.json',import.meta.url))).selectedFrame,
     '1189e032d0e4655ae6d3fee5619990e8b3313df975aa1eef4fca19ae449a8cb2',
 ])
-export function omanControl(spawn=false){
+export function omanControl(spawn=false,shortJoin=false){
     let state='menu'
     const history=[]
     function next(pixels,number){
         if(state==='done'||pixels.length!==800*600*4)return []
         if(state==='loading'){
             if(createHash('sha256').update(pixels).digest('hex')!=='240adbaaac1147ccb4130c1a46a58c8359ac8569e6526c726fcbff8f623e6bec')return []
+            // Escape can also open the menu if the key is still held
+            // when play starts. Release on the next benchmark frame.
             history.push({state,number,code:'Escape'})
             state=spawn?'joined':'done'
-            return [{code:'Escape',frames:5}]
+            return [{code:'Escape',frames:shortJoin?1:5}]
         }
         if(state==='joined'||state==='selected'){
             // Sample the title and the fixed kit panel. Exclude moving scene,
