@@ -41,17 +41,52 @@ for(const count of [1,2,7,63]){
             }
         })
     }
-    for(const key of [0,0x80000001,0xffffffff]){
-        check(0x6a6d87,3*count,(r,bytes,put)=>{
-            r[0]=0x2000
-            r[2]=0x2468
-            r[6]=key
-            for(let i=0;i<count;i++){
-                const node=0x2000+i*32,value=(0x80000000+(i%3))>>>0
-                put(node+12,value)
-                put(node+(value>=key?0:8),node+32)
+    for(const pc of [0x6a6d87,0x6a6ca8]){
+        const mask=pc===0x6a6ca8?0xffff:0xffffffff
+        for(const key of [0,0x80000001,0x7fff8001,0xffffffff]){
+            check(pc,3*count,(r,bytes,put)=>{
+                r[0]=0x2000
+                r[2]=0x2468
+                r[6]=key
+                for(let i=0;i<count;i++){
+                    const node=0x2000+i*32,value=(0x80008000+(i%3))>>>0
+                    put(node+12,value)
+                    const left=((value&mask)>>>0)>=((key&mask)>>>0)
+                    put(node+(left?0:8),node+32)
+                }
+                bytes[0x2000+count*32+21]=1
+            })
+        }
+    }
+}
+for(const n of [1,2,8,63]){
+    for(const start of [0,0x102]){
+        check(0x3027440,2*n,(r,bytes,put)=>{
+            r[7]=0x2000
+            r[6]=start
+            bytes.fill(1,0x3000+start,0x3000+start+n)
+            put(0x3104,start+n)
+        })
+    }
+    for(const stop of [0,n-1,n]){
+        check(0x3027440,Math.min(2*n,2*stop+1),(r,bytes,put)=>{
+            r[7]=0x2000
+            r[6]=0
+            bytes.fill(1,0x3000,0x3000+stop)
+            put(0x3104,n)
+        })
+        check(0x853aa66,2*n,(r,bytes,put)=>{
+            r[0]=0x4000
+            r[3]=0xabcdef01
+            r[6]=0x2000
+            r[7]=0
+            put(0x2008,n)
+            put(0x2014,0x2400)
+            for(let i=0;i<n;i++){
+                put(0x2400+i*4,0x3000+16*i)
+                put(0x3004+16*i,i===stop?r[3]:i)
+                put(0x300c+16*i,i)
             }
-            bytes[0x2000+count*32+21]=1
         })
     }
 }
@@ -112,7 +147,7 @@ if(process.argv.includes('--bench')){
         r[6]=1
         put(0x2000,0x2000)
     })
-    measure(0x6a6d87,20000000,(r,bytes,put)=>{
+    for(const pc of [0x6a6d87,0x6a6ca8])measure(pc,20000000,(r,bytes,put)=>{
         r[0]=0x2000
         r[6]=1
         put(0x2008,0x2020)

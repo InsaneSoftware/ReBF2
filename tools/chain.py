@@ -276,7 +276,55 @@ overlay_loops = [
 """),
 ]
 
+# The two unsigned lower_bound loops use the same links and sentinel,
+# but compare different key widths. Only fuse complete backedges. The
+# original last trip still materializes the exact outgoing flags.
+def tree_walk(compare):
+    return """
+        unsigned node=c->r[0], candidate=c->r[2], used=0;
+        while (bf2_left-used>=3) {
+            bool left=COMPARE;
+            unsigned next=rd32(node+(left?0u:8u));
+            if (rd8(next+21u)) break;
+            if (left) candidate=node;
+            node=next;
+            used+=3;
+        }
+        c->r[0]=node;
+        c->r[2]=candidate;
+        bf2_left-=used;
+""".replace('COMPARE',compare)
+
+
 loops = [
+    (('03027440','0302744a'),
+     '356ba801e59d559f33324b7095eb1375c2f0113f73aa804eff7be614c3f44e2e', """
+        // The last clear and any store overlapping the loop bound must
+        // observe the original order: write, increment, then compare.
+        unsigned i=c->r[6], base=c->r[7]+0x1000u, used=0;
+        while (bf2_left-used>=2 && rd8(base+i)) {
+            if (i-0x104u<4u || i+1u>=rd32(base+0x104u)) break;
+            wr8(base+i,0);
+            ++i;
+            used+=2;
+        }
+        c->r[6]=i;
+        bf2_left-=used;
+"""),
+    (('0853aa66','0853aa7d'),
+     '85fe2e9c05fa0ec3fa50ed5e9422b73581633aafb154c79f8ba875b7e324a878', """
+        // Nonmatching entries only. The original comparison handles
+        // matching records and materializes ECX on the final iteration.
+        unsigned i=c->r[7], used=0;
+        while (bf2_left-used>=2) {
+            unsigned record=rd32(rd32(c->r[6]+20u)+4u*i);
+            if (rd32(record+4u)==c->r[3] || i+1u>=rd32(c->r[6]+8u)) break;
+            ++i;
+            used+=2;
+        }
+        c->r[7]=i;
+        bf2_left-=used;
+"""),
     (('0083a356','0083a35a','0083a35e'),
      '9754c9d67bbbe6fdac1649d9dd6aee9d59f74af85f467d65b9de9147dbd29086', """
         unsigned p=c->r[1], ch=c->r[0]&255u, used=0;
@@ -304,20 +352,11 @@ loops = [
         bf2_left-=used;
 """),
     (('006a6d87','006a6d8c','006a6d91','006a6d95'),
-     '18d896ed87c94aa40d3d76c8bb4c964c2ea0792e77d8543020918da3ea38739f', """
-        unsigned node=c->r[0], candidate=c->r[2], used=0;
-        while (bf2_left-used>=3) {
-            bool left=rd32(node+12u)>=c->r[6];
-            unsigned next=rd32(node+(left?0u:8u));
-            if (rd8(next+21u)) break;
-            if (left) candidate=node;
-            node=next;
-            used+=3;
-        }
-        c->r[0]=node;
-        c->r[2]=candidate;
-        bf2_left-=used;
-"""),
+     '18d896ed87c94aa40d3d76c8bb4c964c2ea0792e77d8543020918da3ea38739f',
+     tree_walk('rd32(node+12u)>=c->r[6]')),
+    (('006a6ca8','006a6cae','006a6cb3','006a6cb7'),
+     'd6c75cd4e0b0fd9d86e75adc2fe068488b8803a2209d54178a3c757ec27ba54f',
+     tree_walk('rd16(node+12u)>=(c->r[6]&0xffffu)')),
     (tuple('00747'+suffix for suffix in
            'c71 c76 c98 cb7 cf9 d09 d17 d1b d2d d45 d4a d6c dce dde df4 e0a f49 f50 f82 f86 f96 f99 f9e fa1 fa6'.split()),
      '678cfa567da87cb37637a24b40a19c46df91bf2bde3df204faf32b375b44bb77', """
