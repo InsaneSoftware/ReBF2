@@ -301,8 +301,27 @@ export async function threaded(canvas,profile){
         if(response.ok)simd.module=await WebAssembly.compile(await response.arrayBuffer())
     }).catch(()=>{})
     const records=[]
+    let indexed=0,issues=[]
+    const queryFrames=profile?.time?[]:null
+    function trackCommand(name,meta){
+        if(name==='DrawIndexedPrimitive')indexed++
+        if(name==='EndQuery'){
+            const issue={kind:meta.queryKind,indexed,end:performance.now()}
+            issues.push(issue)
+            return (offset,bytes)=>{
+                issue.ready=performance.now()
+                meta.writeGuestMemory(offset,bytes)
+            }
+        }
+        if(name==='Present'){
+            queryFrames.push({indexed,issues,present:performance.now()})
+            indexed=0
+            issues=[]
+        }
+    }
     function recordStats(){
         if(!profile?.time)return
+        profile.queryFrames=queryFrames.splice(0)
         const sample=records.splice(0)
         return {samples:sample.length,ready:sample.filter(x=>x[1]<=x[2]).length,
             fenceMs:sample.reduce((n,[s,f])=>n+f-s,0),
@@ -360,10 +379,11 @@ export async function threaded(canvas,profile){
     const mirror=discardMirror(globalThis.D9WGProtocol.F,undefined,simd)
     const command=commandEncoder((name,data,meta,view)=>{
         if(failure)throw failure
+        const response=queryFrames&&trackCommand(name,meta)
         let write=0
         if(name==='ReadbackSurface'||name==='EndQuery'){
             write=++sequence
-            writes.set(write,meta.writeGuestMemory)
+            writes.set(write,response||meta.writeGuestMemory)
         }
         if(!view)mirror.track(name,data)
         batch.push(name,data,write,null,!!view)
@@ -418,6 +438,7 @@ export async function threaded(canvas,profile){
         writeState:write&&((name,id,fields,meta)=>{
             if(failure)throw failure
             if(!write(name,id,fields,meta))return false
+            if(queryFrames&&name==='DrawIndexedPrimitive')indexed++
             directStates++
             return true
         }),

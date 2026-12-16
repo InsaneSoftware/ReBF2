@@ -208,7 +208,7 @@ export function graphics({imports,alloc,get,put,view,guest,handles,wideStr,relea
                     if(a!==1&&a!==2)return invalid
                     result=null
                     gpu.command(a===2?'BeginQuery':'EndQuery',{device_handle:id,resource_handle:ptr,
-                        request_id:++serial,response_offset:offset},{writeGuestMemory(_,data){
+                        request_id:++serial,response_offset:offset},{queryKind:kind,writeGuestMemory(_,data){
                             const response=new DataView(data.buffer,data.byteOffset,data.byteLength)
                             if(response.getUint32(0,true)===serial){
                                 result=response

@@ -52,6 +52,34 @@ if(process.argv.includes('--check-fences')){
     assert.ok(fences.ready>=0&&fences.ready<=fences.samples)
     assert.ok(fences.observedMs>=0&&fences.remainingMs>=0)
 }
+// Response time is the game worker's observation, including event queue
+// latency. An issue can complete before its Present is sent to the renderer.
+let queryTiming
+if(profile.queryFrames){
+    const rows=profile.queryFrames
+    assert.equal(rows.length,frames.length)
+    const groups=new Map()
+    for(const [i,{indexed,issues,present}] of rows.entries()){
+        assert.equal(indexed,frames[i].draws)
+        assert(Number.isFinite(present))
+        for(const [position,{kind,indexed:at,end,ready}] of issues.entries()){
+            assert(Number.isInteger(at)&&at>=0&&at<=indexed)
+            assert(Number.isInteger(kind)&&kind>=8&&kind<=12)
+            assert(Number.isFinite(end)&&end<=present)
+            assert(Number.isFinite(ready)&&ready>=end)
+            const key=position+'-'+kind
+            if(!groups.has(key))groups.set(key,{position,kind,count:0,drawsAfter:0,
+                untilPresentMs:0,responseMs:0,afterPresentMs:0})
+            const g=groups.get(key)
+            g.count++
+            g.drawsAfter+=indexed-at
+            g.untilPresentMs+=present-end
+            g.responseMs+=ready-end
+            g.afterPresentMs+=Math.max(0,ready-present)
+        }
+    }
+    queryTiming=Array.from(groups.values())
+}
 const inline=game.inline
 if(inline){
     for(const row of inline){
@@ -59,6 +87,6 @@ if(inline){
     }
     assert.equal(sum(inline.filter(row=>row.name==='IDirect3DDevice9!DrawIndexedPrimitive'),r=>r.calls),benchResult.draws)
 }
-console.log(JSON.stringify({benchResult,workBands,inline,fences,threads:Object.fromEntries(totals),average:average(frames),
+console.log(JSON.stringify({benchResult,workBands,inline,fences,queryTiming,threads:Object.fromEntries(totals),average:average(frames),
     slowestPercent:average(ordered.slice(0,6)),slowestDecile:average(ordered.slice(0,60)),
     fasterHalf:average(ordered.slice(300)),pending:profile.stages.at(-1).pending},null,2))
