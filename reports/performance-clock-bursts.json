@@ -1,0 +1,167 @@
+{
+  "runs": [
+    {
+      "name": "clockburst3-game.json",
+      "frameCap": 100,
+      "draws": 147803,
+      "sites": {},
+      "all": {
+        "frames": 600,
+        "ms": 9903.29999999702,
+        "steps": 653144862,
+        "reads": 43804,
+        "spanMs": 0,
+        "burstReads": 0,
+        "burstSteps": 0,
+        "withBursts": 0,
+        "above10WithoutSpan": 600
+      },
+      "above10": {
+        "frames": 600,
+        "ms": 9903.29999999702,
+        "steps": 653144862,
+        "reads": 43804,
+        "spanMs": 0,
+        "burstReads": 0,
+        "burstSteps": 0,
+        "withBursts": 0,
+        "above10WithoutSpan": 600
+      },
+      "above16": {
+        "frames": 298,
+        "ms": 6277.200000017881,
+        "steps": 418026161,
+        "reads": 42290,
+        "spanMs": 0,
+        "burstReads": 0,
+        "burstSteps": 0,
+        "withBursts": 0,
+        "above10WithoutSpan": 298
+      }
+    },
+    {
+      "name": "clockburst4-game.json",
+      "frameCap": 100,
+      "draws": 148677,
+      "sites": {},
+      "all": {
+        "frames": 600,
+        "ms": 10067.40000000596,
+        "steps": 668539330,
+        "reads": 43978,
+        "spanMs": 0,
+        "burstReads": 0,
+        "burstSteps": 0,
+        "withBursts": 0,
+        "above10WithoutSpan": 600
+      },
+      "above10": {
+        "frames": 600,
+        "ms": 10067.40000000596,
+        "steps": 668539330,
+        "reads": 43978,
+        "spanMs": 0,
+        "burstReads": 0,
+        "burstSteps": 0,
+        "withBursts": 0,
+        "above10WithoutSpan": 600
+      },
+      "above16": {
+        "frames": 303,
+        "ms": 6426.799999907613,
+        "steps": 428076336,
+        "reads": 42489,
+        "spanMs": 0,
+        "burstReads": 0,
+        "burstSteps": 0,
+        "withBursts": 0,
+        "above10WithoutSpan": 303
+      }
+    },
+    {
+      "name": "clockburst5-game.json",
+      "frameCap": 100,
+      "draws": 147016,
+      "sites": {},
+      "all": {
+        "frames": 600,
+        "ms": 9966.59999999404,
+        "steps": 645377859,
+        "reads": 48548,
+        "spanMs": 0,
+        "burstReads": 0,
+        "burstSteps": 0,
+        "withBursts": 0,
+        "above10WithoutSpan": 600
+      },
+      "above10": {
+        "frames": 600,
+        "ms": 9966.59999999404,
+        "steps": 645377859,
+        "reads": 48548,
+        "spanMs": 0,
+        "burstReads": 0,
+        "burstSteps": 0,
+        "withBursts": 0,
+        "above10WithoutSpan": 600
+      },
+      "above16": {
+        "frames": 299,
+        "ms": 6356.100000143051,
+        "steps": 411788557,
+        "reads": 47040,
+        "spanMs": 0,
+        "burstReads": 0,
+        "burstSteps": 0,
+        "withBursts": 0,
+        "above10WithoutSpan": 299
+      }
+    },
+    {
+      "name": "clockburst6-game.json",
+      "frameCap": 100,
+      "draws": 55015,
+      "sites": {
+        "0x433100 limiter": {
+          "count": 389,
+          "ms": 1291.9999998509884,
+          "steps": 23003058,
+          "reads": 5750769
+        }
+      },
+      "all": {
+        "frames": 600,
+        "ms": 6987.5,
+        "steps": 339263117,
+        "reads": 5788297,
+        "spanMs": 1291.9999998509884,
+        "burstReads": 5750769,
+        "burstSteps": 23003058,
+        "withBursts": 388,
+        "above10WithoutSpan": 210
+      },
+      "above10": {
+        "frames": 301,
+        "ms": 4716.100000157952,
+        "steps": 231012709,
+        "reads": 4531551,
+        "spanMs": 1009.599999949336,
+        "burstReads": 4495518,
+        "burstSteps": 17982015,
+        "withBursts": 299,
+        "above10WithoutSpan": 210
+      },
+      "above16": {
+        "frames": 200,
+        "ms": 3616.4000000953674,
+        "steps": 186801474,
+        "reads": 2970987,
+        "spanMs": 657.8999999314547,
+        "burstReads": 2936502,
+        "burstSteps": 11745849,
+        "withBursts": 198,
+        "above10WithoutSpan": 200
+      }
+    }
+  ]
+}
