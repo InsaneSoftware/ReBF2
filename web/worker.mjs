@@ -114,7 +114,7 @@ try {
             }
             if(age>=300){
                 cadence.present(performance.now())
-                if(profile?.time)vm.profileFrame(number,ex.stats.indexedDrawCalls)
+                if(profile)vm.profileFrame(number,ex.stats.indexedDrawCalls)
             }
             if(age===900){
                 const elapsed=performance.now()-benchResult.start

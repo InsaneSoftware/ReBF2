@@ -1543,8 +1543,20 @@ export async function load(read,assets,options={}){
     let wasmMs=0,hostMs=0
     // Per-frame breakdown is opt-in with wall-time profiling. Measure
     // synchronous inline services as part of their calling guest thread.
-    let frameThreads,frameStart,runStart
+    let frameThreads,frameStart,runStart,framePCs
     function profileFrame(number,draws){
+        // Keep sample order within the benchmark only. Bin offline so
+        // ranking or sorting cannot perturb the next guest time slice.
+        if(!timed){
+            const steps=w.count()
+            if(framePCs){
+                const [start,count]=frameStart
+                ;(options.profile.cpuFrames??=[]).push({number,steps:steps-start,draws:draws-count,pcs:framePCs})
+            }
+            frameStart=[steps,draws]
+            framePCs=[]
+            return
+        }
         const now=performance.now()
         if(frameThreads){
             const [start,host,switching,count]=frameStart
@@ -1606,6 +1618,7 @@ export async function load(read,assets,options={}){
             if(sampled<=0){
                 const pc=w.last()
                 histogram.set(pc,(histogram.get(pc)||0)+1)
+                framePCs?.push(pc)
                 if(status===0&&r[8]!==0){
                     const pair=pc+':'+r[8]
                     transitions.set(pair,(transitions.get(pair)||0)+1)
