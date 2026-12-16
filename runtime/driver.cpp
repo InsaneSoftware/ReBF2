@@ -312,6 +312,18 @@ void enter(unsigned pc,unsigned sp) {
     cpu.eip=pc; cpu.r[R_ESP]=sp; cpu.fs_base=GUEST_TEB_BASE;
     cpu.fpu_cw=0x37f; cpu.fpu_tag=0xffff; cpu.eflags_misc=0x202;
 }
+#if defined(BF2_COST_PROFILE) && defined(BF2_CHAIN)
+// Sample a varying dispatch interval without shortening any guest slice.
+// Report clock crossings only. The JS profiler keeps aggregate data per PC.
+void dispatch_cost(unsigned,unsigned,double,double);
+static unsigned delayCost=1,costSeed=0x99f44311u,costSamples;
+__attribute__((export_name("take_cost_samples"))) unsigned take_cost_samples(){
+    unsigned n=costSamples;
+    costSamples=0;
+    return n;
+}
+#endif
+
 // 0 slice completed, 1 import, 10 returned, other values are explicit errors
 unsigned run(unsigned budget,unsigned thread) {
 #ifdef BF2_CHAIN
@@ -330,6 +342,10 @@ unsigned run(unsigned budget,unsigned thread) {
 #endif
             return 1;
         }
+#if defined(BF2_COST_PROFILE) && defined(BF2_CHAIN)
+        const bool sample=!--delayCost;
+        const double begin=sample?ticks():0;
+#endif
         Block fn=resolve(pc);
         if(!fn)return 6;
 #ifdef BF2_CHAIN
@@ -338,7 +354,20 @@ unsigned run(unsigned budget,unsigned thread) {
         ++steps;
 #endif
         called=false;last_pc=pc;
+#if defined(BF2_COST_PROFILE) && defined(BF2_CHAIN)
+        const double resolved=sample?ticks():0;
+        const unsigned left=bf2_left;
+#endif
         fn(&cpu);
+#if defined(BF2_COST_PROFILE) && defined(BF2_CHAIN)
+        if(sample){
+            const double end=ticks();
+            costSeed=costSeed*1664525u+1013904223u;
+            delayCost=32+(costSeed>>26);
+            ++costSamples;
+            if(end>begin)dispatch_cost(pc,left-bf2_left+1,resolved-begin,end-resolved);
+        }
+#endif
         if(called)cpu.eip=pending;
         if(cpu.r[R_ESP]<GUEST_STACK_TOP-GUEST_STACK_SIZE || cpu.r[R_ESP]>GUEST_STACK_TOP)return 7;
     }

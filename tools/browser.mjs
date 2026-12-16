@@ -58,7 +58,12 @@ function sample(){
         if(total>0){memory.peakTreeRSSKiB=Math.max(memory.peakTreeRSSKiB,total);memory.samples++}
     }catch{memory.unavailable=true}
 }
+const costProfile=process.argv.includes('--profile-cost')
 const server=createServer(async(req,res)=>{
+    if(costProfile){
+        res.setHeader('Cross-Origin-Opener-Policy','same-origin')
+        res.setHeader('Cross-Origin-Embedder-Policy','require-corp')
+    }
     if(!req.url.startsWith(prefix)){res.writeHead(404).end();return}
     const path=req.url.slice(prefix.length)
     if(!path){
@@ -108,7 +113,7 @@ const server=createServer(async(req,res)=>{
             }
         }
         const canvas=view.transferControlToOffscreen()
-        w.postMessage({canvas,play:${interactive},benchmark:${benchmark},profileCPU:${process.argv.includes('--profile-cpu')},profileTime:${process.argv.includes('--profile-time')},sceneCapture:${sceneCapture},continueAfterCapture:${spawnTest},audioEnabled:${offlineAudio||process.argv.includes('--audio')},longRun:${interactive||!!omanTest},control:${control},oman:${process.argv.includes('--oman')},beforeReload:${reloadTest}&&!previous,account:${!!omanTest||process.argv.includes('--account')},frameLimit:${frameLimit},d3dx:${process.env.BF2_D3DX==='1'},replayMode:${replay},smoke:${process.argv.includes('--gpu-test')}},[canvas])
+        w.postMessage({canvas,play:${interactive},benchmark:${benchmark},profileCPU:${process.argv.includes('--profile-cpu')},profileTime:${costProfile||process.argv.includes('--profile-time')},costProfile:${costProfile},sceneCapture:${sceneCapture},continueAfterCapture:${spawnTest},audioEnabled:${offlineAudio||process.argv.includes('--audio')},longRun:${interactive||!!omanTest},control:${control},oman:${process.argv.includes('--oman')},beforeReload:${reloadTest}&&!previous,account:${!!omanTest||process.argv.includes('--account')},frameLimit:${frameLimit},d3dx:${process.env.BF2_D3DX==='1'},replayMode:${replay},smoke:${process.argv.includes('--gpu-test')}},[canvas])
         const targets=previous?${JSON.stringify(afterClicks)}:${JSON.stringify(clicks)}
         const script=(${menuInput.toString()})(view,targets)
         function frame(data){

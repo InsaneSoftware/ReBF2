@@ -112,6 +112,16 @@ export async function load(read,assets,options={}){
     }
     const start=performance.now()
     const env=Object.assign(Object.create(Math),{ticks:()=>performance.now()*2000000,nextafterf,ldexp:(x,n)=>x*2**n})
+    const costs=options.profile?.cost?new Map():null
+    if(costs)env.dispatch_cost=(pc,steps,lookup,body)=>{
+        let row=costs.get(pc)
+        if(!row)costs.set(pc,row={pc:hex(pc),crossings:0,steps:0,lookup:0,body:0})
+        row.crossings++
+        row.steps+=steps
+        // The existing clock uses two million ticks per millisecond.
+        row.lookup+=lookup/2000000
+        row.body+=body/2000000
+    }
     const singleByte=new Uint8Array(1)
     env.crt_service=(kind,a,b,c,d)=>{
         if(kind===17)return alloc(a>>>0)
@@ -128,6 +138,7 @@ export async function load(read,assets,options={}){
     const instance=options.compiled?await WebAssembly.instantiate(options.compiled,{env}):
         (await WebAssembly.instantiate(await read(options.d3dx?'bf2fx.wasm':'bf2.wasm'),{env})).instance
     const w=instance.exports
+    if(costs&&!w.take_cost_samples)throw Error('profile-cost requires a BF2_COST_PROFILE build')
     const dec=new TextDecoder()
     const roots=['','stl/']
     if(options.d3dx)roots.push('d3dx/')
@@ -1531,6 +1542,14 @@ export async function load(read,assets,options={}){
             stage.hostMs=hostMs
             stage.host=[...hostTimes.values()].sort((a,b)=>b.ms-a.ms).slice(0,32)
             hostTimes.clear()
+            if(costs){
+                const rows=[...costs.values()]
+                const sum=key=>rows.reduce((n,row)=>n+row[key],0)
+                stage.dispatch={samples:w.take_cost_samples(),crossings:sum('crossings'),
+                    lookupMs:sum('lookup'),bodyMs:sum('body'),
+                    top:rows.sort((a,b)=>b.body-a.body).slice(0,100)}
+                costs.clear()
+            }
             stage.frameCallbackMs=callbackMs
             stage.pending=[...pendingTimes.values()]
             pendingTimes.clear()

@@ -6,7 +6,14 @@ const cases=JSON.parse(readFileSync(0,'utf8'))
 const sp=0xe810000,end=0xfdfff00
 async function runtime(file){
     const unexpected=()=>{throw Error('unexpected import')}
-    const env=Object.assign(Object.create(Math),{ticks:()=>0,crt_service:unexpected,
+    let clock=0,samples=0
+    const env=Object.assign(Object.create(Math),{ticks:()=>++clock,crt_service:unexpected,
+        dispatch_cost(pc,n,lookup,body){
+            assert.ok(pc>0&&n>0)
+            assert.equal(lookup,1)
+            assert.equal(body,1)
+            samples++
+        },
         ldexp:(x,n)=>x*2**n,nextafterf:unexpected})
     const {instance:{exports:w}}=await WebAssembly.instantiate(readFileSync(file),{env})
     const stack=new Uint8Array(w.memory.buffer,w.guest()+sp,0x7e0000)
@@ -16,7 +23,14 @@ async function runtime(file){
         const status=w.run(n,1)
         return [status,w.last(),w.count(),cpu]
     }
-    return {execute,stack}
+    function verifySamples(){
+        if(w.take_cost_samples){
+            assert.ok(samples>0)
+            assert.equal(w.take_cost_samples(),samples)
+            assert.equal(w.take_cost_samples(),0)
+        }else assert.equal(samples,0)
+    }
+    return {execute,stack,verifySamples}
 }
 const before=await runtime(process.argv[2]),after=await runtime(process.argv[3])
 const slots=new Map(),collisions=[]
@@ -52,6 +66,8 @@ for(const n of [...Array(cases.length+5).keys(),1000,10001,targets.length]){
     assert.deepEqual(after.execute(first,n),base)
 }
 assert.deepEqual(before.stack,after.stack)
+before.verifySamples()
+after.verifySamples()
 console.log(cases.length,'return entries,',collisions.length/2,'colliding slots matched')
 if(process.argv.includes('--bench')){
     const runs=[[],[]],clients=[before,after]
