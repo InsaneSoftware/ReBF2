@@ -251,3 +251,53 @@ for(const [count,distance,roots=0] of [[3,32],[4,32],[6,32],[8,32],[12,32],[16,3
     }
     if(measure)console.log({count,distance,roots},'median ms',...timings.map(values=>values.sort((a,b)=>a-b)[10]))
 }
+
+// Vary match lengths and distances within one run. A repeated symbol can
+// hide the cost of branching between copy strategies and literal decoding.
+function mixed(vm,seed){
+    let dst
+    vm.prepare(0x747c71,(r,bytes,put)=>{
+        const bp=r[5]=0x4000
+        r[2]=0x10000
+        r[3]=r[7]=0
+        r[6]=0x300000
+        put(bp-8,r[2])
+        put(bp-64,0x2ff000)
+        put(bp-48,0x200000)
+        put(bp-52,0x800000)
+        put(bp-32,0x2000)
+        put(bp-36,0x2400)
+        put(bp-56,15)
+        put(bp-60,7)
+        const lengths=[3,3,4,5,6,7,8,12,16,17,31,96]
+        const distances=[1,3,7,16,33,91,256,2048]
+        lengths.forEach((n,i)=>put(0x2000+i*4,(n<<16)|0x410))
+        for(let i=12;i<16;i++)put(0x2000+i*4,(i<<16)|0x400)
+        distances.forEach((n,i)=>put(0x2400+i*4,(n<<16)|0x310))
+        for(let i=0x10001;i<0x30000;i++){
+            seed=(Math.imul(seed,1664525)+1013904223)>>>0
+            bytes[i]=seed>>>24
+        }
+        for(let i=0x2ff000;i<=0x300000;i++)bytes[i]=i*53
+        dst=bytes.subarray(0x300001,0x500001)
+        dst.fill(0)
+    })
+    const start=performance.now()
+    const result=vm.run(1000000)
+    const ms=performance.now()-start
+    assert.equal(result[0],0)
+    assert.ok(dst.subarray(500000,510000).some(x=>x))
+    assert.ok(!dst.subarray(-1024).some(x=>x))
+    return {result,ms,dst}
+}
+const times=[[],[]]
+for(let i=0;i<(process.argv.includes('--bench')?31:3);i++){
+    const x=mixed(i%2?before:after,i+1),y=mixed(i%2?after:before,i+1)
+    assert.deepEqual(x.result,y.result)
+    assert.deepEqual(x.dst,y.dst)
+    if(i>=10){
+        times[0].push(i%2?x.ms:y.ms)
+        times[1].push(i%2?y.ms:x.ms)
+    }
+}
+if(times[0].length)console.log('mixed median ms',...times.map(t=>t.sort((a,b)=>a-b)[10]))
