@@ -1318,9 +1318,52 @@ def prefix_pcs(suffixes):
     return [part if len(part)==8 else '00c0'+part for part in suffixes.split()]
 
 
+# Two stack arrays are constructed through the same indirect MSVC
+# basic_string constructor. Match all eight blocks including the caller.
+def string_array_prefixes(bodies):
+    result={}
+    for entry,resume,digest in (
+        ('0069eca0','0069eca8','1ab0e64bf5270b93063024ff332523d567630da042b7ac7ca886cb081a09f31f'),
+        ('0069ecc0','0069ecc8','ec7e09d960790208fd82f95d579be7c260f88a821e28593d6a5bf118b01d8205'),
+    ):
+        pcs=(entry,'00c01e77','00c0495d','00c0496f','00c04972','00c01e88','00c0124b',resume)
+        if not all(pc in bodies for pc in pcs):
+            continue
+        if sha256(''.join(bodies[pc] for pc in pcs).encode()).hexdigest()!=digest:
+            continue
+        result[entry]=f"""
+    if (!fault && bf2_left>=7 && c->r[7] && c->r[7]<=13 &&
+        c->r[4]>=GUEST_STACK_TOP-GUEST_STACK_SIZE+16 && c->r[4]<=GUEST_STACK_TOP &&
+        c->r[6]>=c->r[4] && c->r[6]<=GUEST_STACK_TOP-28*c->r[7] &&
+        rd32(0x87f31cu)==0xc01e77u) {{
+        // Destination stays above all four scratch pushes. Leave the
+        // final ADD/SUB and conditional jump to set the exact flags.
+        unsigned n=c->r[7],sp=c->r[4],p=c->r[6];
+        if (bf2_left<8*n-1) n=(bf2_left+1)/8;
+        for (unsigned j=0;j<n;++j,p+=28) {{
+            wr32(p+24,15);
+            wr32(p+20,0);
+            wr8(p+4,0);
+        }}
+        p-=28;
+        wr32(sp-4,0x{resume}u);
+        wr32(sp-8,p);
+        wr32(sp-12,0);
+        wr32(sp-16,0xc01e88u);
+        c->r[0]=c->r[6]=p;
+        c->r[1]=p+4;
+        c->r[7]-=n-1;
+        bf2_left-=8*n-1;
+        c->eip=last_pc=0x{resume}u;
+        goto L{resume};
+    }}
+"""
+    return result
+
+
 def verified_prefixes(group):
     bodies = {m[1]: m[0] for m in group}
-    result = {}
+    result = string_array_prefixes(bodies)
     for suffixes, cost, stack, digest, code in prefixes:
         pcs = prefix_pcs(suffixes)
         if pcs[0] not in bodies or not all(pc in bodies for pc in pcs):
