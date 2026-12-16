@@ -1688,7 +1688,7 @@ export async function load(read,assets,options={}){
                         }
                     }
                     if(delay!==null&&threads.count>1){
-                        threads.block(()=>undefined,delay,null);delay=null
+                        threads.sleep(delay);delay=null
                     }
                     if(delay!==null){
                         const begin=histogram&&performance.now()

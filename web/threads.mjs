@@ -26,14 +26,36 @@ export function scheduler({cpu,blank,guest,teb,get,put,now=()=>performance.now()
     function ready(t){
         if(t.done||t.suspended)return false
         if(!t.wait)return true
-        const value=t.wait.test(t.id)
+        const value=t.wait.test?.(t.id)
         if(value===undefined&&now()<t.wait.deadline)return false
         const result=value??t.wait.timedOut
         if(result!==null)new DataView(t.saved.buffer,t.saved.byteOffset).setUint32(0,result,true)
         t.wait=null
         return true
     }
+    function checkStack(t){
+        const sp=registers.getUint32(16,true)
+        if(sp<t.bottom||sp>t.top)throw Error('stack overflow thread '+t.id)
+    }
     function schedule(){
+        // A runnable thread with only sleeping or suspended peers will
+        // resume itself. Leave its CPU and 16 KiB TEB live. Event and
+        // lock tests, timeouts and retiring threads use the normal path.
+        if(!current.wait&&!current.done&&!current.suspended){
+            let alone=true
+            for(let i=0;i<tasks.length;i++){
+                const other=tasks[i]
+                if(other===current||other.suspended&&!other.done)continue
+                if(other.done||!other.wait||other.wait.test||now()>=other.wait.deadline){
+                    alone=false
+                    break
+                }
+            }
+            if(alone){
+                checkStack(current)
+                return true
+            }
+        }
         if(!current.done){
             // Keep independent per-thread snapshots across quanta. A wait
             // may modify the saved return value even on a self-switch.
@@ -46,8 +68,7 @@ export function scheduler({cpu,blank,guest,teb,get,put,now=()=>performance.now()
             if(!ready(t))continue
             current=t
             cpu.set(t.saved);area.set(t.local)
-            const sp=registers.getUint32(16,true)
-            if(sp<t.bottom||sp>t.top)throw Error('stack overflow thread '+t.id)
+            checkStack(t)
             for(let k=tasks.length-1;k>0;k--)if(tasks[k].done)tasks.splice(k,1)
             return true
         }
@@ -70,6 +91,7 @@ export function scheduler({cpu,blank,guest,teb,get,put,now=()=>performance.now()
     }
     return {get id(){return current.id},get count(){return tasks.length},
         get blocked(){return !!(current.wait||current.done)},block,create,schedule,
+        sleep(timeout){block(null,timeout,null)},
         finish(code){current.done=true;current.code=code},
         wait(h,timeout){
             const value=signal(h,current.id)

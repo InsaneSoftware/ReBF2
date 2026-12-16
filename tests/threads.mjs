@@ -53,3 +53,42 @@ assert(threads.schedule())
 assert.equal(r[0],258)
 threads.wait(h,0xffffffff)
 assert.throws(()=>threads.schedule(),/no runnable/)
+
+// No peer can run until its sleep deadline. The current CPU and TEB
+// still have to survive the first actual switch after repeated quanta.
+{
+    let clock=0
+    const vm=scheduler({cpu,blank:new Uint8Array(512),teb,guest,get,put,now:()=>clock})
+    r[4]=0xeffff00
+    const worker=vm.create(0x402000,0,0,false)
+    assert(vm.schedule())
+    r[0]=91
+    put(teb+52,92)
+    vm.sleep(10)
+    assert(vm.schedule())
+    for(let i=0;i<10;i++){
+        clock=i
+        r[0]=100+i
+        put(teb+52,200+i)
+        assert(vm.schedule())
+        assert.equal(vm.id,1)
+        assert.equal(r[0],100+i)
+        assert.equal(get(teb+52),200+i)
+    }
+    r[4]=0xee00000-4
+    assert.throws(()=>vm.schedule(),/stack overflow/)
+    r[4]=0xeffff00
+    clock=10
+    assert(vm.schedule())
+    assert.equal(vm.id,worker.id)
+    assert.equal(r[0],91)
+    assert.equal(get(teb+52),92)
+    vm.sleep(0)
+    assert(vm.schedule())
+    assert.equal(vm.id,1)
+    assert.equal(r[0],109)
+    assert.equal(get(teb+52),209)
+    assert(vm.schedule())
+    assert.equal(vm.id,worker.id)
+    assert.equal(r[0],91)
+}
