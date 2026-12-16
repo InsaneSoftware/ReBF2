@@ -79,3 +79,39 @@ const cut=assetReader(archives,(i,p,n)=>new Uint8Array(n>page?n-1:n))
 cut(0,0,4)
 cut(0,page,4)
 assert.throws(()=>cut(0,page*2,4),/short/)
+
+// Warm around a seeded region, including the partial final page. The
+// synchronous path must remain available while the first batch is in flight.
+const archive=[{path:'mods/bf2/Objects_server.zip',size:28*page+13}]
+const warmSeed=new Uint8Array(4*page).fill(9)
+let misses=0
+const getShared=assetReader(archive,(i,p,n)=>{
+    misses++
+    return new Uint8Array(n).fill(8)
+},5*page,warmSeed)
+let resume
+const gate=new Promise(resolve=>resume=resolve),batches=[]
+const warming=getShared.warmObjects(async(i,p,n)=>{
+    batches.push([p,n])
+    await gate
+    return new Uint8Array(n).fill(p===0?8:10)
+})
+assert.equal(getShared.warmObjects(()=>assert.fail()),warming)
+assert.equal(getShared(0,42,1)[0],8)
+assert.equal(misses,1)
+resume()
+await warming
+assert.deepEqual(batches,[[0,2*page],[4*page,5*page],[11*page,16*page],[27*page,page+13]])
+assert.deepEqual([...getShared(0,2*page-1,2)],[8,9])
+assert.deepEqual([...getShared(0,4*page-1,2)],[9,10])
+assert.deepEqual([...getShared(0,28*page-1,2)],[10,10])
+assert.equal(misses,1)
+for(const fetchRange of [async()=>{throw Error('offline')},async()=>new Uint8Array(10)]){
+    const fallback=assetReader(archive,(i,p,n)=>new Uint8Array(n).fill(25))
+    await fallback.warmObjects(fetchRange)
+    assert.equal(fallback(0,42,1)[0],25)
+}
+let attempts=0
+await assetReader([{...archive[0],size:64*1024*1024+1}],null).warmObjects(()=>attempts++)
+await assetReader(archives,null).warmObjects(()=>attempts++)
+assert.equal(attempts,0)

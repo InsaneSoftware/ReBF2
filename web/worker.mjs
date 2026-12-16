@@ -96,6 +96,7 @@ try {
         if(benchAt&&(number-benchAt===300||number-benchAt===900))await gpu.drain()
         times.present(performance.now())
         presented=number
+        if(number===2)warmObjects()
         if(profile&&number===1)vm.measure("startup")
         if(benchAt){
             const age=number-benchAt
@@ -164,6 +165,7 @@ try {
     }:play?async ex=>{
         if(ex.stats.presents===presented)return false
         presented=ex.stats.presents
+        if(presented===2)warmObjects()
         if(presented===1)postMessage({frame:{number:presented}})
         await yieldInput()
         return false
@@ -190,11 +192,7 @@ try {
     }
     const initial=await settings()
     startup.prefetchBytes=seed?.length||0
-    const vm=await load(async path=>{
-        const response=await fetch('./'+path)
-        if(!response.ok)throw Error(path+' '+response.status)
-        return new Uint8Array(await response.arrayBuffer())
-    },{list,read:assetReader(list,(i,start,n)=>{
+    const read=assetReader(list,(i,start,n)=>{
         const then=profile&&performance.now()
         const req=new XMLHttpRequest()
         req.open("GET","asset-"+i+"-"+start+"-"+n,false)
@@ -202,7 +200,19 @@ try {
         if(req.status!==200)throw Error("asset "+i)
         if(profile){profile.reads++;profile.bytes+=n;profile.readMs+=performance.now()-then}
         return new Uint8Array(req.response)
-    },undefined,seed)},{gpu,profile,compiled,d3dx,frame,oman,longRun,profiles:store,audio:audioEnabled?sound=>postMessage({sound}):null})
+    },undefined,seed)
+    function warmObjects(){
+        if(d3dx)read.warmObjects(async (i,start,n)=>{
+            const response=await fetch('asset-'+i+'-'+start+'-'+n)
+            if(!response.ok)throw Error('prefetch failed')
+            return new Uint8Array(await response.arrayBuffer())
+        })
+    }
+    const vm=await load(async path=>{
+        const response=await fetch('./'+path)
+        if(!response.ok)throw Error(path+' '+response.status)
+        return new Uint8Array(await response.arrayBuffer())
+    },{list,read},{gpu,profile,compiled,d3dx,frame,oman,longRun,profiles:store,audio:audioEnabled?sound=>postMessage({sound}):null})
     let audioRate=0
     self.onmessage=({data})=>{
         if(data.type==='audioReady')audioRate=data.sampleRate

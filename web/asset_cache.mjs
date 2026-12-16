@@ -22,7 +22,46 @@ export function assetReader(list,read,limit=128*1024*1024,seed){
             }
         }
     }
-    return function get(i,start,n){
+    // The shared object archive is repeatedly visited across levels.
+    // Warm it after the first Present, without making demand reads await
+    // the network. Pin at most one 64 MiB archive outside the page LRU.
+    const shared=new Map()
+    let warming
+    async function warm(fetchRange){
+        const i=list.findIndex(f=>/^mods\/bf2\/objects_server\.zip$/i.test(f.path))
+        if(i<0||list[i].size>64*1024*1024||list[i].size<=page)return
+        const end=list[i].size
+        const key=p=>i+':'+p+':'+Math.min(page,end-p)
+        for(let base=0;base<end;){
+            const k=key(base)
+            if(cache.has(k)){
+                const block=cache.get(k)
+                shared.set(k,block)
+                cache.delete(k)
+                used-=block.length
+                base+=page
+                continue
+            }
+            let last=base+page
+            while(last<end&&last-base<4194304&&!cache.has(key(last)))last+=page
+            last=Math.min(end,last)
+            const bytes=await fetchRange(i,base,last-base)
+            if(!(bytes instanceof Uint8Array)||bytes.length!==last-base)return
+            for(let p=base;p<last;p+=page){
+                const id=key(p)
+                // A demand read may have won the race.
+                if(cache.has(id)){
+                    used-=cache.get(id).length
+                    cache.delete(id)
+                }
+                shared.set(id,bytes.subarray(p-base,p-base+page))
+            }
+            base=last
+        }
+    }
+    get.warmObjects=fetchRange=>warming??=warm(fetchRange).catch(()=>{})
+    return get
+    function get(i,start,n){
         const file=list[i]
         if(!file||!Number.isSafeInteger(start)||!Number.isSafeInteger(n)||start<0||n<0||
             start+n>file.size||n>4194304)throw Error('invalid asset range')
@@ -56,6 +95,8 @@ export function assetReader(list,read,limit=128*1024*1024,seed){
                 stream.base=base
             }
         }
+        const pinned=shared.get(key)
+        if(pinned)return pinned.subarray(start-base,start-base+n)
         let block=cache.get(key)
         if(block){
             cache.delete(key)
@@ -64,7 +105,11 @@ export function assetReader(list,read,limit=128*1024*1024,seed){
             let bytes=size
             if(stream?.steps>=2){
                 const max=Math.min(limit,file.size-base,page*(1+(stream.steps>>1)))
-                while(bytes+page<=max&&!cache.has(i+':'+(base+bytes)+':'+page))bytes+=page
+                while(bytes+page<=max){
+                    const next=i+':'+(base+bytes)+':'+page
+                    if(cache.has(next)||shared.has(next))break
+                    bytes+=page
+                }
             }
             block=read(i,base,bytes)
             if(!(block instanceof Uint8Array)||block.length!==bytes)throw Error('short asset range')
