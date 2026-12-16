@@ -148,6 +148,17 @@ export async function load(read,assets,options={}){
         symbols.set('bf2openal.dll!'+name,pc);imports.set(pc,['bf2openal.dll',name])
     }
     const records=[],trace=[],calls={},libs=new Map()
+    // Index the verified local exports once. Synthetic handles are stable
+    // across repeated LoadLibrary calls and restored diagnostic snapshots.
+    const exportLibraries=new Set()
+    for(const name of symbols.keys())exportLibraries.add(name.slice(0,name.indexOf('!')))
+    const librariesByHandle=new Map()
+    function indexLibraryHandles(){
+        librariesByHandle.clear()
+        for(const [name,base] of lookup)librariesByHandle.set(base,name)
+        for(const [name,base] of libs)librariesByHandle.set(base,name)
+    }
+    indexLibraryHandles()
     const teb=0xfe00000
     put(teb,0xffffffff);put(teb+4,0xf000000);put(teb+8,0xe800000);put(teb+24,teb)
     const dirs=new Set(['c:','d:','d:/bf2','c:/documents and settings','c:/documents and settings/player','c:/documents and settings/player/my documents'])
@@ -209,6 +220,7 @@ export async function load(read,assets,options={}){
             }
         }
         ;[heap,focus,cursor,cursorCount,seed,active,serial]=state.counters
+        indexLibraryHandles()
         fs.restoreProfiles(state.profiles)
         callbacks.push(...state.callbacks);records.push(...state.records)
         trace.push(...state.trace);Object.assign(calls,state.calls)
@@ -1102,20 +1114,25 @@ export async function load(read,assets,options={}){
                 attach(lib,lib,s==='LoadLibraryA'?8:16);return
             }
             if(value&&references.has(lib))references.set(lib,references.get(lib)+1)
-            if(!value&&[...symbols.keys()].some(k=>k.startsWith(lib+'!'))){
-                if(!libs.has(lib))libs.set(lib,0xe000000+libs.size*65536)
+            if(!value&&exportLibraries.has(lib)){
+                if(!libs.has(lib)){
+                    const handle=0xe000000+libs.size*65536
+                    libs.set(lib,handle)
+                    librariesByHandle.set(handle,lib)
+                }
                 value=libs.get(lib)
             }
             if(!value)put(teb+52,126)
             n=s==='LoadLibraryA'?1:3;break
         }
         case 'GetProcAddress':{
-            const lib=[...libs,...lookup].find(([,base])=>base===a)?.[0]
+            const lib=librariesByHandle.get(a)
             const sym=b<65536?b:str(b)
             trace.at(-1).push(lib,sym)
             if(lib==='psapi.dll'&&['GetProcessMemoryInfo','GetPerformanceInfo'].includes(sym)&&!symbols.has(lib+'!'+sym)){
                 const pc=0xff00000+imports.size*16
                 if(pc>=0xfff0000)throw Error('import capacity')
+                exportLibraries.add(lib)
                 symbols.set(lib+'!'+sym,pc);imports.set(pc,[lib,sym])
             }
             value=symbols.get(lib+'!'+sym)||0
@@ -1407,6 +1424,13 @@ export async function load(read,assets,options={}){
             crt.set('malloc',17);crt.set('??2@YAPAXI@Z',17)
             crt.set('free',18);crt.set('??3@YAXPAX@Z',18)
             crt.set('fread',19);crt.set('memchr',20)
+        }
+        if(w.bind_crt_data?.(ctype,teb+0x400)){
+            const names=['isalpha','isalnum','isupper','islower','isxdigit','isdigit',
+                'isspace','_errno','__uncaught_exception','ceil','_finite']
+            names.forEach((name,i)=>crt.set(name,21+i))
+            kernel.set('InitializeCriticalSection',32)
+            kernel.set('DeleteCriticalSection',33)
         }
         if(w.fast_clock?.()){
             kernel.set('QueryPerformanceCounter',15)

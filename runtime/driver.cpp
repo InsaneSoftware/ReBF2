@@ -121,6 +121,14 @@ extern "C" unsigned bind_fast(unsigned slot,unsigned kind){
 static inline bool valid(unsigned a,unsigned n){
     return a<=sizeof(arena) && n<=sizeof(arena)-a;
 }
+// Use the actual guest CRT table and per-thread errno address. The
+// scheduler swaps the TEB bytes at the same virtual address on a switch.
+static unsigned ctypeTable,errnoAddress;
+extern "C" __attribute__((export_name("bind_crt_data"))) unsigned bind_crt_data(unsigned table,unsigned err){
+    if(!table||!err||!valid(table,256)||!valid(err,4))return 0;
+    ctypeTable=table;errnoAddress=err;
+    return 1;
+}
 static bool fast_import(unsigned pc,unsigned thread){
     const unsigned index=(pc-GUEST_SHIM_BASE)/16;
     if(index>=slots || (pc&15) || !intrinsic[index])return false;
@@ -182,6 +190,24 @@ static bool fast_import(unsigned pc,unsigned thread){
             if(arena[a+i]==(uint8_t)b){value=a+i;break;}
         }
         break;
+    case 21:case 22:case 23:case 24:case 25:{
+        if(!ctypeTable)return false;
+        constexpr unsigned masks[]={3,7,1,2,128};
+        if(a<128)value=rd16(ctypeTable+2*a)&masks[kind-21];
+        break;
+    }
+    case 26:value=a>=48&&a<=57;break;
+    case 27:value=a==32||(a>=9&&a<=13);break;
+    case 28:if(!errnoAddress)return false;value=errnoAddress;break;
+    case 29:break; // __uncaught_exception
+    case 30:fpush(&cpu,__builtin_ceil(rdf64(sp+4)));break;
+    case 31:value=(b&0x7ff00000u)!=0x7ff00000u;break;
+    case 32:
+        if(!valid(a,24))return false;
+        memset(arena+a,0,24);
+        wr32(a+4,0xffffffffu);
+        pop=8;break;
+    case 33:pop=8;break;
     case 13:case 14:{
         if(!valid(a,16))return false;
         const unsigned depth=rd32(a+8);

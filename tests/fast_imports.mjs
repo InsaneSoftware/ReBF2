@@ -18,12 +18,12 @@ function call(kind,x=0,y=0,n=0,thread=1,ok=true){
     const hits=new Uint32Array(w.memory.buffer,ptr,1),before=hits[0]
     w.enter(pc,sp)
     put(sp,0xfdfff00)
-    if(kind===3)view.setFloat64(sp+4,x,true)
+    if(kind===3||kind===30||kind===31)view.setFloat64(sp+4,x,true)
     else{put(sp+4,x);put(sp+8,y);put(sp+12,n)}
     assert.equal(w.run(100,thread),ok?0:1)
     assert.equal(hits[0],before+Number(ok))
     assert.equal(regs[8],ok?0xfdfff00:pc)
-    assert.equal(regs[4],sp+(ok?(kind>=13&&kind<=16?8:4):0))
+    assert.equal(regs[4],sp+(ok?((kind>=13&&kind<=16)||kind===32||kind===33?8:4):0))
     return regs[0]|0
 }
 assert.equal(call(1,65),97)
@@ -106,4 +106,26 @@ if(w.run_quantum){
         assert.equal(w.run_quantum(7,1,stop),0)
         assert.deepEqual(state(),expected)
     }
+}
+
+if(w.bind_crt_data){
+    assert.equal(w.bind_crt_data(bytes.length-255,b),0)
+    assert.equal(w.bind_crt_data(a,b),1)
+    for(let i=0;i<128;i++)view.setUint16(a+2*i,i*31,true)
+    for(let i=0;i<257;i++){
+        for(let k=0;k<5;k++)assert.equal(call(21+k,i),i<128?(i*31)&[3,7,1,2,128][k]:0)
+        assert.equal(call(26,i),Number(i>=48&&i<=57))
+        assert.equal(call(27,i),Number(i===32||i>=9&&i<=13))
+    }
+    assert.equal(call(28),b)
+    assert.equal(call(29),0)
+    call(30,-1.25)
+    assert.equal(w.pop_float(),-1)
+    for(const x of [0,-0,Number.MAX_VALUE,Infinity,-Infinity,NaN])assert.equal(call(31,x),Number(Number.isFinite(x)))
+    bytes.fill(0xab,a,a+25)
+    assert.equal(call(32,a),0)
+    assert.deepEqual(Array.from({length:6},(_,i)=>get(a+i*4)),[0,0xffffffff,0,0,0,0])
+    assert.equal(bytes[a+24],0xab)
+    assert.equal(call(33,a),0)
+    call(32,bytes.length-23,0,0,1,false)
 }
