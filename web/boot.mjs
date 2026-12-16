@@ -15,12 +15,16 @@ export function fpclass(lo,hi){
     if(frac)return negative?16:128
     return negative?32:64
 }
-function nextafterf(x,y){
+// Synchronous Wasm import, private to this worker. No callbacks between
+// writing a float and reading its adjacent representation.
+const adjacentFloat=new Float32Array(1)
+const adjacentBits=new Uint32Array(adjacentFloat.buffer)
+export function nextafterf(x,y){
     if(Number.isNaN(x+y)||x===y)return x===y?y:NaN
     if(!x)return Math.sign(y)*2**-149
-    const f=new Float32Array([x])
-    new Uint32Array(f.buffer)[0]+=(x<y)===(x>0)?1:-1
-    return f[0]
+    adjacentFloat[0]=x
+    adjacentBits[0]+=(x<y)===(x>0)?1:-1
+    return adjacentFloat[0]
 }
 // One byte per aligned slot on pages that actually contain small objects.
 // Zero means absent. Large and unaligned allocations keep the sparse map.
