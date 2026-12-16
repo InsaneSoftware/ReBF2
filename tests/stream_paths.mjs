@@ -49,6 +49,31 @@ async function runtime(file){
         assert.equal(cpu[8],0xff00000)
         return elapsed
     }
+    run.resume=()=>{
+        run(0xc03431,0,put=>{
+            put(sp+12,0xc0555c)
+            put(sp+28,0x400)
+            put(sp+32,0x2100)
+            put(sp+40,0x4022ec)
+            put(0x2100,0x2200)
+            put(0x2128,0x2400)
+            put(0x2318,15)
+            put(0x87f268,0xff00000)
+        })
+        const start=performance.now()
+        let status
+        for(let i=0;i<250000;i++){
+            w.enter(0xc03431,sp)
+            cpu[5]=sp+120
+            cpu[6]=0x2300
+            cpu[7]=7
+            status=w.run(20,1)
+        }
+        const elapsed=performance.now()-start
+        assert.equal(status,1)
+        assert.equal(cpu[8],0xff00000)
+        return elapsed
+    }
     return run
 }
 const base=await runtime(process.argv[2]),candidate=await runtime(process.argv[3])
@@ -109,15 +134,41 @@ for(const target of [0xc0550f,0xff00000,0xfdfff00]){
         }
     }
 }
+// Post-fill returns must leave the saved stack, length, trailing byte
+// and arithmetic flags intact, including a changed caller or aliased data.
+for(const capacity of [15,16,256]){
+    for(const size of [0,1,15,16,31]){
+        for(const target of [0x4022ec,0xfdfff00,0xff00000]){
+            for(const data of [0x2700,sp+28-size]){
+                check(0xc03431,8,(put,cpu)=>{
+                    cpu[5]=sp+120
+                    cpu[6]=0x2300
+                    cpu[7]=size
+                    put(sp+12,0xc0555c)
+                    put(sp+28,0x80000000)
+                    put(sp+32,0x2100)
+                    put(sp+36,0x12345678)
+                    put(sp+40,target)
+                    put(0x2100,0x2200)
+                    put(0x2128,0x2400)
+                    put(0x2304,data)
+                    put(0x2318,capacity)
+                    put(0x2700+size,0x12345678)
+                    put(0x87f268,0xff00000)
+                })
+            }
+        }
+    }
+}
 console.log(cases,'stream and string prefix states matched')
 
-if(process.argv.includes('--bench')){
+if(process.argv.includes('--bench'))for(const phase of ['burst','resume']){
     const samples=[[],[]]
     for(let i=0;i<21;i++){
         for(const k of [i%2,1-i%2]){
-            const ms=(k?candidate:base).burst()
+            const ms=(k?candidate:base)[phase]()
             if(i>=6)samples[k].push(ms)
         }
     }
-    console.log('250k append calls to import boundary median ms',samples.map(a=>a.sort((x,y)=>x-y)[7]))
+    console.log('250k append calls',phase,'median ms',samples.map(a=>a.sort((x,y)=>x-y)[7]))
 }

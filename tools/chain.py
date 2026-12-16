@@ -581,6 +581,31 @@ directory_return = """
 # the outgoing flags. The final block is charged but still runs normally.
 # Require every block, including both sides of a branch, in this group.
 prefixes = [
+    # Resume after the CRT fill, with the original import/scheduler
+    # boundary intact. The caller's SUB defines all six arithmetic flags.
+    ('3431 555c 495d 496a 496f 4972 5567 5568 004022ec', 7, 0,
+     '2bcd2b8715cfbd3f126caec6d720bae22c3a461e947f69d0f86f1a42291963aa', """
+            unsigned str=c->r[6],size=c->r[7];
+            if (sp>GUEST_STACK_TOP-52 || str>limit-28 ||
+                rd32(sp+12)!=0xc0555cu || rd32(sp+40)!=0x4022ecu ||
+                !(str+28<=sp || str>=sp+52)) return false;
+            unsigned capacity=rd32(str+24);
+            if (size>capacity) return false;
+            unsigned data=capacity<16?str+4:rd32(str+4);
+            if (data>=limit || size>=limit-data) return false;
+            unsigned end=data+size;
+            if (end>=sp && end<sp+52) return false;
+            wr32(sp+24,size);
+            wr32(sp+20,0xc05567u);
+            wr32(str+20,size);
+            wr8(end,0);
+            c->r[0]=str;
+            c->r[1]=data;
+            c->r[7]=rd32(sp+28);
+            c->r[6]=rd32(sp+32);
+            c->r[3]=rd32(sp+36);
+            c->r[4]=sp+52;
+"""),
     ('4fb8 4ba2 4baa 4bb7 4fc0 4fc9 49f9 4a02', 7, 8,
      '7f4f496f887dc6a808201051034a5563292eae60eb761a25c87f64a83417074b', """
             if (obj>limit-52 || !(obj+52<=sp-8 || obj>=sp)) return false;
@@ -636,7 +661,7 @@ def verified_prefixes(group):
     bodies = {m[1]: m[0] for m in group}
     result = {}
     for suffixes, cost, stack, digest, code in prefixes:
-        pcs = ['00c0'+part for part in suffixes.split()]
+        pcs = [part if len(part)==8 else '00c0'+part for part in suffixes.split()]
         if pcs[0] not in bodies or not all(pc in bodies for pc in pcs):
             continue
         if sha256(''.join(bodies[pc] for pc in pcs).encode()).hexdigest()!=digest:
