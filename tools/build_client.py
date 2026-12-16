@@ -13,6 +13,7 @@ parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument('--no-chain', action='store_true', help='dispatch each basic block separately')
 parser.add_argument('--generic', action='store_true', help='retain general-purpose recompiler hooks')
 parser.add_argument('--baseline', action='store_true', help='use original per-module optimization flags')
+parser.add_argument('--object-cache', type=Path, help='optional local cache for repeated runtime experiments')
 parser.add_argument('--src', type=Path, default=root/'generated/client/src')
 parser.add_argument('--out', type=Path, default=root/'build/web')
 parser.add_argument('-j', type=int, default=int(os.environ.get('JOBS', '4')))
@@ -76,17 +77,43 @@ with tempfile.TemporaryDirectory(dir=out) as tmp:
         from chain import chain
         common.extend(['-DBF2_CHAIN=1','-DBF2_FAST_IMPORTS=1','-mbulk-memory'])
         exports += ' bind_fast'
+    if args.object_cache:
+        cache = args.object_cache.resolve()
+        cache.mkdir(parents=True, exist_ok=True)
+        compiler = run(['em++', '--version'], check=True, capture_output=True).stdout
+        inputs = sha256(compiler)
+        for item in sorted(src.glob('*/include/*')):
+            inputs.update(item.read_bytes())
+        if (work/'x86.h').exists():
+            inputs.update((work/'x86.h').read_bytes())
+        if chained:
+            inputs.update((root/'tools/chain.py').read_bytes())
+        inputs.update(str([str(flag) for flag in common if flag != work]).encode())
+        inputs.update(Path(__file__).read_bytes())
+
     def compile_one(item):
         i, (path, flags) = item
         obj = work/f'{i}.o'
+        opt = [] if args.baseline or any(str(f).startswith('-O') for f in flags) else ['-O1']
+        cached = None
+        # Never cache driver.o (a 1 GiB unlinked arena). Relink after
+        # every run, and publish only completed object files.
+        if args.object_cache and i:
+            signature = inputs.copy()
+            signature.update(str((path, opt, flags, manifest[str(path.relative_to(src))])).encode())
+            cached = cache/(signature.hexdigest()+'.o')
+            if cached.is_file():
+                return cached
         if chained and path.is_relative_to(src/'main/units'):
             unit = work/f'{i}.cpp'
             unit.write_text(chain(path.read_text()))
             path = unit
-        opt = [] if args.baseline or any(str(f).startswith('-O') for f in flags) else ['-O1']
         run(['em++', *common, *opt, *flags, '-std=c++20', '-I', src/'main/include', '-c', path, '-o', obj], check=True)
         if path.parent == work:
             path.unlink()
+        if cached:
+            obj.replace(cached)
+            return cached
         return obj
 
     with ThreadPoolExecutor(args.j) as pool:
