@@ -58,6 +58,7 @@ static inline bool bf2_next(X86* c, unsigned target) {
         owner = ('bf2_hot_' if external else 'group_')+group[0][1]
         linkage = '' if external else 'static '
         labels = {m[1] for m in group}
+        shortcuts.update(verified_prefixes(group))
         result.append(f'{linkage}void {owner}(X86 *RECOMP_CTX c) {{\nswitch(c->eip){{\n')
         for m in group:
             owners[m[1]] = owner
@@ -418,3 +419,82 @@ directory_return = """
         --bf2_left;
     }
 """
+
+# Short paths ending at a comparison or arithmetic operation that defines
+# the outgoing flags. The final block is charged but still runs normally.
+# Require every block, including both sides of a branch, in this group.
+prefixes = [
+    ('4fb8 4ba2 4baa 4bb7 4fc0 4fc9 49f9 4a02', 7, 8,
+     '7f4f496f887dc6a808201051034a5563292eae60eb761a25c87f64a83417074b', """
+            if (obj>limit-52 || !(obj+52<=sp-8 || obj>=sp)) return false;
+            unsigned cursor=rd32(obj+32),left=rd32(obj+48);
+            auto separate=[&](unsigned p){
+                return p<=limit-4 && (p+4<=sp-8 || p>=sp) &&
+                    (p+4<=obj || p>=obj+52);
+            };
+            if (!separate(cursor) || !separate(left) ||
+                !(cursor+4<=left || left+4<=cursor)) return false;
+            unsigned pos=rd32(cursor),n=rd32(left);
+            if (!pos || pos>=limit || !n || n>limit-pos) return false;
+            wr32(sp-4,c->r[6]);
+            wr32(sp-8,0xc04fc0u);
+            wr32(left,n-1);
+            wr32(cursor,pos+1);
+            c->r[0]=c->r[2]=pos+1;
+"""),
+    ('4f5a 4f6c 4f7e 4f9f 4fab', 4, 8,
+     '7423100a618c96227ffae60a0f791c93e572e7aa3defcb172e0407fee47caa7a', """
+            if (obj>limit-28 || !(obj+28<=sp-8 || obj>=sp)) return false;
+            unsigned size=rd32(sp+4);
+            if (!size || size==0xffffffffu || rd8(sp+8) || size>rd32(obj+24)) return false;
+            wr32(sp-4,c->r[6]);
+            wr32(sp-8,c->r[7]);
+            c->r[4]=sp-8;
+            c->r[6]=obj;
+            c->r[7]=size;
+"""),
+    ('550f 5526 552a 4f5a 4f6c 4f7e 4f9f 4fab 553a 553e 5544 5549 554c', 11, 32,
+     'fb450d0a28035f3d5d42eb62a153b8c8347d578dececf277dbe8a95dba87c113', """
+            if (obj>limit-28 || !(obj+28<=sp-32 || obj>=sp)) return false;
+            unsigned n=rd32(sp+4),old=rd32(obj+20),cap=rd32(obj+24);
+            if (!n || n>=0xffffffffu-old || old+n>cap) return false;
+            wr32(sp-4,c->r[3]);
+            wr32(sp-8,c->r[6]);
+            wr32(sp-12,c->r[7]);
+            wr32(sp-16,0);
+            wr32(sp-20,old+n);
+            wr32(sp-24,0xc0553au);
+            wr32(sp-28,obj);
+            wr32(sp-32,old+n);
+            c->r[0]=cap<16?obj+4:rd32(obj+4);
+            c->r[3]=n;
+            c->r[4]=sp-12;
+            c->r[6]=obj;
+            c->r[7]=old+n;
+"""),
+]
+
+
+def verified_prefixes(group):
+    bodies = {m[1]: m[0] for m in group}
+    result = {}
+    for suffixes, cost, stack, digest, code in prefixes:
+        pcs = ['00c0'+part for part in suffixes.split()]
+        if pcs[0] not in bodies or not all(pc in bodies for pc in pcs):
+            continue
+        if sha256(''.join(bodies[pc] for pc in pcs).encode()).hexdigest()!=digest:
+            continue
+        result[pcs[0]] = f"""
+    if (!fault && bf2_left>={cost} && c->r[4]>=GUEST_STACK_TOP-GUEST_STACK_SIZE+{stack} &&
+        c->r[4]<=GUEST_STACK_TOP && [&](){{
+            constexpr unsigned limit=0x40000000u;
+            unsigned sp=c->r[4],obj=c->r[1];
+{code}
+            return true;
+        }}()) {{
+        bf2_left-={cost};
+        c->eip=last_pc=0x{pcs[-1]}u;
+        goto L{pcs[-1]};
+    }}
+"""
+    return result
