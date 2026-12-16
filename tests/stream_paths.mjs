@@ -134,6 +134,40 @@ for(const target of [0xc0550f,0xff00000,0xfdfff00]){
         }
     }
 }
+// Check every low byte, including signed inputs and class-table rejections.
+// Exercise both the public character test and its predecessor in the stream.
+for(let ch=0;ch<256;ch++){
+    const cap=ch&1?15:63
+    for(const [pc,mask] of [[0x4022d2,0],[0x4022b9,0],[0x4022d2,0x48]]){
+        check(pc,mask?1:20,(put,cpu)=>{
+            cpu[0]=ch&128?ch-256:ch
+            cpu[3]=0x2301
+            cpu[5]=sp+96
+            put(cpu[5]-32,0x2100)
+            put(0x2110,0x2501)
+            put(0x2501+ch*2,mask)
+            put(0x2305,0x2801)
+            put(0x2315,ch%cap)
+            put(0x2319,cap)
+            put(0x87f26c,0xc0550f)
+            put(0xc30154,0xff00000)
+        })
+    }
+}
+// Full buffers and stack overlap must take the original path.
+for(const str of [0x2300,sp-44,sp-70,sp,sp+4]){
+    for(const old of [3,15,0xfffffffe]){
+        check(0x4022d2,7,(put,cpu)=>{
+            cpu[3]=str
+            cpu[5]=sp+96
+            put(cpu[5]-32,0x2100)
+            put(0x2110,0x2500)
+            put(str+20,old)
+            put(str+24,old===0xfffffffe?0xffffffff:15)
+            put(0x87f26c,0xc0550f)
+        })
+    }
+}
 // Post-fill returns must leave the saved stack, length, trailing byte
 // and arithmetic flags intact, including a changed caller or aliased data.
 for(const capacity of [15,16,256]){

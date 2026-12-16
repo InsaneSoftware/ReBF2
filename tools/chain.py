@@ -885,6 +885,39 @@ directory_return = """
 # the outgoing flags. The final block is charged but still runs normally.
 # Require every block, including both sides of a branch, in this group.
 prefixes = [
+    # One accepted stream character and an in-capacity string append.
+    # Resume at the address calculation, which defines all arithmetic flags.
+    # The dynamic CRT call still terminates the slice normally.
+    ('004022d2 004022e1 550f 5526 552a 4f5a 4f6c 4f7e 4f9f 4fab 553a 553e 5544 5549 554c', 13, 44,
+     '8d4ca1411986f3eb2fea808e95c2b8e164046918fde8a49029e31b415d6c77a5', """
+            unsigned bp=c->r[5],ch=c->r[0],str=c->r[3];
+            if (bp<32 || bp>limit || str>limit-28 ||
+                !(str+28<=sp-44 || str>=sp) || rd32(0x87f26cu)!=0xc0550fu) return false;
+            unsigned facet=rd32(bp-32);
+            if (facet>limit-20) return false;
+            unsigned table=rd32(facet+16),offset=(ch&255u)*2;
+            if (table>=limit-offset || (rd8(table+offset)&0x48u)) return false;
+            unsigned old=rd32(str+20),cap=rd32(str+24);
+            if (old>=cap || old>=0xfffffffeu) return false;
+            wr32(sp-4,ch);
+            wr32(sp-8,1);
+            wr32(sp-12,0x4022ecu);
+            wr32(sp-16,str);
+            wr32(sp-20,c->r[6]);
+            wr32(sp-24,c->r[7]);
+            wr32(sp-28,0);
+            wr32(sp-32,old+1);
+            wr32(sp-36,0xc0553au);
+            wr32(sp-40,str);
+            wr32(sp-44,old+1);
+            c->r[0]=cap<16?str+4:rd32(str+4);
+            c->r[1]=str;
+            c->r[2]=table;
+            c->r[3]=1;
+            c->r[4]=sp-24;
+            c->r[6]=str;
+            c->r[7]=old+1;
+"""),
     # Five ordered plane tests. Commit through the first ordered rejection.
     # A NaN at any multiply/add propagates to the comparison, so we can
     # defer invalid-operation handling to the original path on failure.
