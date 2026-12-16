@@ -135,6 +135,32 @@ export function guestHeap(capacity,save=false){
         used:()=>heap-0x9000000-(heap>=0x10000000?0x2000000:0)}
 }
 
+// A diagnostic Wasm build samples complete compiled dispatches. Retain
+// numeric control flow and step totals only, without registers or RAM.
+export function dispatchSampler(){
+    const groups=new Map()
+    let samples=0,steps=0
+    function record(entry,last,next,n){
+        const key=entry+','+last+','+next
+        let row=groups.get(key)
+        if(!row)groups.set(key,row=[entry>>>0,last>>>0,next>>>0,0,0])
+        row[3]++
+        row[4]+=n
+        samples++
+        steps+=n
+    }
+    function take(){
+        const rows=Array.from(groups.values())
+        const top=rows.sort((a,b)=>b[3]-a[3]).slice(0,8192)
+        const bySteps=rows.sort((a,b)=>b[4]-a[4]).slice(0,128)
+        const result={samples,steps,distinct:rows.length,top,bySteps}
+        groups.clear()
+        samples=steps=0
+        return result
+    }
+    return {record,take}
+}
+
 export async function load(read,assets,options={}){
     const fs=mount(assets)
     const codecBytes=options.d3dx?await read('codec.wasm'):null
@@ -200,6 +226,11 @@ export async function load(read,assets,options={}){
             row.calls++
             return value
         }
+    }
+    let dispatches
+    if(options.profile?.time)env.dispatch_edge=(entry,last,next,n)=>{
+        if(!dispatches)dispatches=dispatchSampler()
+        dispatches.record(entry,last,next,n)
     }
     const instance=options.compiled?await WebAssembly.instantiate(options.compiled,{env}):
         (await WebAssembly.instantiate(await read(options.d3dx?'bf2fx.wasm':'bf2.wasm'),{env})).instance
@@ -1622,6 +1653,7 @@ export async function load(read,assets,options={}){
         if(timed){
             const stage=options.profile.stages.at(-1)
             stage.schedule={...scheduleStats}
+            if(dispatches)stage.dispatchEdges=dispatches.take()
             stage.wasmMs=wasmMs
             stage.inline=[...inlineTimes.values()].sort((a,b)=>b.ms-a.ms)
             inlineTimes.clear()

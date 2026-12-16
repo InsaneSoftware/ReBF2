@@ -50,6 +50,11 @@ try{
     assert.equal(check(steady,100,100,10).status,2)
     for(const bad of [rows.slice(1),[[1,-1,3],...rows.slice(1)],[[1,2,4],...rows.slice(1)]])
         assert.equal(check(bad).status,1)
+    common.profile={time:true}
+    const traced=check(rows)
+    assert.equal(traced.status,1)
+    assert.match(traced.stderr,/guest profiling enabled/)
+    delete common.profile
     common.wasmFlags='--no-wasm-lazy-compilation'
     const mixed=check(rows)
     assert.equal(mixed.status,1)

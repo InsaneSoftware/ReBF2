@@ -406,6 +406,13 @@ __attribute__((export_name("take_cost_samples"))) unsigned take_cost_samples(){
 }
 #endif
 
+#ifdef BF2_SAMPLE_DISPATCH
+// Sample complete group invocations, including those whose elapsed time
+// is below clock resolution. Do not split guest slices or change batching.
+void dispatch_edge(unsigned entry,unsigned last,unsigned next,unsigned count);
+static unsigned edgeDelay=1,edgeSeed=0x58a3b71du;
+#endif
+
 // 0 slice completed, 1 import, 10 returned, other values are explicit errors
 unsigned run(unsigned budget,unsigned thread) {
 #ifdef BF2_CHAIN
@@ -443,7 +450,17 @@ unsigned run(unsigned budget,unsigned thread) {
         const double resolved=sample?ticks():0;
         const unsigned left=bf2_left;
 #endif
+#ifdef BF2_SAMPLE_DISPATCH
+        const unsigned edgeLeft=bf2_left;
+#endif
         fn(&cpu);
+#ifdef BF2_SAMPLE_DISPATCH
+        if(!--edgeDelay){
+            edgeSeed=edgeSeed*1664525u+1013904223u;
+            edgeDelay=512+(edgeSeed>>22);
+            dispatch_edge(pc,last_pc,cpu.eip,edgeLeft-bf2_left+1);
+        }
+#endif
 #if defined(BF2_COST_PROFILE) && defined(BF2_CHAIN)
         if(sample){
             const double end=ticks();

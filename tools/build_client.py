@@ -10,6 +10,7 @@ import tempfile
 
 root = Path(__file__).resolve().parents[1]
 parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument('--sample-dispatch', action='store_true', help='sample exits from compiled groups for --profile-time diagnostics')
 parser.add_argument('--no-chain', action='store_true', help='dispatch each basic block separately')
 parser.add_argument('--generic', action='store_true', help='retain general-purpose recompiler hooks')
 parser.add_argument('--baseline', action='store_true', help='use original per-module optimization flags')
@@ -91,6 +92,10 @@ with tempfile.TemporaryDirectory(dir=out) as tmp:
         (work/'x86.h').write_text(header)
         common = ['-DBF2_STATIC_RUNTIME=1','-DRECOMP_STATIC_GUEST_ARENA=1','-I',work]
     chained = not (args.baseline or args.generic or args.no_chain)
+    if args.sample_dispatch:
+        if not chained:
+            parser.error('--sample-dispatch requires chaining')
+        jobs[0][1].append('-DBF2_SAMPLE_DISPATCH=1')
     if chained:
         from chain import chain, link_switches, direct_calls, carry32
         common.extend(['-DBF2_DIRECT_CALLS=1','-DBF2_CHAIN=1','-DBF2_FAST_IMPORTS=1','-mbulk-memory'])

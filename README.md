@@ -217,3 +217,20 @@ node tools/check_targets.mjs build/launch.json build/game.json
 从零运行 `./build.sh wasm` 后按字节对比现有两个产物，退出时清理本次副本。
 相同 emsdk 下本机 298 个 C++ 单元复测通过。另一次独立构建的两个产物在 Chrome
 使用独立数据目录启动至首帧，共翻译 301 个着色器，GPU 错误为零。
+
+### Wasm 代码组退出采样
+
+在独立目录构建诊断版，配合 `--profile-time` 使用。此构建依赖采样回调，
+不用于日常启动和性能验收。
+
+~~~sh
+python3 tools/build_client.py --sample-dispatch --out build/edges-diag
+BF2_WASM_MODE=eager BF2_D3DX=1 BF2_WEB_ROOT=build/edges-diag BF2_FRAMES=0 node tools/browser.mjs --benchmark --offline-audio --profile-time >build/dispatch-edges.json
+node tools/check_dispatch_edges.mjs build/dispatch-edges.json
+~~~
+
+每次采样后间隔 512 至 1535 次分派再采下一次。每个阶段的
+`dispatchEdges.top` 按样本次数保留前 8192 项，`bySteps` 按采到的执行步数保留前 128 项。
+每行依次为组入口、组内最后一步、下一地址、样本次数和样本步数。两表有重叠。
+组内执行步数包含合并执行的客体块，分派循环外单独合并的字符不计入样本。
+统计范围不包含未分派的导入，不能据此把步数换算成耗时。
