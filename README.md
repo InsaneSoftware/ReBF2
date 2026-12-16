@@ -18,7 +18,8 @@
 
 浏览器另需 `generated/client/data` 的模块布局和初始化内存镜像、web 运行时、
 同级 v86 的图形后端、Chrome、Node 及 BF2_GAME 指向的游戏资源目录。
-资源目录可不含 EXE 和 DLL。用 `BF2_D3DX=1 node tools/browser.mjs --interactive --account --control` 启动。
+资源目录可不含 EXE 和 DLL。用 `./play.sh` 打开独立 Chrome 窗口。选择 LocalPlayer 登录，点击画面解锁声音。
+详见[性能复测](reports/performance.md)。
 BF2_WEB_ROOT 和 BF2_DATA_ROOT 可分别指定其他 Wasm 和初始化数据目录。
 
 **备份整个 generated/client 目录**。这是本地导出的私有输入，未放入 Git。

@@ -1,0 +1,16 @@
+{
+  "wasmBytes": 262213464,
+  "compileMs": 1458,
+  "readyMs": 1635.2999999970198,
+  "firstPresentMs": 55075.69999998808,
+  "selectionToJoinMs": 515306,
+  "gameplay": {
+    "first": 1710,
+    "last": 1890,
+    "elapsedMs": 29108.59999999404,
+    "fps": 6.183739513409675,
+    "indexedPerFrame": 81
+  },
+  "shaderTranslationFailures": 0,
+  "errors": []
+}
