@@ -46,6 +46,8 @@ if(clockFrames){
 const result={
     launchToFirstFrameMs:launch.launchToFirstFrameMs,
     selectionToJoinMs:load,gameplay,
+    // Track the stretch goal separately from the existing 60 s gate.
+    selectionToJoin20s:{met:load<20000,ratio:load/20000,excessMs:Math.max(0,load-20000)},
     meets:{startup:launch.launchToFirstFrameMs<20000,load:load<60000,
         fps:b.frameCap===targetFps&&b.fps>=targetFps&&b.p99Ms<=budgetMs&&
             gameplay.pacing?.overBudget===0}
