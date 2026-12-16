@@ -1,0 +1,106 @@
+{
+  "runs": [
+    {
+      "mode": "startbase",
+      "trial": 1,
+      "launchToFirstFrameMs": 11621.976165999999,
+      "startup": {
+        "compileMs": 800.7000000029802,
+        "prefetchBytes": 33447568,
+        "readyMs": 932.7999999970198
+      },
+      "firstFrame": "3a72193fb9344f76f71b63c3496a84e4a516f663c151c9e5ee1a827fa2ba5790"
+    },
+    {
+      "mode": "startbase",
+      "trial": 2,
+      "launchToFirstFrameMs": 10551.485125,
+      "startup": {
+        "compileMs": 648,
+        "prefetchBytes": 33447568,
+        "readyMs": 747
+      },
+      "firstFrame": "3a72193fb9344f76f71b63c3496a84e4a516f663c151c9e5ee1a827fa2ba5790"
+    },
+    {
+      "mode": "startbase",
+      "trial": 3,
+      "launchToFirstFrameMs": 10662.035624999999,
+      "startup": {
+        "compileMs": 653.4000000059605,
+        "prefetchBytes": 33447568,
+        "readyMs": 749.5
+      },
+      "firstFrame": "3a72193fb9344f76f71b63c3496a84e4a516f663c151c9e5ee1a827fa2ba5790"
+    },
+    {
+      "mode": "startlarge",
+      "trial": 1,
+      "launchToFirstFrameMs": 10797.159625,
+      "startup": {
+        "compileMs": 663.3999999910593,
+        "prefetchBytes": 33447568,
+        "readyMs": 776.8999999910593
+      },
+      "firstFrame": "3a72193fb9344f76f71b63c3496a84e4a516f663c151c9e5ee1a827fa2ba5790"
+    },
+    {
+      "mode": "startlarge",
+      "trial": 2,
+      "launchToFirstFrameMs": 10922.671957999999,
+      "startup": {
+        "compileMs": 670.5,
+        "prefetchBytes": 33447568,
+        "readyMs": 781.2999999970198
+      },
+      "firstFrame": "3a72193fb9344f76f71b63c3496a84e4a516f663c151c9e5ee1a827fa2ba5790"
+    },
+    {
+      "mode": "startlarge",
+      "trial": 3,
+      "launchToFirstFrameMs": 10947.608625,
+      "startup": {
+        "compileMs": 595.6000000089407,
+        "prefetchBytes": 33447568,
+        "readyMs": 715.9000000059605
+      },
+      "firstFrame": "3a72193fb9344f76f71b63c3496a84e4a516f663c151c9e5ee1a827fa2ba5790"
+    },
+    {
+      "mode": "startparallel",
+      "trial": 1,
+      "launchToFirstFrameMs": 11131.464125,
+      "startup": {
+        "inputsMs": 178.6000000089407,
+        "compileMs": 832.7999999970198,
+        "prefetchBytes": 33447568,
+        "readyMs": 921.9000000059605
+      },
+      "firstFrame": "3a72193fb9344f76f71b63c3496a84e4a516f663c151c9e5ee1a827fa2ba5790"
+    },
+    {
+      "mode": "startparallel",
+      "trial": 2,
+      "launchToFirstFrameMs": 10732.804208,
+      "startup": {
+        "inputsMs": 139.80000001192093,
+        "compileMs": 692.9000000059605,
+        "prefetchBytes": 33447568,
+        "readyMs": 768.7000000029802
+      },
+      "firstFrame": "3a72193fb9344f76f71b63c3496a84e4a516f663c151c9e5ee1a827fa2ba5790"
+    },
+    {
+      "mode": "startparallel",
+      "trial": 3,
+      "launchToFirstFrameMs": 10703.384709,
+      "startup": {
+        "inputsMs": 145.70000000298023,
+        "compileMs": 717.7999999970198,
+        "prefetchBytes": 33447568,
+        "readyMs": 795.5999999940395
+      },
+      "firstFrame": "3a72193fb9344f76f71b63c3496a84e4a516f663c151c9e5ee1a827fa2ba5790"
+    }
+  ]
+}
