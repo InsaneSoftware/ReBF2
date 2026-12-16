@@ -152,7 +152,7 @@ export async function initialize(canvas,capture){
     await executor.initialize()
     const {device}=executor, errors=[]
     device.addEventListener('uncapturederror',e=>errors.push(e.error.message))
-    device.lost.then(info=>errors.push('device lost '+info.message))
+    device.lost.then(info=>errors.push('device lost '+info.reason+' '+info.message))
     device.pushErrorScope('validation')
     const dispatch=directDispatch(executor,globalThis.D9WGProtocol.OP)
     const encodeState=!capture&&stateEncoder(globalThis.D9WGProtocol)
@@ -191,7 +191,7 @@ export async function initialize(canvas,capture){
             stats:{shadersTranslated,shaderTranslationFailures,drawCalls,indexedDrawCalls,presents,
                 programCacheHits:executor.stats.programCacheHits,programBuilds:executor.stats.programBuilds}}
     }
-    return {create,command,accept,verify,executor,drain:queue.drain,capturing:!!capture,
+    return {create,command,accept,verify,executor,errors,drain:queue.drain,capturing:!!capture,
         get inFlight(){return queue.inFlight},
         get pendingName(){return pendingName},
         takePending(){const p=pending;pending=null;return p}}
