@@ -1,0 +1,889 @@
+{
+  "build": "6690b8c",
+  "baseline": [
+    {
+      "name": "planerun1",
+      "elapsedMs": 45970.09999999404,
+      "steps": 7938685755,
+      "reads": 264,
+      "bytes": 349984498,
+      "readMs": 2281.3999998271465,
+      "fps": 60.20469596628537
+    },
+    {
+      "name": "planerun2",
+      "elapsedMs": 45300.5,
+      "steps": 7937092682,
+      "reads": 264,
+      "bytes": 349984498,
+      "readMs": 1947.3000001907349,
+      "fps": 63.287801276303995
+    }
+  ],
+  "storedMap": {
+    "name": "storemap1",
+    "elapsedMs": 48068.29999999702,
+    "steps": 7596424872,
+    "reads": 378,
+    "bytes": 428011340,
+    "readMs": 2577.800000011921,
+    "fps": 25.956047759127877
+  },
+  "storedMapAndObjectsServer": {
+    "name": "storetrial1",
+    "elapsedMs": 49008.60000000894,
+    "steps": 7379558498,
+    "reads": 868,
+    "bytes": 559873555,
+    "readMs": 3745.9000000059605,
+    "fps": 44.42897657851471
+  },
+  "diagnostic": {
+    "name": "joinphase1",
+    "elapsedMs": 52169.29999999702,
+    "steps": 7949205922,
+    "reads": 264,
+    "bytes": 349984498,
+    "readMs": 2299.4000000208616,
+    "slackMs": 56.6922500000149,
+    "markerHits": 0,
+    "offsetMs": [
+      0,
+      56.6922500000149
+    ],
+    "assigned": 129538,
+    "discarded": 1897,
+    "rows": [
+      {
+        "from": 285,
+        "to": 300,
+        "ms": 435.81666699999914,
+        "steps": 5529366,
+        "samples": 1050,
+        "totals": {
+          "js": 66,
+          "runtime": 820,
+          "wasm": 164
+        },
+        "top": [
+          {
+            "name": "(idle)",
+            "kind": "runtime",
+            "count": 802
+          },
+          {
+            "name": "wasm-function[35]",
+            "kind": "wasm",
+            "count": 37
+          },
+          {
+            "name": "acquire",
+            "kind": "js",
+            "count": 15
+          },
+          {
+            "name": "push",
+            "kind": "js",
+            "count": 13
+          },
+          {
+            "name": "postMessage",
+            "kind": "runtime",
+            "count": 12
+          },
+          {
+            "name": "wasm-function[35018]",
+            "kind": "wasm",
+            "count": 9,
+            "symbol": "bf2_hot_0607edf0"
+          },
+          {
+            "name": "",
+            "kind": "js",
+            "count": 7
+          },
+          {
+            "name": "ticks",
+            "kind": "js",
+            "count": 7
+          },
+          {
+            "name": "wasm-function[3407]",
+            "kind": "wasm",
+            "count": 6
+          },
+          {
+            "name": "wasm-function[35061]",
+            "kind": "wasm",
+            "count": 6,
+            "symbol": "bf2_hot_03026500"
+          }
+        ],
+        "readMs": 0,
+        "bytes": 0
+      },
+      {
+        "from": 300,
+        "to": 315,
+        "ms": 276.2984170000018,
+        "steps": 4385399,
+        "samples": 552,
+        "totals": {
+          "runtime": 363,
+          "wasm": 122,
+          "js": 67
+        },
+        "top": [
+          {
+            "name": "(idle)",
+            "kind": "runtime",
+            "count": 348
+          },
+          {
+            "name": "wasm-function[35]",
+            "kind": "wasm",
+            "count": 24
+          },
+          {
+            "name": "acquire",
+            "kind": "js",
+            "count": 22
+          },
+          {
+            "name": "ticks",
+            "kind": "js",
+            "count": 15
+          },
+          {
+            "name": "postMessage",
+            "kind": "runtime",
+            "count": 10
+          },
+          {
+            "name": "encode",
+            "kind": "js",
+            "count": 8
+          },
+          {
+            "name": "push",
+            "kind": "js",
+            "count": 8
+          },
+          {
+            "name": "wasm-function[3407]",
+            "kind": "wasm",
+            "count": 6
+          },
+          {
+            "name": "wasm-function[35018]",
+            "kind": "wasm",
+            "count": 6,
+            "symbol": "bf2_hot_0607edf0"
+          },
+          {
+            "name": "wasm-function[17587]",
+            "kind": "wasm",
+            "count": 3
+          }
+        ],
+        "readMs": 0,
+        "bytes": 0
+      },
+      {
+        "from": 315,
+        "to": 330,
+        "ms": 8526.325791,
+        "steps": 1167254694,
+        "samples": 14450,
+        "totals": {
+          "runtime": 695,
+          "wasm": 12855,
+          "js": 900
+        },
+        "top": [
+          {
+            "name": "wasm-function[35]",
+            "kind": "wasm",
+            "count": 2439
+          },
+          {
+            "name": "wasm-function[36012]",
+            "kind": "wasm",
+            "count": 384,
+            "symbol": "bf2_hot_0857a5ce"
+          },
+          {
+            "name": "wasm-function[35210]",
+            "kind": "wasm",
+            "count": 367,
+            "symbol": "bf2_hot_08429d31"
+          },
+          {
+            "name": "wasm-function[20841]",
+            "kind": "wasm",
+            "count": 364
+          },
+          {
+            "name": "wasm-function[35030]",
+            "kind": "wasm",
+            "count": 319,
+            "symbol": "bf2_hot_0856e6a5"
+          },
+          {
+            "name": "(idle)",
+            "kind": "runtime",
+            "count": 311
+          },
+          {
+            "name": "wasm-function[20842]",
+            "kind": "wasm",
+            "count": 286
+          },
+          {
+            "name": "nextafterf",
+            "kind": "js",
+            "count": 253
+          },
+          {
+            "name": "wasm-function[20840]",
+            "kind": "wasm",
+            "count": 245
+          },
+          {
+            "name": "wasm-function[20871]",
+            "kind": "wasm",
+            "count": 157
+          }
+        ],
+        "readMs": 544.1000000089407,
+        "bytes": 3061938
+      },
+      {
+        "from": 330,
+        "to": 345,
+        "ms": 7814.258292000002,
+        "steps": 1127123743,
+        "samples": 19290,
+        "totals": {
+          "runtime": 1940,
+          "js": 1265,
+          "wasm": 16085
+        },
+        "top": [
+          {
+            "name": "wasm-function[35]",
+            "kind": "wasm",
+            "count": 4882
+          },
+          {
+            "name": "wasm-function[34868]",
+            "kind": "wasm",
+            "count": 1888,
+            "symbol": "bf2_hot_004022b9"
+          },
+          {
+            "name": "(idle)",
+            "kind": "runtime",
+            "count": 1399
+          },
+          {
+            "name": "wasm-function[34878]",
+            "kind": "wasm",
+            "count": 723,
+            "symbol": "bf2_hot_004022e1"
+          },
+          {
+            "name": "wasm-function[35124]",
+            "kind": "wasm",
+            "count": 486,
+            "symbol": "bf2_hot_00401af6"
+          },
+          {
+            "name": "wasm-function[34905]",
+            "kind": "wasm",
+            "count": 464,
+            "symbol": "bf2_hot_00c01146"
+          },
+          {
+            "name": "wasm-function[34957]",
+            "kind": "wasm",
+            "count": 376,
+            "symbol": "bf2_hot_0069d9fe"
+          },
+          {
+            "name": "host",
+            "kind": "js",
+            "count": 277
+          },
+          {
+            "name": "wasm-function[35434]",
+            "kind": "wasm",
+            "count": 230,
+            "symbol": "bf2_hot_004c3cd0"
+          },
+          {
+            "name": "send",
+            "kind": "runtime",
+            "count": 212
+          }
+        ],
+        "readMs": 86.90000000596046,
+        "bytes": 2154662
+      },
+      {
+        "from": 345,
+        "to": 360,
+        "ms": 7356.781749999995,
+        "steps": 1179711192,
+        "samples": 20559,
+        "totals": {
+          "wasm": 18783,
+          "js": 1344,
+          "runtime": 432
+        },
+        "top": [
+          {
+            "name": "wasm-function[35]",
+            "kind": "wasm",
+            "count": 5488
+          },
+          {
+            "name": "wasm-function[34868]",
+            "kind": "wasm",
+            "count": 2073,
+            "symbol": "bf2_hot_004022b9"
+          },
+          {
+            "name": "wasm-function[34878]",
+            "kind": "wasm",
+            "count": 812,
+            "symbol": "bf2_hot_004022e1"
+          },
+          {
+            "name": "wasm-function[35124]",
+            "kind": "wasm",
+            "count": 624,
+            "symbol": "bf2_hot_00401af6"
+          },
+          {
+            "name": "wasm-function[34905]",
+            "kind": "wasm",
+            "count": 564,
+            "symbol": "bf2_hot_00c01146"
+          },
+          {
+            "name": "wasm-function[34957]",
+            "kind": "wasm",
+            "count": 439,
+            "symbol": "bf2_hot_0069d9fe"
+          },
+          {
+            "name": "host",
+            "kind": "js",
+            "count": 250
+          },
+          {
+            "name": "wasm-function[34961]",
+            "kind": "wasm",
+            "count": 232,
+            "symbol": "bf2_hot_004639b0"
+          },
+          {
+            "name": "wasm-function[35434]",
+            "kind": "wasm",
+            "count": 226,
+            "symbol": "bf2_hot_004c3cd0"
+          },
+          {
+            "name": "execute",
+            "kind": "js",
+            "count": 205
+          }
+        ],
+        "readMs": 15.299999997019768,
+        "bytes": 1572864
+      },
+      {
+        "from": 360,
+        "to": 375,
+        "ms": 3525.1374580000047,
+        "steps": 502285390,
+        "samples": 8719,
+        "totals": {
+          "wasm": 7813,
+          "js": 445,
+          "runtime": 461
+        },
+        "top": [
+          {
+            "name": "wasm-function[35]",
+            "kind": "wasm",
+            "count": 1818
+          },
+          {
+            "name": "wasm-function[10841]",
+            "kind": "wasm",
+            "count": 820
+          },
+          {
+            "name": "send",
+            "kind": "runtime",
+            "count": 237
+          },
+          {
+            "name": "wasm-function[27499]",
+            "kind": "wasm",
+            "count": 191
+          },
+          {
+            "name": "(idle)",
+            "kind": "runtime",
+            "count": 147
+          },
+          {
+            "name": "wasm-function[28739]",
+            "kind": "wasm",
+            "count": 140
+          },
+          {
+            "name": "wasm-function[10842]",
+            "kind": "wasm",
+            "count": 109
+          },
+          {
+            "name": "wasm-function[27501]",
+            "kind": "wasm",
+            "count": 105
+          },
+          {
+            "name": "wasm-function[27773]",
+            "kind": "wasm",
+            "count": 98
+          },
+          {
+            "name": "wasm-function[27771]",
+            "kind": "wasm",
+            "count": 88
+          }
+        ],
+        "readMs": 88.1000000089407,
+        "bytes": 23068672
+      },
+      {
+        "from": 375,
+        "to": 390,
+        "ms": 2027.5445839999957,
+        "steps": 254153741,
+        "samples": 5517,
+        "totals": {
+          "wasm": 5200,
+          "js": 201,
+          "runtime": 116
+        },
+        "top": [
+          {
+            "name": "wasm-function[35]",
+            "kind": "wasm",
+            "count": 1331
+          },
+          {
+            "name": "wasm-function[27499]",
+            "kind": "wasm",
+            "count": 164
+          },
+          {
+            "name": "wasm-function[28739]",
+            "kind": "wasm",
+            "count": 154
+          },
+          {
+            "name": "wasm-function[27501]",
+            "kind": "wasm",
+            "count": 123
+          },
+          {
+            "name": "wasm-function[34994]",
+            "kind": "wasm",
+            "count": 80,
+            "symbol": "bf2_hot_08006eac"
+          },
+          {
+            "name": "wasm-function[27771]",
+            "kind": "wasm",
+            "count": 79
+          },
+          {
+            "name": "(idle)",
+            "kind": "runtime",
+            "count": 71
+          },
+          {
+            "name": "wasm-function[27496]",
+            "kind": "wasm",
+            "count": 67
+          },
+          {
+            "name": "wasm-function[27773]",
+            "kind": "wasm",
+            "count": 66
+          },
+          {
+            "name": "wasm-function[27983]",
+            "kind": "wasm",
+            "count": 60
+          }
+        ],
+        "readMs": 0,
+        "bytes": 0
+      },
+      {
+        "from": 390,
+        "to": 405,
+        "ms": 7340.8632080000025,
+        "steps": 1347478251,
+        "samples": 19393,
+        "totals": {
+          "wasm": 16045,
+          "js": 1391,
+          "runtime": 1957
+        },
+        "top": [
+          {
+            "name": "wasm-function[35]",
+            "kind": "wasm",
+            "count": 3422
+          },
+          {
+            "name": "wasm-function[10841]",
+            "kind": "wasm",
+            "count": 2165
+          },
+          {
+            "name": "send",
+            "kind": "runtime",
+            "count": 1404
+          },
+          {
+            "name": "wasm-function[34868]",
+            "kind": "wasm",
+            "count": 737,
+            "symbol": "bf2_hot_004022b9"
+          },
+          {
+            "name": "wasm-function[13696]",
+            "kind": "wasm",
+            "count": 505
+          },
+          {
+            "name": "wasm-function[35090]",
+            "kind": "wasm",
+            "count": 473,
+            "symbol": "bf2_hot_0501e7f0"
+          },
+          {
+            "name": "wasm-function[34890]",
+            "kind": "wasm",
+            "count": 434,
+            "symbol": "bf2_hot_0044d937"
+          },
+          {
+            "name": "wasm-function[34878]",
+            "kind": "wasm",
+            "count": 355,
+            "symbol": "bf2_hot_004022e1"
+          },
+          {
+            "name": "wasm-function[34905]",
+            "kind": "wasm",
+            "count": 302,
+            "symbol": "bf2_hot_00c01146"
+          },
+          {
+            "name": "(idle)",
+            "kind": "runtime",
+            "count": 268
+          }
+        ],
+        "readMs": 534.600000038743,
+        "bytes": 99194546
+      },
+      {
+        "from": 405,
+        "to": 420,
+        "ms": 3161.0475000000006,
+        "steps": 540944724,
+        "samples": 8360,
+        "totals": {
+          "wasm": 7787,
+          "runtime": 185,
+          "js": 388
+        },
+        "top": [
+          {
+            "name": "wasm-function[35]",
+            "kind": "wasm",
+            "count": 1623
+          },
+          {
+            "name": "wasm-function[35210]",
+            "kind": "wasm",
+            "count": 241,
+            "symbol": "bf2_hot_08429d31"
+          },
+          {
+            "name": "wasm-function[36012]",
+            "kind": "wasm",
+            "count": 228,
+            "symbol": "bf2_hot_0857a5ce"
+          },
+          {
+            "name": "wasm-function[10841]",
+            "kind": "wasm",
+            "count": 218
+          },
+          {
+            "name": "wasm-function[35030]",
+            "kind": "wasm",
+            "count": 184,
+            "symbol": "bf2_hot_0856e6a5"
+          },
+          {
+            "name": "wasm-function[28739]",
+            "kind": "wasm",
+            "count": 115
+          },
+          {
+            "name": "wasm-function[34887]",
+            "kind": "wasm",
+            "count": 114,
+            "symbol": "bf2_hot_0856ea62"
+          },
+          {
+            "name": "wasm-function[27731]",
+            "kind": "wasm",
+            "count": 113
+          },
+          {
+            "name": "wasm-function[35681]",
+            "kind": "wasm",
+            "count": 90,
+            "symbol": "bf2_hot_0856dfe8"
+          },
+          {
+            "name": "wasm-function[20949]",
+            "kind": "wasm",
+            "count": 77
+          }
+        ],
+        "readMs": 10.100000008940697,
+        "bytes": 2097152
+      },
+      {
+        "from": 420,
+        "to": 435,
+        "ms": 2398.7731669999994,
+        "steps": 278986881,
+        "samples": 6574,
+        "totals": {
+          "wasm": 6037,
+          "js": 263,
+          "runtime": 274
+        },
+        "top": [
+          {
+            "name": "wasm-function[35]",
+            "kind": "wasm",
+            "count": 1633
+          },
+          {
+            "name": "wasm-function[28739]",
+            "kind": "wasm",
+            "count": 216
+          },
+          {
+            "name": "(idle)",
+            "kind": "runtime",
+            "count": 208
+          },
+          {
+            "name": "wasm-function[27773]",
+            "kind": "wasm",
+            "count": 146
+          },
+          {
+            "name": "wasm-function[27731]",
+            "kind": "wasm",
+            "count": 142
+          },
+          {
+            "name": "wasm-function[25149]",
+            "kind": "wasm",
+            "count": 117
+          },
+          {
+            "name": "wasm-function[34994]",
+            "kind": "wasm",
+            "count": 112,
+            "symbol": "bf2_hot_08006eac"
+          },
+          {
+            "name": "wasm-function[27771]",
+            "kind": "wasm",
+            "count": 101
+          },
+          {
+            "name": "wasm-function[27207]",
+            "kind": "wasm",
+            "count": 92
+          },
+          {
+            "name": "wasm-function[28740]",
+            "kind": "wasm",
+            "count": 81
+          }
+        ],
+        "readMs": 0,
+        "bytes": 0
+      },
+      {
+        "from": 435,
+        "to": 450,
+        "ms": 4388.057083,
+        "steps": 834640993,
+        "samples": 11739,
+        "totals": {
+          "wasm": 8994,
+          "js": 779,
+          "runtime": 1966
+        },
+        "top": [
+          {
+            "name": "wasm-function[10841]",
+            "kind": "wasm",
+            "count": 3140
+          },
+          {
+            "name": "send",
+            "kind": "runtime",
+            "count": 1606
+          },
+          {
+            "name": "wasm-function[35]",
+            "kind": "wasm",
+            "count": 1331
+          },
+          {
+            "name": "wasm-function[35321]",
+            "kind": "wasm",
+            "count": 652,
+            "symbol": "bf2_hot_030e7ded"
+          },
+          {
+            "name": "wasm-function[35393]",
+            "kind": "wasm",
+            "count": 273,
+            "symbol": "bf2_hot_030011d0"
+          },
+          {
+            "name": "wasm-function[10842]",
+            "kind": "wasm",
+            "count": 263
+          },
+          {
+            "name": "(idle)",
+            "kind": "runtime",
+            "count": 200
+          },
+          {
+            "name": "wasm-function[10800]",
+            "kind": "wasm",
+            "count": 195
+          },
+          {
+            "name": "get",
+            "kind": "js",
+            "count": 114
+          },
+          {
+            "name": "wasm-function[10802]",
+            "kind": "wasm",
+            "count": 95
+          }
+        ],
+        "readMs": 607.6999999582767,
+        "bytes": 128178155
+      },
+      {
+        "from": 450,
+        "to": 465,
+        "ms": 4874.493833,
+        "steps": 706711548,
+        "samples": 13335,
+        "totals": {
+          "runtime": 1943,
+          "js": 522,
+          "wasm": 10870
+        },
+        "top": [
+          {
+            "name": "wasm-function[35]",
+            "kind": "wasm",
+            "count": 2365
+          },
+          {
+            "name": "wasm-function[10841]",
+            "kind": "wasm",
+            "count": 1719
+          },
+          {
+            "name": "send",
+            "kind": "runtime",
+            "count": 1113
+          },
+          {
+            "name": "wasm-function[35401]",
+            "kind": "wasm",
+            "count": 830,
+            "symbol": "bf2_hot_006a62e0"
+          },
+          {
+            "name": "(idle)",
+            "kind": "runtime",
+            "count": 719
+          },
+          {
+            "name": "wasm-function[35724]",
+            "kind": "wasm",
+            "count": 249,
+            "symbol": "bf2_hot_00726bec"
+          },
+          {
+            "name": "wasm-function[10842]",
+            "kind": "wasm",
+            "count": 196
+          },
+          {
+            "name": "wasm-function[35315]",
+            "kind": "wasm",
+            "count": 158,
+            "symbol": "bf2_hot_00454af0"
+          },
+          {
+            "name": "wasm-function[35046]",
+            "kind": "wasm",
+            "count": 148,
+            "symbol": "bf2_hot_00402ce3"
+          },
+          {
+            "name": "wasm-function[34890]",
+            "kind": "wasm",
+            "count": 123,
+            "symbol": "bf2_hot_0044d937"
+          }
+        ],
+        "readMs": 412.59999999403954,
+        "bytes": 90656509
+      }
+    ]
+  }
+}
