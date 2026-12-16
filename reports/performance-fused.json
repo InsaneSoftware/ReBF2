@@ -1,0 +1,115 @@
+{
+  "cold": [
+    {
+      "ms": 21302.376458,
+      "sha256": "3a72193fb9344f76f71b63c3496a84e4a516f663c151c9e5ee1a827fa2ba5790",
+      "compileMs": 1107,
+      "prefetchBytes": 33447568,
+      "readyMs": 1233.7999999970198
+    },
+    {
+      "ms": 21933.986291,
+      "sha256": "3a72193fb9344f76f71b63c3496a84e4a516f663c151c9e5ee1a827fa2ba5790",
+      "compileMs": 1169.2000000029802,
+      "prefetchBytes": 33447568,
+      "readyMs": 1305.0999999940395
+    },
+    {
+      "ms": 20561.789417,
+      "sha256": "3a72193fb9344f76f71b63c3496a84e4a516f663c151c9e5ee1a827fa2ba5790",
+      "compileMs": 966.6999999880791,
+      "prefetchBytes": 33447568,
+      "readyMs": 1082.0999999940395
+    }
+  ],
+  "results": {
+    "fused": {
+      "launchToFirstFrameMs": 28537.398584,
+      "selectionToJoinMs": 302379.90000000596,
+      "gameplay": {
+        "from": 1110,
+        "to": 1710,
+        "elapsed": 50425.69999998808,
+        "fps": 11.898694514902953,
+        "steps": 1681489035,
+        "draws": 149769,
+        "presents": 601,
+        "intervals": 600,
+        "p50Ms": 80.1000000089407,
+        "p95Ms": 115.79999999701977,
+        "p99Ms": 129.40000000596046
+      },
+      "meets": {
+        "startup": false,
+        "load": false,
+        "fps": false
+      }
+    },
+    "host": {
+      "launchToFirstFrameMs": 24050.688416,
+      "selectionToJoinMs": 128290.09999999404,
+      "gameplay": {
+        "from": 960,
+        "to": 1560,
+        "elapsed": 27817.20000000298,
+        "fps": 21.569388723521264,
+        "steps": 892256934,
+        "draws": 107163,
+        "presents": 601,
+        "intervals": 600,
+        "p50Ms": 43.1000000089407,
+        "p95Ms": 60,
+        "p99Ms": 68.29999999701977
+      },
+      "meets": {
+        "startup": false,
+        "load": false,
+        "fps": false
+      }
+    },
+    "crt": {
+      "launchToFirstFrameMs": 23139.9335,
+      "selectionToJoinMs": 128019.90000000596,
+      "gameplay": {
+        "from": 945,
+        "to": 1545,
+        "elapsed": 18520.20000000298,
+        "fps": 32.39705834709687,
+        "steps": 596343855,
+        "draws": 52245,
+        "presents": 601,
+        "intervals": 600,
+        "p50Ms": 31.399999991059303,
+        "p95Ms": 36,
+        "p99Ms": 41
+      },
+      "meets": {
+        "startup": false,
+        "load": false,
+        "fps": false
+      }
+    },
+    "seed": {
+      "launchToFirstFrameMs": 21302.376458,
+      "selectionToJoinMs": 124995.5,
+      "gameplay": {
+        "from": 960,
+        "to": 1560,
+        "elapsed": 18051.29999999702,
+        "fps": 33.23860331389424,
+        "steps": 576155871,
+        "draws": 53400,
+        "presents": 601,
+        "intervals": 600,
+        "p50Ms": 31,
+        "p95Ms": 34.5,
+        "p99Ms": 38.1000000089407
+      },
+      "meets": {
+        "startup": false,
+        "load": false,
+        "fps": false
+      }
+    }
+  }
+}
