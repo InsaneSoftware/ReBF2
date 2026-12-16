@@ -1,0 +1,190 @@
+{
+  "balanced": {
+    "name": "fplocal",
+    "launchToFirstFrameMs": 14473.071875000001,
+    "selectionToJoinMs": 54672.70000000298,
+    "gameplay": {
+      "from": 915,
+      "to": 1515,
+      "elapsed": 18039.79999999702,
+      "fps": 33.25979223716999,
+      "steps": 877656250,
+      "draws": 120935,
+      "presents": 601,
+      "intervals": 600,
+      "p50Ms": 29.600000008940697,
+      "p95Ms": 40.29999999701977,
+      "p99Ms": 48.099999994039536
+    },
+    "meets": {
+      "startup": true,
+      "load": true,
+      "fps": false
+    },
+    "sha256": "3a72193fb9344f76f71b63c3496a84e4a516f663c151c9e5ee1a827fa2ba5790",
+    "errors": [],
+    "shaderFailures": 0
+  },
+  "defaultRuns": [
+    {
+      "name": "fplive",
+      "launchToFirstFrameMs": 14125.552083,
+      "selectionToJoinMs": 53948.20000000298,
+      "gameplay": {
+        "from": 915,
+        "to": 1515,
+        "elapsed": 16944,
+        "fps": 35.41076487252125,
+        "steps": 829039945,
+        "draws": 146912,
+        "presents": 601,
+        "intervals": 600,
+        "p50Ms": 28.599999994039536,
+        "p95Ms": 34.80000001192093,
+        "p99Ms": 39.1000000089407
+      },
+      "meets": {
+        "startup": true,
+        "load": true,
+        "fps": false
+      },
+      "sha256": "3a72193fb9344f76f71b63c3496a84e4a516f663c151c9e5ee1a827fa2ba5790",
+      "errors": [],
+      "shaderFailures": 0
+    },
+    {
+      "name": "fplive2",
+      "launchToFirstFrameMs": 13238.52075,
+      "selectionToJoinMs": 52383.20000000298,
+      "gameplay": {
+        "from": 915,
+        "to": 1515,
+        "elapsed": 17221.89999999106,
+        "fps": 34.8393615106528,
+        "steps": 850050796,
+        "draws": 118598,
+        "presents": 601,
+        "intervals": 600,
+        "p50Ms": 28.700000002980232,
+        "p95Ms": 38,
+        "p99Ms": 45.1000000089407
+      },
+      "meets": {
+        "startup": true,
+        "load": true,
+        "fps": false
+      },
+      "sha256": "3a72193fb9344f76f71b63c3496a84e4a516f663c151c9e5ee1a827fa2ba5790",
+      "errors": [],
+      "shaderFailures": 0
+    },
+    {
+      "name": "fplive3",
+      "launchToFirstFrameMs": 13268.388792,
+      "selectionToJoinMs": 52879.39999999106,
+      "gameplay": {
+        "from": 915,
+        "to": 1515,
+        "elapsed": 18389.29999999702,
+        "fps": 32.627669351204084,
+        "steps": 897483327,
+        "draws": 152196,
+        "presents": 601,
+        "intervals": 600,
+        "p50Ms": 30.099999994039536,
+        "p95Ms": 41.79999999701977,
+        "p99Ms": 48
+      },
+      "meets": {
+        "startup": true,
+        "load": true,
+        "fps": false
+      },
+      "sha256": "3a72193fb9344f76f71b63c3496a84e4a516f663c151c9e5ee1a827fa2ba5790",
+      "errors": [],
+      "shaderFailures": 0
+    }
+  ],
+  "profile": {
+    "gameplay": {
+      "from": 900,
+      "to": 1500,
+      "elapsed": 20282.69999998808,
+      "fps": 29.581860403218144,
+      "steps": 957752476,
+      "draws": 149732,
+      "presents": 601,
+      "intervals": 600,
+      "p50Ms": 33.099999994039536,
+      "p95Ms": 43.69999998807907,
+      "p99Ms": 49.1000000089407
+    },
+    "wasmMs": 12330.699999451637,
+    "hostMs": 5032.299999535084,
+    "switchMs": 100.20000018179417,
+    "pending": [
+      {
+        "name": "Present",
+        "calls": 600,
+        "ms": 6.900000065565109
+      },
+      {
+        "name": "GetData",
+        "calls": 599,
+        "ms": 1996.5000000447035
+      }
+    ],
+    "top": [
+      {
+        "name": "IDirect3DDevice9!DrawIndexedPrimitive",
+        "calls": 149732,
+        "ms": 1698.9000002890825
+      },
+      {
+        "name": "IDirect3DSwapChain9!Present",
+        "calls": 600,
+        "ms": 802.3000000715256
+      },
+      {
+        "name": "IDirect3DDevice9!UpdateSurface",
+        "calls": 1168,
+        "ms": 439.30000004172325
+      },
+      {
+        "name": "IDirect3DDevice9!SetVertexShaderConstantF",
+        "calls": 323230,
+        "ms": 380.8999999165535
+      },
+      {
+        "name": "IDirect3DDevice9!DrawPrimitive",
+        "calls": 24588,
+        "ms": 245.299999833107
+      },
+      {
+        "name": "IDirect3DDevice9!SetStreamSource",
+        "calls": 133012,
+        "ms": 169.59999977052212
+      },
+      {
+        "name": "IDirect3DDevice9!SetTexture",
+        "calls": 94762,
+        "ms": 118.10000032186508
+      },
+      {
+        "name": "IDirect3DTexture9!AddRef",
+        "calls": 275182,
+        "ms": 115.79999977350235
+      },
+      {
+        "name": "IDirect3DTexture9!Release",
+        "calls": 276411,
+        "ms": 102.69999991357327
+      },
+      {
+        "name": "bf2openal.dll!alSourcef",
+        "calls": 37191,
+        "ms": 92.50000008940697
+      }
+    ]
+  }
+}
