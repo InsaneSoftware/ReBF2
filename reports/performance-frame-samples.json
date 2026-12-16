@@ -1,0 +1,494 @@
+{
+  "name": "quartgame2",
+  "build": "d49fa8c",
+  "draws": 125419,
+  "samples": 26674,
+  "slackMs": 80.62399999701977,
+  "markerHits": 12,
+  "offsetMs": [
+    61.10099999403953,
+    62.159000002980235
+  ],
+  "assigned": 24863,
+  "discarded": 1811,
+  "fastest": {
+    "count": 150,
+    "measured": 150,
+    "minMs": 12.099999994039536,
+    "maxMs": 14.700000002980232,
+    "steps": 126073352,
+    "samples": 4136,
+    "totals": {
+      "wasm": 3673,
+      "js": 391,
+      "runtime": 72
+    },
+    "top": [
+      {
+        "name": "wasm-function[35]",
+        "kind": "wasm",
+        "count": 523
+      },
+      {
+        "name": "wasm-function[35024]",
+        "kind": "wasm",
+        "count": 107,
+        "group": "bf2_hot_0045b0f0"
+      },
+      {
+        "name": "",
+        "kind": "js",
+        "count": 83
+      },
+      {
+        "name": "wasm-function[34996]",
+        "kind": "wasm",
+        "count": 64,
+        "group": "bf2_hot_006dac70"
+      },
+      {
+        "name": "wasm-function[34900]",
+        "kind": "wasm",
+        "count": 59,
+        "group": "bf2_hot_03026a50"
+      },
+      {
+        "name": "wasm-function[35402]",
+        "kind": "wasm",
+        "count": 58,
+        "group": "bf2_hot_006a62e0"
+      },
+      {
+        "name": "wasm-function[34891]",
+        "kind": "wasm",
+        "count": 51,
+        "group": "bf2_hot_0044d937"
+      },
+      {
+        "name": "wasm-function[34933]",
+        "kind": "wasm",
+        "count": 51,
+        "group": "bf2_hot_006d9840"
+      },
+      {
+        "name": "wasm-function[34901]",
+        "kind": "wasm",
+        "count": 42,
+        "group": "bf2_hot_00546770"
+      },
+      {
+        "name": "wasm-function[35270]",
+        "kind": "wasm",
+        "count": 35,
+        "group": "bf2_hot_004df210"
+      },
+      {
+        "name": "wasm-function[36001]",
+        "kind": "wasm",
+        "count": 34,
+        "group": "bf2_hot_0303a140"
+      },
+      {
+        "name": "wasm-function[14913]",
+        "kind": "wasm",
+        "count": 34
+      },
+      {
+        "name": "wasm-function[34876]",
+        "kind": "wasm",
+        "count": 31,
+        "group": "bf2_hot_006a6c90"
+      },
+      {
+        "name": "wasm-function[34994]",
+        "kind": "wasm",
+        "count": 29,
+        "group": "bf2_hot_005f5320"
+      },
+      {
+        "name": "wasm-function[35062]",
+        "kind": "wasm",
+        "count": 28,
+        "group": "bf2_hot_03026500"
+      },
+      {
+        "name": "acquire",
+        "kind": "js",
+        "count": 27
+      },
+      {
+        "name": "host",
+        "kind": "js",
+        "count": 25
+      },
+      {
+        "name": "(idle)",
+        "kind": "runtime",
+        "count": 24
+      },
+      {
+        "name": "env.crt_service",
+        "kind": "js",
+        "count": 23
+      },
+      {
+        "name": "wasm-function[36058]",
+        "kind": "wasm",
+        "count": 22,
+        "group": "bf2_hot_0072a110"
+      },
+      {
+        "name": "wasm-function[17444]",
+        "kind": "wasm",
+        "count": 22
+      },
+      {
+        "name": "wasm-function[35708]",
+        "kind": "wasm",
+        "count": 21,
+        "group": "bf2_hot_0045bfc0"
+      },
+      {
+        "name": "wasm-function[35036]",
+        "kind": "wasm",
+        "count": 21,
+        "group": "bf2_hot_006d9180"
+      },
+      {
+        "name": "execute",
+        "kind": "js",
+        "count": 21
+      },
+      {
+        "name": "wasm-function[22662]",
+        "kind": "wasm",
+        "count": 21
+      },
+      {
+        "name": "wasm-function[35116]",
+        "kind": "wasm",
+        "count": 20,
+        "group": "bf2_hot_03026580"
+      },
+      {
+        "name": "hostSlow",
+        "kind": "js",
+        "count": 20
+      },
+      {
+        "name": "wasm-function[22709]",
+        "kind": "wasm",
+        "count": 20
+      },
+      {
+        "name": "postMessage",
+        "kind": "runtime",
+        "count": 20
+      },
+      {
+        "name": "wasm-function[34939]",
+        "kind": "wasm",
+        "count": 18,
+        "group": "bf2_hot_03026541"
+      },
+      {
+        "name": "wasm-function[15883]",
+        "kind": "wasm",
+        "count": 18
+      },
+      {
+        "name": "wasm-function[35189]",
+        "kind": "wasm",
+        "count": 18,
+        "group": "bf2_hot_00635f60"
+      },
+      {
+        "name": "wasm-function[34978]",
+        "kind": "wasm",
+        "count": 17,
+        "group": "bf2_hot_0308bc67"
+      },
+      {
+        "name": "encode",
+        "kind": "js",
+        "count": 17
+      },
+      {
+        "name": "write",
+        "kind": "js",
+        "count": 17
+      },
+      {
+        "name": "wasm-function[35725]",
+        "kind": "wasm",
+        "count": 16,
+        "group": "bf2_hot_00726bec"
+      },
+      {
+        "name": "wasm-function[35671]",
+        "kind": "wasm",
+        "count": 16,
+        "group": "bf2_hot_004d2ab0"
+      },
+      {
+        "name": "wasm-function[35266]",
+        "kind": "wasm",
+        "count": 15,
+        "group": "bf2_hot_0301dbb0"
+      },
+      {
+        "name": "wasm-function[35987]",
+        "kind": "wasm",
+        "count": 15,
+        "group": "bf2_hot_031c6aa0"
+      },
+      {
+        "name": "wasm-function[35057]",
+        "kind": "wasm",
+        "count": 15,
+        "group": "bf2_hot_03026240"
+      }
+    ]
+  },
+  "slowest": {
+    "count": 150,
+    "measured": 150,
+    "minMs": 25.400000005960464,
+    "maxMs": 54.400000005960464,
+    "steps": 224092161,
+    "samples": 7249,
+    "totals": {
+      "wasm": 6446,
+      "js": 573,
+      "runtime": 230
+    },
+    "top": [
+      {
+        "name": "wasm-function[35]",
+        "kind": "wasm",
+        "count": 917
+      },
+      {
+        "name": "wasm-function[35270]",
+        "kind": "wasm",
+        "count": 111,
+        "group": "bf2_hot_004df210"
+      },
+      {
+        "name": "wasm-function[34996]",
+        "kind": "wasm",
+        "count": 99,
+        "group": "bf2_hot_006dac70"
+      },
+      {
+        "name": "(idle)",
+        "kind": "runtime",
+        "count": 96
+      },
+      {
+        "name": "wasm-function[34901]",
+        "kind": "wasm",
+        "count": 91,
+        "group": "bf2_hot_00546770"
+      },
+      {
+        "name": "wasm-function[34933]",
+        "kind": "wasm",
+        "count": 89,
+        "group": "bf2_hot_006d9840"
+      },
+      {
+        "name": "",
+        "kind": "js",
+        "count": 86
+      },
+      {
+        "name": "postMessage",
+        "kind": "runtime",
+        "count": 86
+      },
+      {
+        "name": "wasm-function[35402]",
+        "kind": "wasm",
+        "count": 79,
+        "group": "bf2_hot_006a62e0"
+      },
+      {
+        "name": "wasm-function[35024]",
+        "kind": "wasm",
+        "count": 75,
+        "group": "bf2_hot_0045b0f0"
+      },
+      {
+        "name": "execute",
+        "kind": "js",
+        "count": 61
+      },
+      {
+        "name": "wasm-function[34891]",
+        "kind": "wasm",
+        "count": 58,
+        "group": "bf2_hot_0044d937"
+      },
+      {
+        "name": "host",
+        "kind": "js",
+        "count": 54
+      },
+      {
+        "name": "wasm-function[34900]",
+        "kind": "wasm",
+        "count": 50,
+        "group": "bf2_hot_03026a50"
+      },
+      {
+        "name": "wasm-function[35093]",
+        "kind": "wasm",
+        "count": 44,
+        "group": "bf2_hot_007080b0"
+      },
+      {
+        "name": "wasm-function[596]",
+        "kind": "wasm",
+        "count": 42
+      },
+      {
+        "name": "wasm-function[34994]",
+        "kind": "wasm",
+        "count": 41,
+        "group": "bf2_hot_005f5320"
+      },
+      {
+        "name": "wasm-function[35323]",
+        "kind": "wasm",
+        "count": 41,
+        "group": "bf2_hot_0070b3a0"
+      },
+      {
+        "name": "wasm-function[35012]",
+        "kind": "wasm",
+        "count": 35,
+        "group": "bf2_hot_006e1e48"
+      },
+      {
+        "name": "wasm-function[35538]",
+        "kind": "wasm",
+        "count": 35,
+        "group": "bf2_hot_005466d0"
+      },
+      {
+        "name": "wasm-function[14913]",
+        "kind": "wasm",
+        "count": 34
+      },
+      {
+        "name": "wasm-function[34981]",
+        "kind": "wasm",
+        "count": 34,
+        "group": "bf2_hot_006de530"
+      },
+      {
+        "name": "wasm-function[34936]",
+        "kind": "wasm",
+        "count": 33,
+        "group": "bf2_hot_00682bc0"
+      },
+      {
+        "name": "wasm-function[35263]",
+        "kind": "wasm",
+        "count": 31,
+        "group": "bf2_hot_005927e0"
+      },
+      {
+        "name": "hostSlow",
+        "kind": "js",
+        "count": 31
+      },
+      {
+        "name": "wasm-function[35725]",
+        "kind": "wasm",
+        "count": 30,
+        "group": "bf2_hot_00726bec"
+      },
+      {
+        "name": "wasm-function[35496]",
+        "kind": "wasm",
+        "count": 30,
+        "group": "bf2_hot_005b3130"
+      },
+      {
+        "name": "wasm-function[36001]",
+        "kind": "wasm",
+        "count": 30,
+        "group": "bf2_hot_0303a140"
+      },
+      {
+        "name": "wasm-function[34876]",
+        "kind": "wasm",
+        "count": 29,
+        "group": "bf2_hot_006a6c90"
+      },
+      {
+        "name": "wasm-function[9423]",
+        "kind": "wasm",
+        "count": 28
+      },
+      {
+        "name": "now",
+        "kind": "js",
+        "count": 26
+      },
+      {
+        "name": "wasm-function[35708]",
+        "kind": "wasm",
+        "count": 25,
+        "group": "bf2_hot_0045bfc0"
+      },
+      {
+        "name": "env.crt_service",
+        "kind": "js",
+        "count": 25
+      },
+      {
+        "name": "wasm-function[35906]",
+        "kind": "wasm",
+        "count": 25,
+        "group": "bf2_hot_0068aed0"
+      },
+      {
+        "name": "wasm-function[34962]",
+        "kind": "wasm",
+        "count": 25,
+        "group": "bf2_hot_004639b0"
+      },
+      {
+        "name": "wasm-function[35735]",
+        "kind": "wasm",
+        "count": 23,
+        "group": "bf2_hot_00641a24"
+      },
+      {
+        "name": "wasm-function[35485]",
+        "kind": "wasm",
+        "count": 23,
+        "group": "bf2_hot_005a81c4"
+      },
+      {
+        "name": "wasm-function[35481]",
+        "kind": "wasm",
+        "count": 23,
+        "group": "bf2_hot_0045b65e"
+      },
+      {
+        "name": "encode",
+        "kind": "js",
+        "count": 22
+      },
+      {
+        "name": "invoke",
+        "kind": "js",
+        "count": 22
+      }
+    ]
+  }
+}
