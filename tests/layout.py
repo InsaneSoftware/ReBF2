@@ -1,0 +1,53 @@
+import sys
+from collections import Counter
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]/'tools'))
+from layout import clusters
+from chain import chain
+
+edges=Counter({(1,2):12,(2,3):3,(4,5):2,(3,1):5})
+assert clusters(edges,3,3)==[[[1,2],[2,3],[3,1]]]
+assert clusters(edges,4,2)==[[[1,2],[2]],[[4,5],[5]]]
+
+sample = '''#include "x86.h"
+#include "intrinsics.h"
+void fn_00001000(X86 *RECOMP_CTX c) {
+    c->eip = rd32(c->r[4]); c->r[4] += 4u; recomp_return(c); return;
+}
+void fn_00001002(X86 *RECOMP_CTX c) {
+    {
+        c->r[4] -= 4; wr32(c->r[4], 0x1234u);
+        recomp_call(c, 0x1000u);
+    }
+    c->eip = 0x1230u; recomp_jump(c, 0x1234u); return;
+}
+using Block = void(*)(X86*);
+Block lookup_00001000(unsigned pc) {switch(pc){
+case 0x1000: return fn_00001000;
+case 0x1002: return fn_00001002;
+default: return nullptr;}}
+'''
+hints={4096:[4098,123],4098:[4096]}
+hot=chain(sample,groups=[2],hints=hints)
+assert 'if (c->eip==0x00001002u && bf2_next(c,0x00001002u)) goto L00001002; return;' in hot
+assert 'goto L00001000; c->eip = 0x1000u; return;' in hot
+assert 'L0000007b' not in hot
+assert 'bf2_next(c,' not in chain(sample,groups=[1,1],hints=hints)
+
+from layout import generate
+from tempfile import TemporaryDirectory
+with TemporaryDirectory() as folder:
+    src = Path(folder)/'sample.cpp'
+    src.write_text(sample)
+    functions,table = generate([src], [[[4096,4098],[4098,4096]]])
+    assert 'void bf2_hot_00001000(' in functions
+    assert 'if (c->eip==0x00001002u' in functions
+    assert '{0x1002u,bf2_hot_00001000}' in table
+    assert 'hot[slot].pc==pc' in table
+    for invalid in ([[[4096],[4096]]],[[[4096,1234]]],[[[1234]]],[[]],[[[4096.0]]]):
+        try:
+            list(generate([src],invalid))
+        except ValueError:
+            pass
+        else:
+            raise AssertionError('accepted invalid layout')

@@ -47,9 +47,18 @@ static bool called;
 // The full PC tag prevents collisions from changing control flow.
 struct CachedBlock { unsigned pc; Block fn; };
 static CachedBlock cache[65536];
+#ifdef BF2_HOT
+Block hot_lookup(unsigned);
+#endif
 static Block resolve(unsigned pc) {
     CachedBlock &e=cache[(pc*2654435761u)>>16];
     if(e.pc==pc && e.fn)return e.fn;
+#ifdef BF2_HOT
+    if(Block hot=hot_lookup(pc)){
+        e={pc,hot};
+        return hot;
+    }
+#endif
     Block fn;
 #if BF2_FX24
     if(pc>=0x08800000 && pc<0x08a38000){

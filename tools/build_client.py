@@ -13,6 +13,7 @@ parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument('--no-chain', action='store_true', help='dispatch each basic block separately')
 parser.add_argument('--generic', action='store_true', help='retain general-purpose recompiler hooks')
 parser.add_argument('--baseline', action='store_true', help='use original per-module optimization flags')
+parser.add_argument('--layout', type=Path, help='optional numeric transition groups from layout.py')
 parser.add_argument('--object-cache', type=Path, help='optional local cache for repeated runtime experiments')
 parser.add_argument('--src', type=Path, default=root/'generated/client/src')
 parser.add_argument('--out', type=Path, default=root/'build/web')
@@ -77,6 +78,20 @@ with tempfile.TemporaryDirectory(dir=out) as tmp:
         from chain import chain
         common.extend(['-DBF2_CHAIN=1','-DBF2_FAST_IMPORTS=1','-mbulk-memory'])
         exports += ' bind_fast'
+    if args.layout:
+        if not chained:
+            raise ValueError('hot layouts require chaining')
+        jobs[0][1].append('-DBF2_HOT=1')
+        from layout import generate
+        units = [src/name for name in manifest if name.endswith('.cpp') and
+                 name.startswith(('main/units/', 'stl/units/', 'd3dx/units/'))]
+        for key in ('stl','d3dx'):
+            if (src/key/'include/intrinsics.h').read_bytes() != (src/'main/include/intrinsics.h').read_bytes():
+                raise ValueError('incompatible intrinsic headers')
+        for i,source in enumerate(generate(units,json.loads(args.layout.read_text()))):
+            path = work/f'hot{i}.cpp'
+            path.write_text(source)
+            jobs.append((path,['-O2']))
     if args.object_cache:
         cache = args.object_cache.resolve()
         cache.mkdir(parents=True, exist_ok=True)
@@ -94,14 +109,14 @@ with tempfile.TemporaryDirectory(dir=out) as tmp:
         obj = work/f'{i}.o'
         opt = [] if args.baseline or any(str(f).startswith('-O') for f in flags) else ['-O1']
         translated = None
-        if i and chained and path.relative_to(src).parts[:2] in (('main','units'), ('stl','units'), ('d3dx','units')):
+        if i and chained and path.parent!=work and path.relative_to(src).parts[:2] in (('main','units'), ('stl','units'), ('d3dx','units')):
             translated = chain(path.read_text(), manifest).encode()
             flags = [f for f in flags if f != '-O1']
             opt = ['-O2']
         cached = None
         # Never cache driver.o (a 1 GiB unlinked arena). Relink after
         # every run, and publish only completed object files.
-        if args.object_cache and i:
+        if args.object_cache and i and path.parent!=work:
             signature = inputs.copy()
             signature.update(str((path, opt, flags, manifest[str(path.relative_to(src))])).encode())
             if translated is not None:

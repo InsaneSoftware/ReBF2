@@ -26,7 +26,7 @@ def lower_call(body):
     return body[:tail.start()] + f'        c->eip = {target}; return;\n    }}\n'
 
 
-def chain(source, manifest=None):
+def chain(source, manifest=None, groups=None, hints=None, external=False):
     prefix, boundary, lookup = source.partition('using Block = void(*)(X86*);')
     matches = list(block.finditer(prefix))
     if not matches or not boundary or block.sub('', prefix).strip() != '#include "x86.h"\n#include "intrinsics.h"':
@@ -47,11 +47,18 @@ static inline bool bf2_next(X86* c, unsigned target) {
         shortcuts['0083a340'] = directory_walk
         shortcuts['0083a39b'] = directory_return
     owners = {}
-    for pos in range(0, len(matches), 32):
-        group = matches[pos:pos+32]
-        owner = 'group_'+group[0][1]
+    if groups is None:
+        groups = [min(32, len(matches)-i) for i in range(0,len(matches),32)]
+    if sum(groups)!=len(matches) or not all(1<=size<=128 for size in groups):
+        raise ValueError('invalid group sizes')
+    pos = 0
+    for size in groups:
+        group = matches[pos:pos+size]
+        pos += size
+        owner = ('bf2_hot_' if external else 'group_')+group[0][1]
+        linkage = '' if external else 'static '
         labels = {m[1] for m in group}
-        result.append(f'static void {owner}(X86 *RECOMP_CTX c) {{\nswitch(c->eip){{\n')
+        result.append(f'{linkage}void {owner}(X86 *RECOMP_CTX c) {{\nswitch(c->eip){{\n')
         for m in group:
             owners[m[1]] = owner
             result.append(f'case 0x{m[1]}: goto L{m[1]};\n')
@@ -67,12 +74,30 @@ static inline bool bf2_next(X86* c, unsigned target) {
             body = m[2]
             if m[1] in shortcuts:
                 body = shortcuts[m[1]] + body
+            targets = [f'{pc:08x}' for pc in hints.get(int(m[1],16),())] if hints else []
+            targets = [label for label in targets if label in labels]
+            def predict(expr):
+                # Check the real target on every indirect edge. Calling
+                # bf2_next still consumes a step and checks the stack.
+                return ''.join(f'if ({expr}==0x{label}u && bf2_next(c,0x{label}u)) goto L{label}; '
+                               for label in targets)
             if 'recomp_call(' in body or 'recomp_shim_call(' in body:
-                body = lower_call(body)
+                lowered = lower_call(body)
+                if lowered != body and targets:
+                    call = call_tail.search(body)
+                    target = call[1] or call[2]
+                    lowered = lowered.replace(f'c->eip = {target}; return;\n    }}\n',
+                        predict(target)+f'c->eip = {target}; return;\n    }}\n')
+                body = lowered
             else:
                 body = jump.sub(branch, body)
+                if targets:
+                    body = body.replace('recomp_return(c); return;',
+                                        'recomp_return(c); '+predict('c->eip')+'return;')
             result.append(f'L{m[1]}: {{\n{body}return;\n}}\n')
         result.append('}\n')
+    if external:
+        return ''.join(result)
     table, count = entry.subn(lambda m: m[1]+owners[m[2]]+';', lookup)
     if count != len(matches) or len(owners) != count:
         raise ValueError('incomplete dispatch table')
