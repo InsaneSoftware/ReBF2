@@ -41,3 +41,17 @@ BF2_D3DX=1 node tools/browser.mjs --spawn-test --offline-audio >build/play.json
 - 将 emsdk 加入 PATH，运行 bash tools/regression_round.sh build/play.json build/worker-match。检查结果位于 build/round.json。检查器校验结算标题的二值化像素、帧顺序、输入、模块事件、音频、绘制和退出原因。胜负、视觉质量和实际移动需结合原帧检查。不同版本、分辨率或语言需要重新核对采样区域。
 
 tests/round.mjs 验证故障停止、无卸载、GPU 错误、缺焦点或移动事件及空白结算画面都不能通过。tests/codec.mjs、tests/ranges.mjs 和 tests/regression.py 另行验证损坏的 DEFLATE 流、截断资源、失败后重试、跨区间及重新打开时的缓存失效、重复挂载、逐绘制比较和压缩采样文件。故障注入使用独立样本，不改写安装目录。
+
+## 地形修复后的完整复测
+
+[对局采样和校验](round-terrain.json) 使用修复后的原始编译选项，启动时
+附加 --scene-capture，仅录制最初四帧的命令。此轮在后续性能优化前启动。
+账号、选图、加载、部署、转向、移动、失焦恢复、AI、胜负、计分板、断开、
+重新选图、第二次部署和移动均已验证。MEC 以 89 比 0 获胜。
+第 7800 帧可见胜利文字以及完整道路和建筑，第 7860 帧显示对应计分板。
+第 10110 帧已返回 Play Now，第 12570 帧确认重新部署后移动到沙滩。
+
+共 12,585 次 Present，723,658 次索引绘制，1,189 个着色器翻译成功，
+没有 GPU 错误、着色器翻译失败或输入丢失。离线音频存在非零采样。
+完整回归脚本和故障反例检查通过。后续优化构建的短程性能结果另见
+[性能报告](performance.md)，不将本轮的完整对局结果外推到其他构建。

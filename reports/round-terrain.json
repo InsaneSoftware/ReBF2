@@ -1,0 +1,179 @@
+{
+  "stats": {
+    "shadersTranslated": 1189,
+    "shaderTranslationFailures": 0,
+    "drawCalls": 577898,
+    "indexedDrawCalls": 723658,
+    "presents": 12585
+  },
+  "errors": [],
+  "stop": "frame limit",
+  "samples": {
+    "first": {
+      "frame": 1500,
+      "heapBytes": 778134384,
+      "indexedDrawCalls": 24965,
+      "sha256": "a7bd21960b8f3027a57ff1c8a704467cadc54404fb00b130a5a1e5a45c58a9db"
+    },
+    "turn": {
+      "frame": 1545,
+      "heapBytes": 780413456,
+      "indexedDrawCalls": 30547,
+      "sha256": "ea63a5d1137bf3b0beae60d8b4ef31d45192601d354677fb7f4adb879691308b"
+    },
+    "move": {
+      "frame": 1635,
+      "heapBytes": 781264048,
+      "indexedDrawCalls": 38792,
+      "sha256": "005c215c7096fa7c9a79cc650d3fae2ef26bc175794e87732b9331ce3b298282"
+    },
+    "focus": {
+      "frame": 1650,
+      "heapBytes": 781308160,
+      "indexedDrawCalls": 40082,
+      "sha256": "b06968ab891e4a78724bdee59ecd03a028e46e7ce8cbe19778ed20c82196fb53"
+    },
+    "resumed": {
+      "frame": 1710,
+      "heapBytes": 781400000,
+      "indexedDrawCalls": 45194,
+      "sha256": "fd56b42453b8c43863e26a890413e9889ae93266684d33a16f0b1c7396fee6ff"
+    },
+    "ai": {
+      "frame": 2310,
+      "heapBytes": 782916480,
+      "indexedDrawCalls": 95646,
+      "sha256": "868e948bd06f354eacd70ee1995715dbbf886f578fd80550b8df3152d0802284"
+    },
+    "won": {
+      "frame": 7800,
+      "heapBytes": 788703584,
+      "indexedDrawCalls": 562821,
+      "sha256": "e70a139e00c26eefd284c878e460527f4ec18ccb159fd5c9e57c1845cedeb7f3"
+    },
+    "score": {
+      "frame": 7860,
+      "heapBytes": 800272576,
+      "indexedDrawCalls": 574398,
+      "sha256": "870f1b412ae591f26aab3378283fbaa34d37ffc9aac5fa8aed9906fe3b6c817f"
+    },
+    "menu": {
+      "frame": 10110,
+      "heapBytes": 802907264,
+      "indexedDrawCalls": 639798,
+      "sha256": "b6c4a0871d0cce3986342c94649a39a842b726109ce3662e61ff537efc859d48"
+    },
+    "reentry": {
+      "frame": 12570,
+      "heapBytes": 848131568,
+      "indexedDrawCalls": 722353,
+      "sha256": "5a3cd8037659ded3066a2582edafed9b94a0187f4a851026c1ae04f2dff98358"
+    }
+  },
+  "input": {
+    "mouse": {
+      "queued": 16,
+      "read": 16,
+      "dropped": 0,
+      "polls": 7225
+    },
+    "keyboard": {
+      "queued": 16,
+      "read": 16,
+      "dropped": 0,
+      "polls": 10070
+    }
+  },
+  "events": [
+    [
+      "attach",
+      "bf2audio.dll"
+    ],
+    [
+      "attach",
+      "d3dx9_25.dll"
+    ],
+    [
+      "attach",
+      "textureatlasbuilder.dll"
+    ],
+    [
+      "attach",
+      "pcregexp.dll"
+    ],
+    [
+      "attach",
+      "renddx9.dll"
+    ],
+    [
+      "attach",
+      "swiffplayer.dll"
+    ],
+    [
+      "detach",
+      "swiffplayer.dll"
+    ],
+    [
+      "attach",
+      "d3dx9_24.dll"
+    ],
+    [
+      "attach",
+      "aidll.dll"
+    ],
+    [
+      "attach",
+      "swiffplayer.dll"
+    ],
+    [
+      "detach",
+      "swiffplayer.dll"
+    ],
+    [
+      "attach",
+      "swiffplayer.dll"
+    ],
+    [
+      "detach",
+      "swiffplayer.dll"
+    ],
+    [
+      "attach",
+      "swiffplayer.dll"
+    ],
+    [
+      "detach",
+      "aidll.dll"
+    ],
+    [
+      "detach",
+      "swiffplayer.dll"
+    ],
+    [
+      "attach",
+      "aidll.dll"
+    ],
+    [
+      "attach",
+      "swiffplayer.dll"
+    ],
+    [
+      "detach",
+      "swiffplayer.dll"
+    ]
+  ],
+  "offlineAudio": {
+    "peak": 0.32827770709991455,
+    "nonzero": 959998,
+    "rate": 48000,
+    "frames": 480000
+  },
+  "timing": {
+    "presents": 12585,
+    "firstPresentMs": 84420.89999999851,
+    "intervals": 12584,
+    "p50Ms": 486.6000000089407,
+    "p95Ms": 846.6999999955297,
+    "p99Ms": 1754.1000000014901
+  }
+}
