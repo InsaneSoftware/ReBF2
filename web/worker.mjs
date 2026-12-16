@@ -1,9 +1,10 @@
+import {archivePrefetch} from './archive_prefetch.mjs'
 import {assetReader} from './asset_cache.mjs'
 import {timing,clockBursts} from './timing.mjs'
 import {profiles,localAccount} from './profiles.mjs'
 import {load} from './boot.mjs'
 import {initialize} from './gpu.mjs'
-self.onmessage=async ({data:{canvas,threadedGPU,play,benchmark,profileClock,sampleWorker,splitLoading,profileCPU,profileTime,costProfile,sceneCapture,continueAfterCapture,smoke,replayMode,d3dx,frameLimit,account,beforeReload,oman,control,longRun,audioEnabled}})=>{
+self.onmessage=async ({data:{canvas,threadedGPU,prefetch=true,play,benchmark,profileClock,sampleWorker,splitLoading,profileCPU,profileTime,costProfile,sceneCapture,continueAfterCapture,smoke,replayMode,d3dx,frameLimit,account,beforeReload,oman,control,longRun,audioEnabled}})=>{
 try {
     const profile=profileCPU||profileTime?{time:!!profileTime,cost:!!costProfile,reads:0,bytes:0,readMs:0}:undefined
     const started=performance.now()
@@ -185,6 +186,7 @@ try {
             const headers={'X-Elapsed':String(performance.now()-started),'X-Frame':String(number),
                 'X-Heap':String(vm.heapBytes()),'X-Draws':String(ex.stats.indexedDrawCalls)}
             if(benchmark){
+                for(const [key,value] of Object.entries(ahead))headers['X-Ahead-'+key]=String(value)
                 headers['X-Steps']=String(vm.steps())
                 const dispatch=vm.dispatchStats()
                 if(dispatch){
@@ -195,7 +197,7 @@ try {
                 headers['X-Reads']=String(demand.reads)
                 headers['X-Page-Batches']=String(demand.pageBatches||0)
                 headers['X-Bytes']=String(demand.bytes)
-                headers['X-Read-Ms']=String(demand.readMs)
+                headers['X-Read-Ms']=String(demand.readMs+ahead.waitMs)
             }
             clicks=await (await fetch('./snapshot',{method:'POST',headers,body})).json()
             if(clicks==='stop')return true
@@ -267,13 +269,18 @@ try {
         if(demand){demand.reads++;demand.bytes+=n;demand.readMs+=performance.now()-then}
         return new Uint8Array(req.response)
     }
+    const ahead={scheduled:0,bytes:0,hits:0,served:0,waitMs:0}
+    function readPages(i,pages){
+        const bytes=requestAsset("asset-pages-"+i+"-"+pages.join("-"),pages.length*262144)
+        if(demand)demand.pageBatches=(demand.pageBatches||0)+1
+        return bytes
+    }
+    let batch=readPages
     const read=assetReader(list,(i,start,n)=>requestAsset("asset-"+i+"-"+start+"-"+n,n),
-        undefined,seed,(i,pages)=>{
-            const bytes=requestAsset("asset-pages-"+i+"-"+pages.join("-"),pages.length*262144)
-            if(demand)demand.pageBatches=(demand.pageBatches||0)+1
-            return bytes
-        })
+        undefined,seed,(i,pages)=>batch(i,pages))
     function warmObjects(){
+        if(d3dx&&prefetch&&self.crossOriginIsolated&&batch===readPages)
+            batch=archivePrefetch(list,readPages,benchmark?ahead:null)
         if(d3dx)read.warmObjects(async (i,start,n)=>{
             const response=await fetch('asset-'+i+'-'+start+'-'+n)
             if(!response.ok)throw Error('prefetch failed')
