@@ -442,6 +442,9 @@ unsigned run(unsigned budget,unsigned thread) {
 }
 
 #ifdef BF2_FAST_IMPORTS
+#if defined(BF2_TOKEN_BATCH) && !defined(BF2_COST_PROFILE)
+#include "token_batch.h"
+#endif
 // Only status 0 can restart here. A real host call, a fault or a task
 // return must reach the scheduler immediately. Keep run() unchanged for
 // diagnostics, with exactly the same budget reset after each inline import.
@@ -450,6 +453,12 @@ unsigned run_quantum(unsigned budget,unsigned thread,double stop) {
     for(unsigned i=0;i<256;i++){
         unsigned status=run(budget,thread);
         if(status || !(steps<stop))return status;
+#if defined(BF2_TOKEN_BATCH) && !defined(BF2_COST_PROFILE)
+        if(thread && budget>36 && i<255 && last_pc==0xc2d6fe && cpu.eip==0xc03431){
+            i+=token_batch(255-i,stop);
+            if(!(steps<stop))return 0;
+        }
+#endif
     }
     return 0;
 }

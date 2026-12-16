@@ -101,6 +101,7 @@ with tempfile.TemporaryDirectory(dir=out) as tmp:
         digest = sha256((src/'manifest.json').read_bytes()).hexdigest()
         if digest == 'a212e53954e350181cb52906a9ecc8ef9429e8effaad27d730c596f100dd939b':
             args.layout = root/'tools/hot_groups.json'
+            jobs[0][1].append('-DBF2_TOKEN_BATCH=1')
     if args.layout:
         if not chained:
             raise ValueError('hot layouts require chaining')
