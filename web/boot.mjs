@@ -1,3 +1,4 @@
+import {isFrameLimiter} from './timing.mjs'
 import {audio,functions as audioFunctions} from './audio.mjs'
 import {compareBytes,tokenizer,ctype1,formatter} from './strings.mjs'
 import {codec} from './codec.mjs'
@@ -123,10 +124,8 @@ export async function load(read,assets,options={}){
     if(bursts)env.ticks=()=>{
         const now=performance.now()
         if(bursts.active&&clockSites.has(r[8])){
-            // The 1.50 timer pushes EBP, reserves 8 bytes, then pushes
-            // the counter pointer and the import return address.
             const sp=r[4],pc=get(sp)
-            const limiter=pc===0x433100&&r[5]===sp+16&&sp<=guest.length-24&&get(sp+20)===0x40cbdb
+            const limiter=isFrameLimiter(pc,sp,r[5],view)
             bursts.read(pc,sp,w.count(),now,limiter)
         }
         return now*2000000

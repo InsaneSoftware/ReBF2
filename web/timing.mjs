@@ -48,3 +48,9 @@ export function clockBursts(){
         }
     }
 }
+
+// The 1.50 timer pushes EBP, reserves 8 bytes, then pushes the counter
+// pointer and the import return address. Check its actual caller as well.
+export function isFrameLimiter(pc,sp,bp,view){
+    return pc===0x433100&&bp===sp+16&&sp<=view.byteLength-24&&view.getUint32(sp+20,true)===0x40cbdb
+}
