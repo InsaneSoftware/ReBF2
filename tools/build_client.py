@@ -86,8 +86,6 @@ with tempfile.TemporaryDirectory(dir=out) as tmp:
             inputs.update(item.read_bytes())
         if (work/'x86.h').exists():
             inputs.update((work/'x86.h').read_bytes())
-        if chained:
-            inputs.update((root/'tools/chain.py').read_bytes())
         inputs.update(str([str(flag) for flag in common if flag != work]).encode())
         inputs.update(Path(__file__).read_bytes())
 
@@ -95,18 +93,23 @@ with tempfile.TemporaryDirectory(dir=out) as tmp:
         i, (path, flags) = item
         obj = work/f'{i}.o'
         opt = [] if args.baseline or any(str(f).startswith('-O') for f in flags) else ['-O1']
+        translated = None
+        if i and chained and path.relative_to(src).parts[:2] in (('main','units'), ('stl','units'), ('d3dx','units')):
+            translated = chain(path.read_text()).encode()
         cached = None
         # Never cache driver.o (a 1 GiB unlinked arena). Relink after
         # every run, and publish only completed object files.
         if args.object_cache and i:
             signature = inputs.copy()
             signature.update(str((path, opt, flags, manifest[str(path.relative_to(src))])).encode())
+            if translated is not None:
+                signature.update(translated)
             cached = cache/(signature.hexdigest()+'.o')
             if cached.is_file():
                 return cached
-        if chained and path.is_relative_to(src/'main/units'):
+        if translated is not None:
             unit = work/f'{i}.cpp'
-            unit.write_text(chain(path.read_text()))
+            unit.write_bytes(translated)
             path = unit
         run(['em++', *common, *opt, *flags, '-std=c++20', '-I', src/'main/include', '-c', path, '-o', obj], check=True)
         if path.parent == work:
