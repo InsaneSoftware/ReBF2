@@ -171,6 +171,17 @@ node tools/check_device.mjs build/browser.json
 
 ### 性能验收
 
+保持 BF2 1.5 默认的 `game.lockFps 100`。从浏览器启动到真实首帧须小于 20 秒，
+选图到可加入须小于 60 秒。对局按全程 100 FPS 检查，平均帧率至少 100，
+每个 Present 间隔最多 10 ms。检测器同时报告最慢帧及超时帧数，
+单次 600 个间隔的样本只覆盖该窗口，不能代表整场对局。
+
+~~~sh
+BF2_D3DX=1 BF2_FRAMES=1 node tools/browser.mjs --account >build/launch.json
+BF2_D3DX=1 BF2_FRAMES=0 node tools/browser.mjs --benchmark --offline-audio >build/game.json
+node tools/check_targets.mjs build/launch.json build/game.json
+~~~
+
 `node tests/fast_imports.mjs` 在当前默认 Wasm 上检查内联调用和回退。
 [性能报告](reports/performance.md) 记录了 Chrome 冷启动、进图和无读回的对局采样方法。
 目标检查器未达标时返回 2，执行失败时返回 1。日常游玩用 `./play.sh`，

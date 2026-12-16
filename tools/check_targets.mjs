@@ -21,10 +21,12 @@ assert.equal(b.to-b.from,b.intervals)
 assert.equal(b.to,game.gpu.stats.presents)
 // clockFrames holds deltas after deployment. Keep raw rows in the game
 // file and only publish aggregate counters in the acceptance summary.
+const targetFps=100
+const budgetMs=1000/targetFps
 const {clockFrames,...gameplay}=b
 if(clockFrames){
     assert.equal(clockFrames.length,b.intervals)
-    let steps=0,reads=0,withinBudget=0
+    let steps=0,reads=0,withinBudget=0,maxMs=0
     const counts=[]
     for(const [ms,qpc,n] of clockFrames){
         assert(Number.isFinite(ms)&&ms>=0)
@@ -33,17 +35,20 @@ if(clockFrames){
         steps+=n
         reads+=qpc
         counts.push(qpc)
-        if(ms<=1000/120)withinBudget++
+        maxMs=Math.max(ms,maxMs)
+        if(ms<=budgetMs)withinBudget++
     }
     assert.equal(steps,b.steps)
     counts.sort((a,b)=>a-b)
-    gameplay.clock={reads,p50:counts[299],p95:counts[569],max:counts[599],withinBudget}
+    gameplay.clock={reads,p50:counts[299],p95:counts[569],max:counts[599]}
+    gameplay.pacing={budgetMs,maxMs,withinBudget,overBudget:b.intervals-withinBudget}
 }
 const result={
     launchToFirstFrameMs:launch.launchToFirstFrameMs,
     selectionToJoinMs:load,gameplay,
     meets:{startup:launch.launchToFirstFrameMs<20000,load:load<60000,
-        fps:b.fps>=120&&b.p99Ms<=1000/120}
+        fps:b.frameCap===targetFps&&b.fps>=targetFps&&b.p99Ms<=budgetMs&&
+            gameplay.pacing?.overBudget===0}
 }
 console.log(JSON.stringify(result,null,2))
 if(!Object.values(result.meets).every(Boolean))process.exitCode=2

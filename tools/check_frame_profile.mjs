@@ -41,7 +41,7 @@ for(const f of frames){
 }
 const workBands=[...bySteps].sort(([a],[b])=>a-b).map(([lower,rows])=>({
     lower,upperExclusive:lower+200000,frames:rows.length,
-    within120Hz:rows.filter(f=>f.ms<=1000/120).length,average:average(rows)
+    within100Hz:rows.filter(f=>f.ms<=10).length,average:average(rows)
 }))
 const game=profile.stages.at(-1)
 assert.equal(game.label,'game')
