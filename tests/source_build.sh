@@ -10,7 +10,7 @@ work=$(mktemp -d "$PWD/build/source-check-XXXXXX")
 trap 'rm -rf "$work"' EXIT
 mkdir -p "$work/runtime" "$work/tools" "$work/generated/client"
 cp build.sh "$work/"
-cp runtime/driver.cpp runtime/vertex_compare.c "$work/runtime/"
+cp runtime/driver.cpp runtime/adjacent_float.h runtime/vertex_compare.c "$work/runtime/"
 cp tools/build_client.py tools/chain.py tools/layout.py tools/hot_groups.json "$work/tools/"
 cp -R generated/client/src "$work/generated/client/"
 if find "$work" \( -type l -o -iname '*.exe' -o -iname '*.dll' -o -iname '*.bin' -o -iname '*.wasm' -o -iname '*.o' \) -print | grep -q .; then
