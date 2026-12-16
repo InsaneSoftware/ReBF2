@@ -31,6 +31,17 @@
 运行 `python3 tools/build_client.py --keep-names --out build/named`，再用
 `BF2_WEB_ROOT=build/named ./play.sh` 测试。此选项保留原有代码块分组。
 
+需要按函数统计运行时间时，可用保留函数名的构建进行独立 CPU 采样。
+启动器仅通过临时 Chrome 子进程的私有管道连接本地基准页的游戏 Worker。
+采样窗口覆盖部署预热后的 600 个帧间隔。结果中的 `cpuSamples.top` 统计采样时
+位于调用栈顶的函数，包含空闲和垃圾回收等运行时样本。排名反映采样分布，
+与 `--profile-cpu` 的客体执行步数统计口径不同。不要把采样帧率作为验收结果。
+
+```sh
+python3 tools/build_client.py --keep-names --out build/named
+BF2_D3DX=1 BF2_FRAMES=0 BF2_WEB_ROOT=build/named node tools/browser.mjs --benchmark --offline-audio --sample-worker >build/worker-samples.json
+```
+
 用以下命令检查部署后 600 个帧间隔中的线程分布。计时包含同步调用的宿主服务，
 分析时应与关闭采样的验收结果分开。
 
