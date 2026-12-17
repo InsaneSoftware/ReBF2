@@ -244,7 +244,8 @@ try {
             relativeMode=relative
             postMessage({relative})
         }
-        if(escapeFrames&&--escapeFrames===0){
+        if(escapeFrames&&(!relative||--escapeFrames===0)){
+            escapeFrames=0
             vm.receive({type:'keyup',code:'Escape',key:'Escape',keyCode:27})
         }
         await yieldInput()
@@ -322,7 +323,7 @@ try {
             // Chrome can consume Esc when unlocking. BF2 can skip an input poll across a Present.
             if(play&&vm.wantsPointerLock()&&!escapeFrames){
                 vm.receive({type:'keydown',code:'Escape',key:'Escape',keyCode:27})
-                escapeFrames=3
+                escapeFrames=12
             }
         }else{
             // Some browsers deliver only the physical keyup after unlocking.
