@@ -1,12 +1,15 @@
 // IPv4 addresses in the guest's little-endian sockaddr layout. Only the
-// other seat is reachable. The relay chooses the sender, never the payload.
-export function link(seat,write){
-    if(seat!==1&&seat!==2)throw Error('Invalid LAN seat')
-    const address=n=>0x560a+(n<<24)
+// selected peer is reachable. The relay chooses the sender, never the payload.
+export const capacity=64
+export function address(n){
+    if(!Number.isInteger(n)||n<1||n>capacity)throw Error('Invalid LAN seat')
+    return 0x560a+(n<<24)
+}
+export function link(seat,write,peer=seat===1?2:1){
     let sequence=0
     const parts=new Map()
     return {
-        addr:address(seat),peer:address(3-seat),
+        addr:address(seat),peer:address(peer),
         send(port,dest,data){
             const count=Math.ceil(data.length/1000)||1
             sequence=(sequence+1)&65535

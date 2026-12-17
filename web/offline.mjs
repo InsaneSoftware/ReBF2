@@ -14,7 +14,8 @@ export function offline({lan,trace,guest,view,get,put,str,handles,alloc,teb,next
             break
         }
     }
-    if(lan)lan.receive=(port,dest,bytes)=>deliver(port,dest,bytes,lan.peer)
+    const reachable=addr=>lan&&(lan.hasPeer?lan.hasPeer(addr):addr===lan.peer)
+    if(lan)lan.receive=(port,dest,bytes,source=lan.peer)=>deliver(port,dest,bytes,source)
     if(!trace)return dispatch
     // Bounded metadata only. Never record player data or packet bodies.
     let rows=0
@@ -95,7 +96,7 @@ export function offline({lan,trace,guest,view,get,put,str,handles,alloc,teb,next
                 if(size<16||view.getUint16(address,true)!==2){value=-1;put(teb+52,10047);break}
                 const addr=get(address+4)
                 const local=addr===loop||lan&&addr===lan.addr
-                if(!local&&(!lan||addr!==lan.peer&&(lan.internet||![0xffffffff,0xff00560a].includes(addr)))){
+                if(!local&&(!lan||!reachable(addr)&&(lan.internet||![0xffffffff,0xff00560a].includes(addr)))){
                     value=-1;put(teb+52,10051);break
                 }
                 if(c>65507){value=-1;put(teb+52,10040);break}
@@ -103,7 +104,7 @@ export function offline({lan,trace,guest,view,get,put,str,handles,alloc,teb,next
                 sock.port||=49152+(a%16384)
                 const bytes=guest.slice(b,b+c)
                 if(local)deliver(sock.port,port,bytes,addr)
-                else if(lan.send(sock.port,port,bytes)===false){put(teb+52,10035);value=-1;break}
+                else if(lan.send(sock.port,port,bytes,addr)===false){put(teb+52,10035);value=-1;break}
                 value=c
             }else{
                 if(!sock.queue.length){put(teb+52,10035);value=-1;break}
@@ -153,7 +154,7 @@ export function offline({lan,trace,guest,view,get,put,str,handles,alloc,teb,next
             n=1
             const name=a?str(a).toLowerCase():''
             const address=ipv4(name)
-            if(!['','localhost','offline','127.0.0.1'].includes(name)&&!(lan&&(address===lan.addr||address===lan.peer))){put(teb+52,11001);break}
+            if(!['','localhost','offline','127.0.0.1'].includes(name)&&!(lan&&(address===lan.addr||reachable(address)))){put(teb+52,11001);break}
             const k='ws.hostent'
             if(!handles.has(k))handles.set(k,alloc(48))
             value=handles.get(k)

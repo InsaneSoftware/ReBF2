@@ -21,7 +21,7 @@ export async function profiles(slot='offline'){
 // Use the numeric directory and required companion files observed on reload.
 // Never merge this fixture into an existing profile.
 export async function localAccount(store,controls=new Uint8Array(),seat){
-    const player=seat===1?'Alpha':seat===2?'Bravo':'LocalPlayer'
+    const player=seat===1?'Alpha':seat===2?'Bravo':seat>2?'Player'+seat:'LocalPlayer'
     if((await store.read()).length)return false
     const root='c:/documents and settings/player/my documents/battlefield 2/profiles/'
     const encoder=new TextEncoder()

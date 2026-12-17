@@ -1,4 +1,4 @@
-import {link} from './lan.mjs'
+import {address,link} from './lan.mjs'
 
 // A slow Worker (e.g. during map loading) must not accumulate stale datagrams.
 // Both sides grant one credit back per fragment consumed.
@@ -19,9 +19,9 @@ function bridge(port,accept){
     }
 }
 
-export function rtcLan(seat,port){
+export function rtcLan(seat,port,peer){
     const pipe=bridge(port,bytes=>lan.accept(bytes))
-    const lan=link(seat,pipe.write)
+    const lan=link(seat,pipe.write,peer)
     lan.close=pipe.close
     return lan
 }
@@ -100,4 +100,36 @@ export function localPeer(host,connected,failed){
         return btoa(JSON.stringify({type,sdp}))
     }
     return {describe,answer:remote,close}
+}
+
+// Single BF2 listen server. Each visitor has a separate fragment sequence
+// space and cannot choose a source address or contact another visitor.
+export function hostLan(){
+    const peers=new Map()
+    const lan={
+        addr:address(1),
+        hasPeer:addr=>peers.has(addr),
+        attach(seat,port){
+            const ip=address(seat)
+            if(seat===1||peers.has(ip))throw Error('Seat in use')
+            const peer=rtcLan(1,port,seat)
+            peers.set(ip,peer)
+            peer.receive=(src,dst,bytes)=>lan.receive?.(src,dst,bytes,ip)
+        },
+        detach(seat){
+            const ip=address(seat)
+            peers.get(ip)?.close()
+            peers.delete(ip)
+        },
+        send(src,dst,bytes,ip){
+            if(ip===0xffffffff||ip===0xff00560a){
+                for(const peer of peers.values())peer.send(src,dst,bytes)
+            }else peers.get(ip)?.send(src,dst,bytes)
+        },
+        close(){
+            for(const peer of peers.values())peer.close()
+            peers.clear()
+        }
+    }
+    return lan
 }
