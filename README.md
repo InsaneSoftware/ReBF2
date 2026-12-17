@@ -262,3 +262,22 @@ node tools/check_dispatch_edges.mjs build/dispatch-edges.json
 每行依次为组入口、组内最后一步、下一地址、样本次数和样本步数。两表有重叠。
 组内执行步数包含合并执行的客体块，分派循环外单独合并的字符不计入样本。
 统计范围不包含未分派的导入，不能据此把步数换算成耗时。
+
+### 本机双人 WebTransport 测试
+
+在仓库根目录安装隔离依赖并启动回环中继。每次启动会生成新的临时房间目录，退出中继后房间失效。
+
+```sh
+python3 -m venv build/mp-env
+build/mp-env/bin/python -m pip install -r tools/mp-requirements.txt
+build/mp-env/bin/python tools/mp_relay.py
+```
+
+分别在两个终端用输出目录下的两个座位文件启动游戏。将 ROOM 换成实际目录。不要分享座位文件或提交到 Git。
+
+```sh
+BF2_SEAT=ROOM/1.json ./play.sh
+BF2_SEAT=ROOM/2.json ./play.sh
+```
+
+Alpha 和 Bravo 使用临时独立配置。每个实例经 WebTransport 连接同一台电脑上的中继，虚拟地址分别为 10.86.0.1 和 10.86.0.2。中继不会访问宿主机的其他 UDP 服务。正常退出两份游戏后在中继窗口按 Ctrl+C。未设置 BF2_SEAT 时保持单机模式。

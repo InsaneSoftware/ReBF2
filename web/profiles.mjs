@@ -20,7 +20,8 @@ export async function profiles(){
 
 // Use the numeric directory and required companion files observed on reload.
 // Never merge this fixture into an existing profile.
-export async function localAccount(store,controls=new Uint8Array()){
+export async function localAccount(store,controls=new Uint8Array(),seat){
+    const player=seat===1?'Alpha':seat===2?'Bravo':'LocalPlayer'
     if((await store.read()).length)return false
     const root='c:/documents and settings/player/my documents/battlefield 2/profiles/'
     const encoder=new TextEncoder()
@@ -29,7 +30,7 @@ export async function localAccount(store,controls=new Uint8Array()){
         ...['general','serversettings','audio','video','haptic','controls','maplist'].map(name=>
             [root+'1/'+name+'.con',name==='controls'?controls:new Uint8Array()]),
         [root+'1/profile.con',encoder.encode([
-            'LocalProfile.setName "LocalPlayer"','LocalProfile.setNick "LocalPlayer"',
+            'LocalProfile.setName "'+player+'"','LocalProfile.setNick "'+player+'"',
             'LocalProfile.setGamespyNick ""','LocalProfile.setEmail ""','LocalProfile.setPassword ""',
             'LocalProfile.setTotalPlayedTime 0','LocalProfile.setNumTimesLoggedIn 1',''
         ].join('\r\n'))]

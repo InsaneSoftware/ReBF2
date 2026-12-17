@@ -1,5 +1,20 @@
 // In-memory IPv4 datagrams. No access to host DNS or network devices.
-export function offline({trace,guest,view,get,put,str,handles,alloc,teb,next}){
+export function offline({lan,trace,guest,view,get,put,str,handles,alloc,teb,next}){
+    const loop=0x0100007f
+    const ipv4=name=>{
+        const octets=name.split('.')
+        return octets.length===4&&octets.every(p=>/^\d{1,3}$/.test(p)&&+p<=255)?
+            octets.reduce((x,p,i)=>x|(+p<<(8*i)),0)>>>0:null
+    }
+    function deliver(port,dest,bytes,addr){
+        for(const h of handles.values()){
+            if(!h?.udp||h.port!==dest||!dest)continue
+            if(addr!==loop&&h.addr===loop)continue
+            if(h.queue.length<256)h.queue.push({port,bytes,addr})
+            break
+        }
+    }
+    if(lan)lan.receive=(port,dest,bytes)=>deliver(port,dest,bytes,lan.peer)
     if(!trace)return dispatch
     // Bounded metadata only. Never record player data or packet bodies.
     let rows=0
@@ -78,12 +93,17 @@ export function offline({trace,guest,view,get,put,str,handles,alloc,teb,next}){
             if(!sock?.udp){value=-1;put(teb+52,10038);break}
             if(s==='sendto'){
                 if(size<16||view.getUint16(address,true)!==2){value=-1;put(teb+52,10047);break}
-                if(get(address+4)!==0x0100007f){value=-1;put(teb+52,10051);break}
+                const addr=get(address+4)
+                const local=addr===loop||lan&&addr===lan.addr
+                if(!local&&(!lan||![lan.peer,0xffffffff,0xff00560a].includes(addr))){
+                    value=-1;put(teb+52,10051);break
+                }
                 if(c>65507){value=-1;put(teb+52,10040);break}
                 const port=view.getUint16(address+2)
                 sock.port||=49152+(a%16384)
-                const peer=[...handles.values()].find(h=>h?.udp&&port&&h.port===port)
-                if(peer&&peer.queue.length<256)peer.queue.push({bytes:guest.slice(b,b+c),port:sock.port})
+                const bytes=guest.slice(b,b+c)
+                if(local)deliver(sock.port,port,bytes,addr)
+                else lan.send(sock.port,port,bytes)
                 value=c
             }else{
                 if(!sock.queue.length){put(teb+52,10035);value=-1;break}
@@ -91,7 +111,7 @@ export function offline({trace,guest,view,get,put,str,handles,alloc,teb,next}){
                 const packet=d&2?sock.queue[0]:sock.queue.shift()
                 if(address){
                     guest.fill(0,address,address+16);put(address,2);view.setUint16(address+2,packet.port)
-                    put(address+4,0x0100007f);put(size,16)
+                    put(address+4,packet.addr);put(size,16)
                 }
                 guest.set(packet.bytes.subarray(0,c),b)
                 value=packet.bytes.length
@@ -114,7 +134,7 @@ export function offline({trace,guest,view,get,put,str,handles,alloc,teb,next}){
             if(!sock?.udp){value=-1;put(teb+52,10038);break}
             if(c<16||view.getUint16(b,true)!==2){value=-1;put(teb+52,10047);break}
             const addr=get(b+4),port=view.getUint16(b+2)||49152+(a%16384)
-            if(addr&&addr!==0x0100007f){value=-1;put(teb+52,10049);break}
+            if(addr&&addr!==loop&&addr!==lan?.addr){value=-1;put(teb+52,10049);break}
             if([...handles.values()].some(h=>h?.udp&&h.port===port)){value=-1;put(teb+52,10048);break}
             sock.port=port;sock.addr=addr
             break
@@ -129,13 +149,14 @@ export function offline({trace,guest,view,get,put,str,handles,alloc,teb,next}){
         case 'gethostbyname':{
             n=1
             const name=a?str(a).toLowerCase():''
-            if(!['','localhost','offline','127.0.0.1'].includes(name)){put(teb+52,11001);break}
+            const address=ipv4(name)
+            if(!['','localhost','offline','127.0.0.1'].includes(name)&&!(lan&&(address===lan.addr||address===lan.peer))){put(teb+52,11001);break}
             const k='ws.hostent'
             if(!handles.has(k))handles.set(k,alloc(48))
             value=handles.get(k)
             guest.fill(0,value,value+48)
             put(value,value+32);put(value+4,value+16);put(value+8,0x40002)
-            put(value+12,value+20);put(value+20,value+28);put(value+28,0x0100007f)
+            put(value+12,value+20);put(value+20,value+28);put(value+28,address??(lan&&name==='offline'?lan.addr:loop))
             guest.set(new TextEncoder().encode(name||'offline'),value+32)
             break
         }
@@ -143,9 +164,7 @@ export function offline({trace,guest,view,get,put,str,handles,alloc,teb,next}){
         case 'htonl':case 'ntohl':
             n=1;value=(a<<24)|((a&65280)<<8)|((a>>>8)&65280)|(a>>>24);break
         case 'inet_addr':{
-            const octets=str(a).split('.')
-            n=1;value=octets.length===4&&octets.every(p=>/^\d{1,3}$/.test(p)&&+p<=255)?
-                octets.reduce((x,p,i)=>x|(+p<<(8*i)),0):-1
+            n=1;value=ipv4(str(a))??-1
             break
         }
         case 'inet_ntoa':{
