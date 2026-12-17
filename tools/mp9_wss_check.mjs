@@ -3,6 +3,7 @@ import {spawn} from 'node:child_process'
 import {mkdtempSync, rmSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
+import {createServer} from 'node:http'
 import {once} from 'node:events'
 
 const profile = mkdtempSync(join(tmpdir(), 'mp9-'))
@@ -19,7 +20,7 @@ chrome.stdio[4].setEncoding('utf8').on('data', chunk => {
     buffer = messages.pop()
     for (const message of messages) {
         const m = JSON.parse(message)
-        if (m.method === 'Log.entryAdded' && m.params.entry.text.includes('relay.widgetry.org'))
+        if (m.method === 'Log.entryAdded' && m.params.entry.text.includes('wss://'))
             console.log(m.params.entry.text)
         if (pending.has(m.id)) {
             pending.get(m.id)(m)
@@ -29,7 +30,7 @@ chrome.stdio[4].setEncoding('utf8').on('data', chunk => {
 })
 function call(method, params = {}, sessionId) {
     return new Promise((resolve, reject) => {
-        const timer = setTimeout(() => reject(Error(method + ' timed out')), 20000)
+        const timer = setTimeout(() => reject(Error(method + ' timed out')), 30000)
         pending.set(++id, m => {
             clearTimeout(timer)
             if (m.error) reject(Error(m.error.message))
@@ -38,28 +39,117 @@ function call(method, params = {}, sessionId) {
         chrome.stdio[3].write(JSON.stringify({id,method,params,sessionId}) + '\0')
     })
 }
+const origin = createServer((_, res) => res.end('<!doctype html><title>MP9</title>'))
 try {
     await once(chrome, 'spawn')
     console.log((await call('Browser.getVersion')).product)
     const {targetId} = await call('Target.createTarget', {url:'about:blank'})
     const {sessionId} = await call('Target.attachToTarget', {targetId,flatten:true})
     await call('Log.enable', {}, sessionId)
-    const {result} = await call('Runtime.evaluate', {awaitPromise:true,expression:`
-        new Promise(resolve => {
-            const socket = new WebSocket('wss://relay.widgetry.org/')
-            const timer = setTimeout(() => finish('timeout'), 15000)
-            function finish(status) {
-                clearTimeout(timer)
-                resolve(status)
-                socket.close()
-            }
-            socket.onopen = () => finish('open')
-            socket.onerror = () => finish('error')
-        })`}, sessionId)
-    console.log('WebSocket:', result.value)
-    if (result.value !== 'open') process.exitCode = 1
+    origin.listen(0, '127.0.0.1')
+    await once(origin,'listening')
+    await call('Page.enable', {}, sessionId)
+    await call('Page.navigate', {url:'http://127.0.0.1:' + origin.address().port + '/'}, sessionId)
+    const candidates = {
+        widgetry: 'wss://relay.widgetry.org/',
+        mercury: 'wss://wisp.mercurywork.shop/',
+        anura: 'wss://anura.pro/',
+        webmc: 'wss://webmc.xyz/api/wisp',
+        fern: 'wss://fern.best/wisp/',
+        asia: 'wss://se-asia.wisp.q13x.com/',
+        east: 'wss://us-east.wisp.q13x.com/',
+        q13x: 'wss://eu-central.wisp.q13x.com/',
+        space: 'wss://gointospace.app/wisp/',
+    }
+    const mode = ['--dns','--stun'].includes(process.argv[2]) ? process.argv[2].slice(2) : ''
+    const names = process.argv.slice(mode ? 3 : 2)
+    if (mode && (!names.length || names.includes('widgetry'))) throw Error('Specify a Wisp candidate')
+    for (const name of names.length ? names : ['widgetry']) {
+        if (!Object.hasOwn(candidates, name)) throw Error('Unknown candidate')
+        const url = candidates[name]
+        const {result} = await call('Runtime.evaluate', {
+            awaitPromise:true, returnByValue:true,
+            expression:`(${preflight})(${JSON.stringify(url)}, ${name !== 'widgetry'}, ${JSON.stringify(mode)})`
+        }, sessionId)
+        console.log(url, result.value)
+        if (mode ? result.value !== mode+'-ok' : !['open','udp-advertised'].includes(result.value)) process.exitCode = 1
+    }
 } finally {
+    origin.close()
     chrome.kill()
     await closed
     rmSync(profile, {recursive:true,force:true,maxRetries:3})
+}
+
+// Runs in Chrome. Optional one-shot control to a fixed public DNS or STUN service.
+function preflight(url, wisp, mode) {
+    return new Promise(resolve => {
+        if (location.hostname !== '127.0.0.1') return resolve('wrong-origin')
+        const socket = new WebSocket(url, wisp ? ['binary'] : [])
+        socket.binaryType = 'arraybuffer'
+        let phase = 'hello'
+        const query = new Uint8Array([0,0,1,0,0,1,0,0,0,0,0,0,7,...new TextEncoder().encode('example'),3,99,111,109,0,0,1,0,1])
+        crypto.getRandomValues(query.subarray(0,2))
+        const stun = new Uint8Array([0,1,0,0,33,18,164,66,...crypto.getRandomValues(new Uint8Array(12))])
+        let timer
+        function deadline() {
+            clearTimeout(timer)
+            timer = setTimeout(() => finish('timeout-' + phase), 12000)
+        }
+        deadline()
+        function finish(status) {
+            clearTimeout(timer)
+            resolve(status)
+            socket.close()
+        }
+        socket.onerror = () => finish('error')
+        socket.onclose = e => finish('closed-' + e.code)
+        socket.onopen = () => { if (!wisp) finish('open') }
+        socket.onmessage = ({data}) => {
+            if (!(data instanceof ArrayBuffer) || data.byteLength < 5 || data.byteLength > 65536)
+                return finish('unexpected-greeting')
+            const view = new DataView(data)
+            const stream = view.getUint32(1, true)
+            const type = view.getUint8(0)
+            if (type === 4 && data.byteLength >= 6) return finish('close-' + view.getUint8(5).toString(16))
+            if (phase === 'ready' && !stream && type === 3 && data.byteLength === 9) {
+                phase = mode
+                deadline()
+                const [host,port,payload] = mode === 'dns' ? ['1.1.1.1',53,query] : ['stun.l.google.com',19302,stun]
+                socket.send(new Uint8Array([1,1,0,0,0,2,port&255,port>>8,...new TextEncoder().encode(host)]))
+                socket.send(new Uint8Array([2,1,0,0,0,...payload]))
+                return
+            }
+            if (phase === 'stun' && stream === 1 && type === 2) {
+                const reply = new Uint8Array(data,5)
+                return finish(reply.length >= 20 && view.getUint16(5) === 0x101 &&
+                    view.getUint16(7) === reply.length-20 && stun.every((x,i) => i<4 || x===reply[i])
+                    ? 'stun-ok' : 'invalid-stun')
+            }
+            if (phase === 'dns' && stream === 1 && type === 2) {
+                const reply = new Uint8Array(data,5)
+                return finish(reply.length > query.length && query.every((x,i) => i>=2 && i<12 || x===reply[i]) &&
+                    (reply[2]&128) && !(reply[3]&15) && (reply[6] || reply[7]) ? 'dns-ok' : 'invalid-dns')
+            }
+            if (phase !== 'hello') return
+            if (stream) return finish('unexpected-stream')
+            if (view.getUint8(0) === 3 && data.byteLength === 9) return finish('v1-udp-unknown')
+            if (view.getUint8(0) !== 5 || data.byteLength < 7 || view.getUint8(5) !== 2)
+                return finish('unexpected-greeting')
+            let udp = false
+            for (let i = 7; i < data.byteLength;) {
+                if (i + 5 > data.byteLength) return finish('truncated-info')
+                const length = view.getUint32(i + 1, true)
+                if (view.getUint8(i) === 1 && !length) udp = true
+                i += 5 + length
+                if (i > data.byteLength) return finish('truncated-info')
+            }
+            if (udp && mode) {
+                phase = 'ready'
+                socket.send(new Uint8Array([5,0,0,0,0,2,0,1,0,0,0,0]))
+                return
+            }
+            finish(udp ? 'udp-advertised' : 'no-udp')
+        }
+    })
 }

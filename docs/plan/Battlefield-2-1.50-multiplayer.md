@@ -33,19 +33,19 @@ MP6–MP8 不把目录数据当作真实 UDP 延迟，不连接外部游戏端�
 
 ## MP9–MP15 复用现有公共 WebSocket 中继
 
-公网路径沿用 [v86 wsproxy](https://github.com/copy/v86/blob/master/docs/networking.md#the-wsproxy-backend) 的二进制以太网帧，首个验证对象为 `wss://relay.widgetry.org/`。不开发新服务、中继协议或配置 API。保留现有本地 WebTransport 房间和 HTTPS 目录。单机、浏览目录均不自动连接公共中继。
+公网候选包括 [Wisp v2](https://github.com/MercuryWorkshop/wisp-protocol/blob/v2/protocol.md) 的 UDP 流和 [v86 wsproxy](https://github.com/copy/v86/blob/master/docs/networking.md#the-wsproxy-backend) 的二进制以太网帧，最初验证对象为 `wss://relay.widgetry.org/`。不开发新服务、中继协议或配置 API。保留现有本地 WebTransport 房间和 HTTPS 目录。单机、浏览目录均不自动连接公共中继。
 
 | 阶段 | 实现与验收 |
 | --- | --- |
-| MP9 | 核对服务限制，按浏览器信任规则校验 TLS 和 WebSocket 握手。通过后用兼容客户端验证 DHCP、网关 ARP，再对单个允许测试的 BF2 服验证查询应答及游戏端口握手。记录实际端口、双向计数与耗时。 |
-| MP10 | 将 lwIP 编入 WASM，离线验证时钟、DHCP、ARP、IPv4、UDP 收发和资源释放。 |
-| MP11 | 对接 wsproxy，每条二进制消息一个以太网帧。验证浏览器获取租约、双向收发、断线清理和队列上限。 |
+| MP9 | 核对服务限制，按浏览器信任规则校验 TLS 和 WebSocket 握手。wsproxy 验证 DHCP、网关 ARP。Wisp 验证 UDP 扩展和实际数据报往返，再对单个允许测试的 BF2 服验证查询应答及游戏端口握手。记录实际端口、双向计数与耗时。 |
+| MP10 | 按通过的协议选择适配方式。Wisp 直接映射 UDP 会话并验证边界和关闭。以太网方案将 lwIP 编入 WASM，离线验证时钟、DHCP、ARP、IPv4、UDP 收发和资源释放。 |
+| MP11 | 对接已验证的公共中继，按 Wisp 流或 wsproxy 以太网帧传输。验证浏览器建立会话、双向收发、断线清理和队列上限。 |
 | MP12 | 接入 Winsock 的绑定、收发、可读性、非阻塞错误和关闭。回归本机房间及单机。 |
 | MP13 | Join Internet 保留选中行，用目录中的实际游戏端口连接，失败留在原页并展示原因。 |
 | MP14 | 分别验证公网握手、账号和服务器准入、地图加载、部署。保留认证和反作弊要求。 |
 | MP15 | 验证对局同步、重生、退出和重连，记录往返延迟分位数、卡顿及队列积压。 |
 
-**继续条件**：MP9 必须在指定中继上取得可归属的真实 BF2 查询与游戏握手响应（参考 MP4 的 29900 和 16567）。普通 WebSocket 连接或 UDP 回显只能证明对应层可用。任一环节阻塞均记录首个失败点，暂停 MP10–MP15。禁止跳过证书校验，不在共享网络广播搜索公网服，不发送账号凭据。每阶段独立提交。
+**继续条件**：MP9 必须在同一个候选中继上取得可归属的真实 BF2 查询与游戏握手响应（参考 MP4 的 29900 和 16567）。普通 WebSocket 连接或 UDP 回显只能证明对应层可用。任一环节阻塞均记录首个失败点，暂停 MP10–MP15。禁止跳过证书校验，不在共享网络广播搜索公网服，不发送账号凭据。每阶段独立提交。
 
 ## 资源管理
 
