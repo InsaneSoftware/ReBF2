@@ -135,6 +135,44 @@ for(const overlap of ['input','output','table','none']){
 }
 console.log(cases,'inflate pair budgets matched')
 const primary=cases
+// Derive the periodic result independently of either Wasm module.
+// Stop after one complete match. A nonzero destination catches failures
+// to mask stale suffix bytes when seeding a short period.
+let overlaps=0
+for(let count=3;count<=258;count++){
+    for(let distance=1;distance<count;distance++){
+        const output=0x6000+(count+distance)%8
+        const expected=Uint8Array.from({length:count},(_,i)=>
+            (i%distance)*53+count*7+distance)
+        function setup(r,bytes,put){
+            const bp=r[5]=0x4000
+            r[2]=0x3000
+            r[3]=0
+            r[6]=output-1
+            r[7]=31
+            put(bp-8,r[2])
+            put(bp-64,output-distance-1)
+            put(bp-48,0x3100)
+            put(bp-52,output+count)
+            put(bp-32,0x2000)
+            put(bp-36,0x2400)
+            put(0x2000,(count<<16)|0x510)
+            put(0x2400,(distance<<16)|0x510)
+            bytes.set(expected.subarray(0,distance),output-distance)
+            bytes.fill(0xff,output,output+count+8)
+        }
+        const budget=15+[0,1,3][count%3]
+        before.prepare(0x747c71,setup)
+        after.prepare(0x747c71,setup)
+        const a=before.run(budget),b=after.run(budget)
+        assert.deepEqual(b,a)
+        const start=output-0x2000
+        assert.deepEqual(b[4].subarray(start,start+count),expected)
+        assert.ok(b[4].subarray(start+count,start+count+8).every(x=>x===255))
+        overlaps++
+    }
+}
+console.log(overlaps,'overlapping lengths and periods matched')
 // A sub-table may alias scratch, point to another sub-table, or use a
 // wider field than the buffered bits. These paths must still be resumable.
 for(const kind of ['scratch','nested','wide','output','unaligned']){
@@ -237,7 +275,13 @@ function cycle(vm,count,distance,roots){
     assert.equal(dst[sample],42+(distance-sample%distance)%distance)
     return {result,ms,dst}
 }
-for(const [count,distance,roots=0] of [[3,32],[4,32],[6,32],[8,32],[12,32],[16,32],[17,32],[6,1],[6,1,1],[6,1,2],[6,1,3],[258,1],[258,3],[258,13],[31,7],[96,7],[96,36]]){
+const runs=[
+    [3,32],[4,32],[6,32],[8,32],[12,32],[16,32],[17,32],
+    [6,1],[6,1,1],[6,1,2],[6,1,3],[31,7],[96,7],[96,36],
+    [128,3],[128,13],[160,3],[160,13],[191,3],[191,13],
+    [192,3],[192,13],[224,3],[224,13],[258,1],[258,3],[258,13]
+]
+for(const [count,distance,roots=0] of runs){
     const timings=[[],[]]
     const measure=process.argv.includes('--bench')
     for(let i=0;i<(measure?31:1);i++){

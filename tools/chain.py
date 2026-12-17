@@ -880,7 +880,7 @@ loops = [
                     for (unsigned i=0;i<count;i++) wr8(output+i,rd8(src+i));
                 else if (distance==1)
                     memset(RECOMP_GUEST_BASE+output,rd8(src),count);
-                else if (count>=96) {
+                else if (count>=192) {
                     // LZ matches may read their own earlier output. Each
                     // chunk is disjoint and doubles the available prefix.
                     unsigned done=0;
@@ -890,6 +890,30 @@ loops = [
                         memcpy(RECOMP_GUEST_BASE+output+done,RECOMP_GUEST_BASE+src,n);
                         done+=n;
                     }
+                } else if (count>=16 || distance>=8) {
+                    // An overlapping match repeats its initial distance bytes.
+                    // Once the stride is at least eight, every word reads
+                    // only completed output. The last word may rewrite a
+                    // prefix of the tail but never extends past the match.
+                    unsigned stride=distance, done=0;
+                    if (stride<8) {
+                        // The read ends inside this match. Discard the bytes
+                        // at and after output before expanding the period.
+                        unsigned shift=8*stride;
+                        uint64_t seed=rd64(src)&((uint64_t(1)<<shift)-1);
+                        seed|=seed<<shift;
+                        if (stride<4) seed|=seed<<(2*shift);
+                        wr64(output,seed);
+                        done=8;
+                        // Smallest multiple >=8. Its source at offset 8
+                        // stays within the original history and seed.
+                        stride=stride<4?stride+6:2*stride;
+                    }
+                    while (done<count-8) {
+                        wr64(output+done,rd64(output+done-stride));
+                        done+=8;
+                    }
+                    wr64(output+count-8,rd64(output+count-8-stride));
                 } else
                     for (unsigned i=0;i<count;i++) wr8(output+i,rd8(src+i));
                 unsigned eax=src+count-1;
