@@ -1,6 +1,9 @@
 .DS_Store
 /build/
-/generated/
+/generated/*
+!/generated/client/
+/generated/client/*
+!/generated/client/src/
 /analysis/
 __pycache__/
 *.img

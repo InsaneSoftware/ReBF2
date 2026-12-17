@@ -1,0 +1,2 @@
+# Snapshot checksums cover the original bytes, including line endings.
+generated/client/src/** -text linguist-generated=true
