@@ -1,3 +1,4 @@
+import {playFailure} from './play_failure.mjs'
 import {mapPreviews} from './map_previews.mjs'
 import {favorites} from './directory_favorites.mjs'
 import {storage,cacheKey,serveEffects} from './effect_cache.mjs'
@@ -235,8 +236,13 @@ const server=createServer(async(req,res)=>{
                 return
             }
             if(previous)data.beforeReload=JSON.parse(previous)
-            out.textContent=JSON.stringify(data)
-            fetch('result',{method:'POST',body:out.textContent})
+            const failure=${interactive}&&(${playFailure.toString()})(data)
+            if(failure){
+                setRelative?.(false)
+                w.terminate()
+                out.textContent='BF2 stopped. Reload this page to restart.\\n'+failure
+            }
+            fetch('result',{method:'POST',body:JSON.stringify(failure?{error:failure}:data)})
         }
         let setRelative,openInternet
         function connectInput(){
@@ -301,6 +307,10 @@ const server=createServer(async(req,res)=>{
         for await(const data of req)body+=data
         res.end()
         const result=JSON.parse(body)
+        if(interactive&&result.error){
+            console.error('BF2 stopped',result.error)
+            return
+        }
         if(wasmFlags)result.wasmFlags=wasmFlags
         if(firstFrameMs!==undefined)result.launchToFirstFrameMs=firstFrameMs
         if(omanTest){

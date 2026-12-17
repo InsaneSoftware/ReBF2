@@ -1,0 +1,17 @@
+// This function also runs in the launcher page. Keep diagnostics on screen
+// without displaying the entire execution trace or the player's profile.
+export function playFailure(result){
+    const last=result.records?.at(-1)
+    const reason=last?.reason
+    const normal=last?.name==='BF2.exe'&&
+        (reason==='exit'&&last.exitCode===0||reason==='returned'&&Number(last.regs?.[0])===0)
+    const problem=result.error||result.gpu?.errors?.[0]||(!normal&&last&&
+        (reason==='exit'?'exit '+last.exitCode:reason==='returned'?'returned '+last.regs?.[0]:reason))
+    if(!problem)return ''
+    const details=[String(problem).slice(0,600)]
+    if(last){
+        details.push(last.name+' at '+last.last)
+        if(Number.isFinite(last.heapBytes))details.push('Heap '+Math.round(last.heapBytes/1048576)+' MiB')
+    }
+    return details.join('\n')
+}
