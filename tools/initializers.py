@@ -85,8 +85,65 @@ def emit_sections(out):
         print(group, name, sha256(expected).hexdigest())
 
 
-if __name__ == '__main__':
-    import sys
-    out = Path(sys.argv[1])
+def emit_tables(out):
+    # The order is observable through the module enumerator. Preserve both
+    # named imports and ordinal imports, and exports without a name.
+    tables, rows, includes = [], [], []
+    def literal(value):
+        if value is None:
+            return 'nullptr'
+        if not value or not value.isascii() or not value.isprintable():
+            raise ValueError(value)
+        return json.dumps(value)
+
+    for i, (group, name, m, _) in enumerate(modules()):
+        guard = {'d3dx': 'BF2_D3DX_ENABLED', 'd3dx24': 'BF2_FX24'}.get(group)
+        if guard:
+            for lines in (rows, includes):
+                lines.append('#if '+guard)
+        includes.append(f'#include "{name}.inc"')
+        base, size, entry = m['base'], m['size'], m['entry']
+        if not 0 <= entry < size:
+            raise ValueError(name)
+        fields = [literal(name), str(base), str(size), str(entry)]
+        for kind in ('imports', 'exports'):
+            values = m[kind]
+            if not values:
+                fields.extend(['nullptr', '0'])
+                continue
+            key = f'{kind}_{i}'
+            record = 'Import' if kind == 'imports' else 'Export'
+            tables.append(f'static constexpr {record} {key}[] = {{')
+            for offset, label, value in values:
+                if not 0 <= offset <= size-(4 if kind == 'imports' else 1):
+                    raise ValueError(name)
+                row = [str(offset), literal(label)]
+                if kind == 'imports':
+                    row.append(literal(value if isinstance(value, str) else None))
+                ordinal = value if isinstance(value, int) else 0
+                if not 0 <= ordinal <= 65535:
+                    raise ValueError(value)
+                row.append(str(ordinal))
+                tables.append('    {'+', '.join(row)+'},')
+            tables.append('};')
+            fields.extend([key, str(len(values))])
+        rows.append('    {'+', '.join(fields)+'},')
+        if guard:
+            for lines in (rows, includes):
+                lines.append('#endif')
+    tables.extend(['static constexpr Module modules[] = {', *rows, '};'])
+    (out/'modules.inc').write_text('\n'.join(tables)+'\n')
+    (out/'sections.inc').write_text('\n'.join(includes)+'\n')
+    files = {p.name: sha256(p.read_bytes()).hexdigest() for p in sorted(out.glob('*.inc'))}
+    (out/'manifest.json').write_text(json.dumps(files, indent=2)+'\n')
+
+
+def export(out):
     out.mkdir(parents=True, exist_ok=False)
     emit_sections(out)
+    emit_tables(out)
+
+
+if __name__ == '__main__':
+    import sys
+    export(Path(sys.argv[1]))

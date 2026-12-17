@@ -8,6 +8,40 @@ import {bindingPoll,directInput,messages,virtualKey,asciiKey} from './input.mjs'
 import {graphics} from './d3d9.mjs'
 import {mount} from "./files.mjs"
 const hex=x=>'0x'+(x>>>0).toString(16)
+// Read runtime/initializers.cpp's wasm32 records. Symbols may be imported
+// by ordinal and exported without a name.
+export function moduleTable(w){
+    const bytes=new Uint8Array(w.memory.buffer),words=new Uint32Array(bytes.buffer)
+    const decoder=new TextDecoder()
+    function string(address){
+        if(!address)return null
+        const end=bytes.indexOf(0,address)
+        if(end<0)throw Error('invalid module string')
+        return decoder.decode(bytes.subarray(address,end))
+    }
+    const count=w.module_count(),table=w.module_table()>>>2
+    if(!count||table+8*count>words.length)throw Error('invalid module table')
+    const modules={}
+    for(let i=0;i<count;i++){
+        const at=table+i*8
+        const [label,base,size,entry,imp,ni,exp,ne]=words.subarray(at,at+8)
+        const name=string(label)
+        if(!name||name in modules||base+size>0x9000000||entry>=size||
+           imp+16*ni>bytes.length||exp+12*ne>bytes.length)throw Error('invalid module '+name)
+        const imports=[],exports=[]
+        for(let j=0;j<ni;j++){
+            const p=(imp>>>2)+4*j
+            imports.push([words[p],string(words[p+1]),string(words[p+2])??words[p+3]])
+        }
+        for(let j=0;j<ne;j++){
+            const p=(exp>>>2)+3*j
+            exports.push([words[p],string(words[p+1]),words[p+2]])
+        }
+        modules[name]={base,size,entry,imports,exports}
+    }
+    return modules
+}
+
 // Keep the last twelve host calls in chronological order on export.
 // Reuse rows in place and detach both snapshots and restored checkpoint data.
 export function importTrace(){
