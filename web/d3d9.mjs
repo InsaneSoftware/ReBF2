@@ -587,6 +587,9 @@ export function graphics({imports,alloc,get,put,view,guest,handles,wideStr,relea
                 const fields={x:0,y:0,width:surf?.size[0]||width,height:surf?.size[1]||height,min_z:0,max_z:1}
                 current.set(deviceSlot.SetViewport,{name:'SetViewport',fields})
                 submit('SetViewport',fields)
+                const rect={left:0,top:0,right:fields.width,bottom:fields.height}
+                current.set(deviceSlot.SetScissorRect,{name:'SetScissorRect',fields:rect})
+                submit('SetScissorRect',rect)
             }
             const old=bound.get(slot)
             if(implicit)bound.delete(slot)
@@ -948,6 +951,12 @@ export function graphics({imports,alloc,get,put,view,guest,handles,wideStr,relea
             }
             case 'SetViewport':return send({x:get(a),y:get(a+4),width:get(a+8),height:get(a+12),
                 min_z:view.getFloat32(a+16,true),max_z:view.getFloat32(a+20,true)})
+            case 'GetScissorRect':{
+                if(!a)return invalid
+                const r=current.get(deviceSlot.SetScissorRect)?.fields??{left:0,top:0,right:width,bottom:height}
+                words(a,r.left,r.top,r.right,r.bottom)
+                return 0
+            }
             case 'SetScissorRect':return send({left:get(a),top:get(a+4),right:get(a+8),bottom:get(a+12)})
             case 'ValidateDevice':if(!a)return invalid;put(a,1);return 0 // XP proxy single-pass profile
             case 'TestCooperativeLevel':return 0

@@ -468,9 +468,13 @@ assert.deepEqual([get(792),get(796)],[1920,1080])
 assert.equal(call(device,28,1024,1024,21,0,0,0,1560,0),0)
 const square=get(1560)
 for(const [target,w,h] of [[square,1024,1024],[surface,1920,1080]]){
-    emitted(2,37,0,target)
-    assert.deepEqual(commands.slice(-2).map(c=>c.op),['SetRenderTarget','SetViewport'])
-    const v=commands.at(-1).fields
+    emitted(3,37,0,target)
+    assert.deepEqual(commands.slice(-3).map(c=>c.op),['SetRenderTarget','SetViewport','SetScissorRect'])
+    const rect=commands.at(-1).fields
+    assert.deepEqual([rect.left,rect.top,rect.right,rect.bottom],[0,0,w,h])
+    assert.equal(call(device,76,800),0)
+    assert.deepEqual([get(800),get(804),get(808),get(812)],[0,0,w,h])
+    const v=commands.at(-2).fields
     assert.deepEqual([v.x,v.y,v.width,v.height],[0,0,w,h])
     assert.equal(call(device,48,800),0)
     assert.deepEqual([get(808),get(812)],[w,h])
