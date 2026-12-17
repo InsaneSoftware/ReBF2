@@ -1,3 +1,4 @@
+import {favorites} from './directory_favorites.mjs'
 import {storage,cacheKey,serveEffects} from './effect_cache.mjs'
 import {workerSampler} from './worker_sampler.mjs'
 import {startupRanges,scriptRanges} from '../web/asset_cache.mjs'
@@ -101,6 +102,8 @@ const server=createServer(async(req,res)=>{
     }
     if(!req.url.startsWith(prefix)){res.writeHead(404).end();return}
     const path=req.url.slice(prefix.length)
+    if(interactive&&path==='internet-favorites')
+        return favorites(req,res,'build/local-options','http://127.0.0.1:'+server.address().port)
     if(optionDir&&path.startsWith('option-')&&optionNames.includes(path.slice(7))){
         const file=optionDir+'/'+path.slice(7)+'.con'
         res.setHeader('Cache-Control','no-store')
@@ -223,7 +226,7 @@ const server=createServer(async(req,res)=>{
             const pointer=(${canvasPointer.toString()})(view)
             openInternet=async()=>{
                 const {internetMenu}=await import('./internet_menu.mjs')
-                openInternet=internetMenu(view,e=>w.postMessage({type:'mousemove',...pointer(e)}))
+                openInternet=internetMenu(view,e=>w.postMessage({type:'mousemove',...pointer(e)}),${interactive})
                 openInternet()
             }
             if(${interactive})setRelative=(${captureMouse.toString()})(view,event=>w.postMessage(event))

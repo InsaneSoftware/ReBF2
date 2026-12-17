@@ -1,17 +1,20 @@
-import {directory} from './directory.mjs'
+import {directory,results,favoriteIds} from './directory.mjs'
 
-export function internetMenu(view,forward){
+export function internetMenu(view,forward,persist){
     const panel=document.createElement('section')
     panel.id='internet'
     panel.hidden=true
     panel.innerHTML=`<style>
     #internet{position:absolute;left:0;top:10.5%;width:100%;height:84.5%;background:#5c5c5c;color:#eee;
-      font:clamp(11px,1.42vw,21px) 'Arial Narrow',Arial,sans-serif;letter-spacing:.03em;box-sizing:border-box;padding:0 .65% .5%;z-index:1}
-    #internet:not([hidden]){display:grid;grid-template-rows:5% 1fr 6%;gap:.32vh}
+      font:clamp(11px,min(1.42vw,2.05vh),21px) 'Arial Narrow',Arial,sans-serif;letter-spacing:.03em;box-sizing:border-box;padding:0 .65% .5%;z-index:1}
+    #internet:not([hidden]){display:grid;grid-template-rows:7% minmax(0,1fr) 6%;gap:.32vh}
     #internet button{color:#ffc930;border:1px solid #89722b;background:#3c3b38;cursor:pointer;font:inherit;
       letter-spacing:.07em;text-transform:uppercase;font-weight:bold}
     #internet button:hover,#internet button:focus-visible,#internet button.active{background:#5b5038;border-color:#ffc82c}
     #internet nav{position:absolute;top:-5.55%;left:.625%;width:15.75%;height:5.1%;display:grid}
+    #internet nav::after{content:'JOIN LOCAL';position:absolute;left:105.56%;width:100%;height:100%;display:grid;
+      place-items:center;background:#494744;color:#ffc930;border:1px solid #89722b;box-sizing:border-box;
+      pointer-events:none;font-weight:bold;letter-spacing:.07em}
     #internet header,#internet footer{display:flex;align-items:center;gap:1%;padding:0 .6%;background:#373737}
     #internet header{letter-spacing:.1em;font-weight:bold}
     #internet footer button{height:90%;padding:0 2%}
@@ -22,38 +25,165 @@ export function internetMenu(view,forward){
     #internet th{position:sticky;top:0;background:#171717;color:white;font-size:.92em;letter-spacing:.07em}
     #internet tbody tr:nth-child(even){background:#303030}
     #internet tbody tr:hover{background:#65542c}
+    #internet article{display:grid;grid-template-columns:74% 26%;min-height:0}
+    #internet aside{overflow:auto;background:#252525;border:1px solid #89722b;scrollbar-color:#c3a046 #333}
+    #internet h3{font-size:1em;letter-spacing:.1em;background:#505050;margin:0;padding:.5em}
+    #internet aside div{display:flex;justify-content:space-between;gap:.6em;padding:.36em .55em;overflow-wrap:anywhere}
+    #internet aside div:nth-child(even){background:#303030}
+    #internet aside b{text-align:right;color:#f1ca68;font-weight:normal}
+    #internet aside strong{display:block;padding:.65em .55em;color:#ffc930;overflow-wrap:anywhere}
+    #internet header input{flex:1;min-width:0;color:white;border:1px solid #947b36;background:#202020;font:inherit;padding:.33em .55em}
+    #internet header button{height:80%;padding:0 .8em}
+    #internet header input:focus{outline:1px solid #ffcc40}
+    #internet th button{border:0;background:transparent;color:white;padding:0;width:100%;text-align:left}
+    #internet th button:hover{color:#ffc930}
+    #internet tbody tr{cursor:pointer}
+    #internet tr.selected{background:#725c27!important}
+    #internet td.star{color:#ffc930;padding:.25em;text-align:center}
+    #internet aside button{margin:.5em;width:calc(100% - 1em);padding:.45em}
+    #internet button:disabled{opacity:.6;cursor:default}
+    #internet p{color:#ddd;padding:1em}
+    #internet footer{font-size:.95em}
     </style>
     <nav><button class="active">Join Internet</button></nav>
-    <header>INTERNET SERVERS</header>
-    <main><table><colgroup><col style="width:43%"><col style="width:12%"><col style="width:25%"><col></colgroup>
-    <thead><tr><th>SERVER NAME</th><th>PLAYERS</th><th>MAP NAME</th><th>GAME MODE</th></tr></thead>
-    <tbody></tbody></table></main>
+    <header>INTERNET SERVERS
+        <input type="search" aria-label="Search servers" maxlength="160" placeholder="Search server, map, mode, player or IP">
+        <button data-clear>Clear</button><button data-only aria-pressed="false">★ Web favorites</button>
+    </header>
+    <article><main><table><colgroup><col style="width:4%"><col style="width:39%"><col style="width:14%"><col style="width:24%"><col></colgroup>
+    <thead><tr><th></th><th><button data-sort="name">Server name</button></th><th><button data-sort="online">Players</button></th>
+    <th><button data-sort="map">Map name</button></th><th><button data-sort="mode">Mode</button></th></tr></thead>
+    <tbody></tbody></table><p hidden></p></main><aside></aside></article>
     <footer><output></output><button data-update>Update Server List</button><button data-close>Back</button></footer>`
     view.after(panel)
-    const body=panel.querySelector('tbody'),status=panel.querySelector('output')
-    const update=panel.querySelector('[data-update]')
-    let active,rows=[]
-    function paint(){
-        body.replaceChildren()
-        for(const server of rows){
-            const tr=body.insertRow()
-            for(const field of [server.name,server.online+' / '+server.capacity,server.map,server.mode])
-                tr.insertCell().textContent=field
-        }
+    const find=key=>panel.querySelector(key)
+    const body=find('tbody'),status=find('output'),details=find('aside'),search=find('input')
+    const update=find('[data-update]'),only=find('[data-only]')
+    const options={sort:'online',descending:true,query:'',favorites:new Set(),favoritesOnly:false}
+    const headers=[...panel.querySelectorAll('[data-sort]')]
+    const labels=headers.map(button=>button.textContent)
+    let active,rows=[],selected,stale='',saving=false,canSave=!persist
+    function node(tag,text,parent=details){
+        const el=document.createElement(tag)
+        el.textContent=text
+        parent.append(el)
+        return el
     }
+    function show(row){
+        selected=row?.id
+        details.replaceChildren()
+        node('h3','SERVER INFO')
+        if(!row)return
+        node('strong',row.name)
+        for(const [label,value] of [
+            ['Address',row.id],['Map',row.map],['Map size',row.size||'—'],['Mode',row.mode],
+            ['Mod',row.mod],['Version',row.version],['Password',row.locked?'Yes':'No'],
+            ['Ranked',row.ranked?'Yes':'No'],['Anti-cheat',row.anticheat?'Yes':'No']
+        ])node('b',value||'—',node('div',label))
+        const saved=options.favorites.has(row.id)
+        const toggle=node('button',saved?'★ Remove favorite':'☆ Add favorite')
+        toggle.disabled=saving||!canSave
+        toggle.onclick=async()=>{
+            if(saving)return
+            const next=new Set(options.favorites)
+            if(saved)next.delete(row.id)
+            else next.add(row.id)
+            if(next.size>500){status.textContent='Favorites limit reached (500)';return}
+            saving=true
+            toggle.disabled=true
+            let failed=false
+            try{
+                if(persist){
+                    const response=await fetch('./internet-favorites',{method:'POST',body:JSON.stringify([...next])})
+                    if(!response.ok)throw Error()
+                }
+                options.favorites=next
+            }catch{failed=true}
+            finally{saving=false;paint(false)}
+            if(failed)status.textContent='Could not save favorites'
+        }
+        node('h3','PLAYERS ON SERVER')
+        for(const name of row.players)node('div',name)
+        if(!row.players.length)node('div','No player names listed')
+    }
+    function paint(reset=true){
+        const list=results(rows,options)
+        const main=find('main'),top=main.scrollTop
+        body.replaceChildren()
+        const current=list.find(r=>r.id===selected)||list[0]
+        show(current)
+        for(const server of list){
+            const tr=body.insertRow()
+            tr.tabIndex=0
+            tr.classList.toggle('selected',server===current)
+            const star=tr.insertCell()
+            star.className='star'
+            if(options.favorites.has(server.id))star.textContent='★'
+            for(const field of [server.name,server.online+' / '+server.capacity,server.map,server.mode]){
+                const cell=tr.insertCell()
+                cell.textContent=cell.title=field
+            }
+            tr.onclick=()=>{
+                find('tr.selected')?.classList.remove('selected')
+                tr.classList.add('selected')
+                details.scrollTop=0
+                show(server)
+            }
+            tr.onkeydown=e=>{if(e.key==='Enter')tr.click()}
+        }
+        main.scrollTop=reset?0:top
+        if(reset)details.scrollTop=0
+        const empty=find('p')
+        empty.hidden=list.length>0
+        empty.textContent=options.favoritesOnly?'No matching favorites online':'No matching servers'
+        headers.forEach((button,i)=>{
+            const picked=button.dataset.sort===options.sort
+            button.textContent=labels[i]+(picked?(options.descending?' ▼':' ▲'):'')
+            button.parentElement.setAttribute('aria-sort',picked?(options.descending?'descending':'ascending'):'none')
+        })
+        status.textContent=stale+list.length+' / '+rows.length+' servers · bflist.io · Browse only'
+    }
+    search.oninput=()=>{options.query=search.value;paint()}
+    find('[data-clear]').onclick=()=>{search.value='';search.oninput();search.focus()}
+    only.onclick=()=>{
+        options.favoritesOnly=!options.favoritesOnly
+        only.classList.toggle('active',options.favoritesOnly)
+        only.setAttribute('aria-pressed',String(options.favoritesOnly))
+        paint()
+    }
+    for(const button of headers)button.onclick=()=>{
+        const key=button.dataset.sort
+        options.descending=options.sort===key?!options.descending:key==='online'
+        options.sort=key
+        selected=null
+        paint()
+    }
+    if(persist)fetch('./internet-favorites').then(r=>{
+        if(!r.ok)throw Error()
+        return r.json()
+    }).then(data=>{
+        options.favorites=favoriteIds(data)
+        canSave=true
+        if(rows.length)paint(false)
+    }).catch(()=>{only.disabled=true;only.textContent='Favorites unavailable'})
     async function refresh(){
         if(active)return
         const controller=active=new AbortController()
         update.disabled=true
         status.textContent='Updating server list…'
         try{
-            const result=await directory({signal:controller.signal,progress:n=>status.textContent='Loading… '+n})
+            const result=await directory({signal:controller.signal,progress:n=>{
+                if(active===controller)status.textContent='Loading… '+n
+            }})
             if(controller!==active)return
             rows=result
+            stale=''
             paint()
-            status.textContent=rows.length+' servers · bflist.io · Browse only'
         }catch(error){
-            if(controller===active)status.textContent=(rows.length?'Showing previous list. ':'')+'Refresh failed · '+error.message
+            if(controller===active){
+                stale='Refresh failed · '
+                status.textContent=stale+error.message+(rows.length?' · Previous list':'')
+            }
         }finally{
             if(controller===active){active=null;update.disabled=false}
         }
@@ -65,12 +195,13 @@ export function internetMenu(view,forward){
         update.disabled=false
         view.focus()
     }
-    panel.querySelectorAll('[data-close]').forEach(b=>b.onclick=close)
+    find('[data-close]').onclick=close
     update.onclick=refresh
+    find('nav button').onclick=()=>search.focus()
     panel.addEventListener('mousemove',forward)
     view.addEventListener('mousedown',()=>{if(!panel.hidden)close()},true)
     document.addEventListener('keydown',e=>{
         if(!panel.hidden&&e.code==='Escape'){e.preventDefault();e.stopPropagation();close()}
     },true)
-    return ()=>{panel.hidden=false;update.focus({preventScroll:true});refresh()}
+    return ()=>{panel.hidden=false;search.focus({preventScroll:true});refresh()}
 }

@@ -289,3 +289,11 @@ Alpha 在 Multiplayer → Create Local 选择 Conquest 和 Gulf of Oman，点击
 ```sh
 BF2_SEAT=ROOM/2.json BF2_JOIN=1 ./play.sh
 ```
+
+### 浏览全球服务器
+
+使用 `./play.sh` 和离线账号进入 Multiplayer → Join Internet。只有打开该页或点击 Update Server List 时，浏览器才直接请求 [bflist 的 BF2 目录](https://bflist.io/api-endpoints/v2/battlefield-2/)。无需启动房间、部署 VPS 或登录 BF2Hub。服务范围和更新速度取决于该第三方目录。
+
+输入房名、地图、IP、模式、模组、版本或玩家名即可本地筛选。空格分隔的词必须同时匹配。点击列头切换排序，选中行查看详情。Add Favorite 和 Web Favorites 使用本机 `build/local-options/internet-favorites.json`，只保存 IP 和端口，列表仅显示当前目录内的收藏。Esc 或 Back 返回原页面。
+
+保留原版菜单入口，搜索面板由浏览器绘制。该页仅浏览，无法直接加入传统 UDP 公网服务器，也不提供游戏延迟。原版 Join Local 和本机 WebTransport 流程仍可独立使用。

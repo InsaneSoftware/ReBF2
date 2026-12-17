@@ -38,3 +38,26 @@ export async function directory({request=fetch,signal,progress=()=>{}}={}){
     }
     throw Error('Too many pages')
 }
+
+export function results(rows,{query='',favoritesOnly=false,favorites=new Set(),sort='online',descending=true}={}){
+    const terms=query.trim().toLowerCase().split(/\s+/).filter(Boolean)
+    return rows.filter(row=>{
+        if(favoritesOnly&&!favorites.has(row.id))return false
+        if(!terms.length)return true
+        const text=[row.name,row.id,row.map,row.mode,row.mod,row.version,...row.players].join(' ').toLowerCase()
+        return terms.every(term=>text.includes(term))
+    }).sort((a,b)=>{
+        const order=sort==='online'?a.online-b.online:a[sort].localeCompare(b[sort])
+        return (descending?-order:order)||a.name.localeCompare(b.name)||a.id.localeCompare(b.id)
+    })
+}
+
+export function favoriteIds(data){
+    if(!Array.isArray(data)||data.length>500)throw Error('Invalid favorites')
+    for(const id of data){
+        if(typeof id!=='string'||id.length>21)throw Error('Invalid address')
+        const [ip,port]=id.split(':')
+        if(normalize({ip,port:Number(port)})?.id!==id)throw Error('Invalid address')
+    }
+    return new Set(data)
+}
