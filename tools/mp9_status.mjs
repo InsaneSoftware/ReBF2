@@ -8,9 +8,9 @@ export async function statusCheck(){
     if(!servers.some(s=>s.ip===ip&&s.port===16569&&s.queryPort===port&&
         s.name===name&&s.gameVariant==='bf2'&&s.password===false&&s.numPlayers===0))
         throw Error('No matching empty OpenBF2 test listing')
+    const {connectWisp}=await import('/wisp.mjs')
+    const lan=await connectWisp({ip,port:16569,queryPort:port},'wss://wisp.mercurywork.shop/')
     return new Promise(resolve=>{
-        const ws=new WebSocket('wss://wisp.mercurywork.shop/')
-        ws.binaryType='arraybuffer'
         const id=crypto.getRandomValues(new Uint8Array(4)).map(b=>b&15)
         const sizes=[]
         const timer=setTimeout(()=>stop('timeout'),12000)
@@ -18,20 +18,10 @@ export async function statusCheck(){
         function stop(status){
             clearTimeout(timer)
             resolve({status,sizes,elapsedMs:start?Math.round(performance.now()-start):0})
-            ws.close()
+            lan.close()
         }
-        ws.onclose=()=>stop('closed')
-        ws.onmessage=({data})=>{
-            const msg=new Uint8Array(data)
-            if(!phase&&msg.length===9&&msg[0]===3){
-                phase=1
-                start=performance.now()
-                ws.send(new Uint8Array([1,1,0,0,0,2,port&255,port>>8,...new TextEncoder().encode(ip)]))
-                ws.send(new Uint8Array([2,1,0,0,0,254,253,9,...id]))
-                return
-            }
-            if(msg[0]!==2||msg.length<11||new DataView(data).getUint32(1,true)!==1)return
-            const reply=msg.subarray(5)
+        lan.receive=(src,dest,reply)=>{
+            if(src!==29900||dest!==49152||reply.length<6)return
             if(!id.every((x,i)=>reply[i+1]===x))return stop('bad-id')
             sizes.push(reply.length)
             if(phase===1&&reply[0]===9){
@@ -40,10 +30,13 @@ export async function statusCheck(){
                 const key=new Uint8Array(+challenge?4:0)
                 if(key.length)new DataView(key.buffer).setInt32(0,+challenge)
                 phase=2
-                ws.send(new Uint8Array([2,1,0,0,0,254,253,0,...id,...key,255,255,255,1]))
+                lan.send(49152,29900,new Uint8Array([254,253,0,...id,...key,255,255,255,1]))
             }else if(phase===2&&reply[0]===0){
                 stop(new TextDecoder().decode(reply).includes(name)?'status-ok':'name mismatch')
             }else stop('unexpected')
         }
+        phase=1
+        start=performance.now()
+        lan.send(49152,29900,new Uint8Array([254,253,9,...id]))
     })
 }

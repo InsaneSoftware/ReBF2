@@ -21,3 +21,27 @@ io.close()
 io.accept(packets[6])
 assert.deepEqual(received,[[29900,1,5],[16567,2]])
 assert(!io.send(1,16567,[2]))
+
+import {connectWisp,relayURL} from '../web/wisp.mjs'
+for(const url of ['ws://example.org','wss://user@example.org','https://example.org'])
+    assert.throws(()=>relayURL(url))
+let socket,failures=0
+class Mock {
+    constructor(){socket=this;this.readyState=1;this.bufferedAmount=0}
+    send(data){this.last=data}
+    close(){this.onclose()}
+    read(bytes){this.onmessage({data:new Uint8Array(bytes).buffer})}
+}
+const open=()=>connectWisp(target,'wss://example.org/',()=>failures++,Mock)
+const bad=open()
+socket.read([5,0,0,0,0])
+await assert.rejects(bad)
+const ready=open()
+socket.read([3,0,0,0,0,32,0,0,0])
+const link=await ready
+assert(link.send(1,16567,[42]))
+socket.bufferedAmount=300000
+assert(!link.send(1,16567,[1]))
+socket.close()
+assert.equal(failures,1)
+assert(!link.send(1,16567,[2]))

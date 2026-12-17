@@ -55,3 +55,52 @@ export function datagrams({ip,port,queryPort},write){
         close(){closed=true;streams.clear()}
     }
 }
+
+export function relayURL(value){
+    const url=new URL(value)
+    if(url.protocol!=='wss:'||url.username||url.password||url.hash||url.search)
+        throw Error('Use a WSS relay URL without credentials or query parameters')
+    return url.href
+}
+
+// Wisp v1 starts with a stream-zero CONTINUE. UDP is verified by the game response.
+export function connectWisp(target,url,onFailure,Socket=WebSocket){
+    return new Promise((resolve,reject)=>{
+        let socket,ready=false,ended=false
+        const io=datagrams(target,frame=>{
+            if(ended||socket.readyState!==1||socket.bufferedAmount+frame.length>256*1024)return false
+            socket.send(frame)
+            return true
+        })
+        socket=new Socket(relayURL(url))
+        socket.binaryType='arraybuffer'
+        const timer=setTimeout(()=>end('Relay handshake timed out'),12000)
+        function end(reason){
+            if(ended)return
+            ended=true
+            clearTimeout(timer)
+            io.close()
+            socket.close()
+            if(!ready)reject(Error(reason))
+            else if(reason)onFailure?.(reason)
+        }
+        const lan={addr:0x0200560a,peer:0x0100560a,send:io.send,release:io.release,close:()=>end()}
+        io.receive=(...args)=>lan.receive?.(...args)
+        io.error=code=>end('Relay closed UDP stream ('+code+')')
+        socket.onclose=()=>end('Relay disconnected')
+        socket.onerror=()=>end('Cannot connect to relay')
+        socket.onmessage=({data})=>{
+            if(ended)return
+            if(!(data instanceof ArrayBuffer)||data.byteLength<5)return end('Invalid relay frame')
+            const bytes=new Uint8Array(data)
+            const id=new DataView(data).getUint32(1,true)
+            if(!ready){
+                if(bytes.length!==9||id||bytes[0]!==3)return end('Expected Wisp v1 relay')
+                clearTimeout(timer)
+                ready=true
+                resolve(lan)
+            }else if(!id&&bytes[0]===4)end('Relay session closed')
+            else io.accept(bytes)
+        }
+    })
+}

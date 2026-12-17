@@ -1,6 +1,6 @@
 // MP9 preflight only. No game packets, profile, credentials or TLS exceptions.
 import {spawn} from 'node:child_process'
-import {mkdtempSync, rmSync} from 'node:fs'
+import {readFileSync,mkdtempSync, rmSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {createServer} from 'node:http'
@@ -39,7 +39,13 @@ function call(method, params = {}, sessionId) {
         chrome.stdio[3].write(JSON.stringify({id,method,params,sessionId}) + '\0')
     })
 }
-const origin = createServer((_, res) => res.end('<!doctype html><title>MP9</title>'))
+const origin = createServer((req, res) => {
+    if(req.url==='/wisp.mjs'){
+        res.setHeader('Content-Type','text/javascript')
+        return res.end(readFileSync(new URL('../web/wisp.mjs',import.meta.url)))
+    }
+    res.end('<!doctype html><title>MP9</title>')
+})
 try {
     await once(chrome, 'spawn')
     console.log((await call('Browser.getVersion')).product)
