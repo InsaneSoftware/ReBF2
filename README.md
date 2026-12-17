@@ -4,7 +4,9 @@ A static recompilation of Battlefield 2 to WASM.
 
 ## How to Run
 
-Build the [WASM modules](#how-to-build) first. To play locally, you also need Node.js, Chrome with WebGPU enabled, and the following files:
+Download **ReBF2-wasm** from a successful [GitHub Actions run](https://github.com/MapleRecompile/ReBF2/actions/workflows/web.yml) and extract it into `build/web/`, or [build the modules locally](#how-to-build). Artifacts are retained for three days.
+
+To play locally, you also need Node.js, Chrome with WebGPU enabled, and the following files:
 
 - Your Battlefield 2 1.50 game assets. Set `BF2_GAME` to the folder containing `mods/bf2`.
 - Matching initialization data in `generated/client/data/`, including `memory/layout.json` and the module memory images. See the [snapshot export notes](docs/development.md#仅在更新翻译时).

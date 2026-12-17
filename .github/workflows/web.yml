@@ -1,0 +1,101 @@
+name: ReBF2 Web
+
+on:
+  push:
+    branches: ['**']
+    tags: ['v*']
+    paths-ignore: ['README.md', 'docs/**', 'reports/**']
+  pull_request:
+    paths-ignore: ['README.md', 'docs/**', 'reports/**']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 100
+    outputs:
+      checksums: ${{ steps.package.outputs.checksums }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.12'
+      - name: Test source transformations
+        run: |
+          python tests/chain.py
+          python tests/layout.py
+      - name: Install Emscripten 6.0.0
+        run: |
+          git clone --depth 1 --branch 6.0.0 https://github.com/emscripten-core/emsdk.git "$RUNNER_TEMP/emsdk"
+          cd "$RUNNER_TEMP/emsdk"
+          test "$(git rev-parse HEAD)" = d223ae73c6998296e3ab27cf81dc2c2c9fd383de
+          ./emsdk install 6.0.0
+          ./emsdk activate 6.0.0
+      - name: Build from versioned C/C++ sources
+        shell: bash
+        run: |
+          source "$RUNNER_TEMP/emsdk/emsdk_env.sh"
+          JOBS=3 ./build.sh wasm 2>&1 | tee build.log
+      - name: Check and fingerprint build outputs
+        id: package
+        working-directory: build/web
+        run: |
+          sha256sum bf2fx.wasm codec.wasm vertex.wasm > SHA256SUMS
+          echo "checksums=$(sha256sum SHA256SUMS | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: ReBF2-wasm
+          path: |
+            build/web/bf2fx.wasm
+            build/web/codec.wasm
+            build/web/vertex.wasm
+            build/web/SHA256SUMS
+          if-no-files-found: error
+          retention-days: 3
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always()
+        with:
+          name: diagnostics
+          path: build.log
+          if-no-files-found: ignore
+          retention-days: 3
+
+  verify:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '22'
+          package-manager-cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: ReBF2-wasm
+      - name: Verify downloaded checksums and WebAssembly exports
+        env:
+          EXPECTED: ${{ needs.build.outputs.checksums }}
+        run: |
+          echo "$EXPECTED  SHA256SUMS" | sha256sum --check
+          sha256sum --check SHA256SUMS
+          node <<'JS'
+          const fs = require('node:fs')
+          const assert = require('node:assert/strict')
+          for (const [name, functions] of Object.entries({
+            bf2fx: ['enter', 'run', 'guest', 'bind_fast'],
+            codec: ['inflate', 'deflate', 'malloc', 'free'],
+            vertex: ['equal']
+          })) {
+            const bytes = fs.readFileSync(name + '.wasm')
+            const mod = new WebAssembly.Module(bytes)
+            const api = new Map(WebAssembly.Module.exports(mod).map(e => [e.name, e.kind]))
+            assert.equal(api.get('memory'), 'memory', name)
+            for (const fn of functions) assert.equal(api.get(fn), 'function', name + '.' + fn)
+            console.log(name, bytes.length, 'bytes verified')
+          }
+          JS
