@@ -188,7 +188,7 @@ export async function initialize(canvas,capture){
             executor.finishFrame(true)
             // Keep menu initialization and capture fully synchronous.
             pending=(capture||!executor.stats.indexedDrawCalls)?executor.checkpointIdle():queue.submit()
-        }else if(result?.then)pending=result
+        }else if(result?.then)pending=pending?Promise.all([pending,result]):result
         if(pending)pendingName=name
     }
     function create(fields){

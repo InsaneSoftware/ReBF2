@@ -1,6 +1,6 @@
 import {graphics} from '../web/d3d9.mjs'
 import assert from 'node:assert/strict'
-const guest=new Uint8Array(65536),view=new DataView(guest.buffer),imports=new Map()
+const guest=new Uint8Array(9*1024*1024),view=new DataView(guest.buffer),imports=new Map()
 let heap=4096
 const get=p=>view.getUint32(p,true),put=(p,v)=>view.setUint32(p,v,true)
 const handles=new Map([[1,{width:800,height:624,clientHeight:600}]])
@@ -399,6 +399,46 @@ emitted(1,16,pp)
 emitted(1,57,7,1)
 emitted(0,57,7,1)
 assert.ok(video.stateSkips.SetRenderState>=3)
+// A failed reset must not change the live device. Then switch to
+// 1080p and reassemble the backbuffer from out-of-order GPU responses.
+put(pp,1920);put(pp+4,1080);put(pp+16,4)
+assert.equal(call(device,16,pp),0x8876086c)
+assert.equal(call(swap,9,672),0)
+assert.equal(get(672),800)
+put(pp+16,0)
+emitted(1,16,pp)
+assert.equal(commands.at(-1).fields.width,1920)
+assert.equal(call(device,48,800),0)
+assert.deepEqual([get(808),get(812)],[1920,1080])
+assert.equal(call(surface,12,768),0)
+assert.deepEqual([get(792),get(796)],[1920,1080])
+assert.equal(call(device,36,1920,1080,22,2,1564,0),0)
+const full=get(1564)
+emitted(2,32,surface,full)
+const parts=commands.slice(-2)
+let row=0
+for(const {op,fields:f} of parts){
+    assert.equal(op,'ReadbackSurface')
+    assert.equal(f.first_row,row)
+    assert.equal(f.destination_bytes,7680*f.row_count)
+    assert.ok(f.response_offset+16+f.destination_bytes<=4194304)
+    row+=f.row_count
+}
+assert.equal(row,1080)
+for(const {fields:f,meta} of parts.reverse()){
+    const bytes=new Uint8Array(f.destination_bytes+16)
+    new Uint32Array(bytes.buffer,0,4).set([f.request_id,f.destination_bytes,0,1])
+    bytes.fill(f.first_row?2:1,16)
+    meta.writeGuestMemory(f.response_offset,bytes)
+}
+assert.equal(call(full,13,1568,0,16),0)
+const addr1080=get(1572),mid=addr1080+parts[0].fields.first_row*7680
+assert.deepEqual([guest[addr1080],guest[mid-1],guest[mid],guest[addr1080+8294399]],[1,1,2,2])
+assert.equal(call(full,14),0)
+assert.equal(call(full,2),0)
+put(pp,0);put(pp+4,0)
+emitted(1,16,pp)
+assert.deepEqual([get(pp),get(pp+4)],[800,600])
 for(const ptr of [tile,dest,atlas])assert.equal(call(ptr,2),0)
 for(const p of [surface,swap,device,root])assert.equal(call(p,2),0)
 assert.throws(()=>call(device,1),/invalid COM receiver/)

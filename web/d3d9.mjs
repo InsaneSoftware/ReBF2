@@ -254,7 +254,7 @@ export function graphics({imports,alloc,get,put,view,guest,handles,wideStr,relea
         if(!gpu)throw Error('CreateDevice requires WebGPU')
         const win=handles.get(pp[7]||window)
         if(!out||!win||type!==1||pp[4]!==0||pp[2]!==22||pp[9]&&pp[10]!==75)return invalid
-        const width=pp[0]||win.width,height=pp[1]||win.clientHeight||win.height
+        let width=pp[0]||win.width,height=pp[1]||win.clientHeight||win.height
         if(!width||!height)return invalid
         const targets=new Map()
         function buffer(index,size,usage,format,pool,out,shared){
@@ -359,6 +359,27 @@ export function graphics({imports,alloc,get,put,view,guest,handles,wideStr,relea
             put(out,ptr);return 0
         }
         let readSerial=0,textureEpoch=0
+        // D9WG reserves its first 16 KiB for queries and uses a 16-byte
+        // response header. Split large surfaces on whole (block) rows.
+        function readSurface(fields,addr,pitch,block=1){
+            const offset=16384,capacity=4*1024*1024-offset-16
+            const rows=Math.floor(capacity/pitch)*block
+            if(!rows)throw Error('readback pitch exceeds response region')
+            for(let first=0;first<fields.height;first+=rows){
+                const count=Math.min(rows,fields.height-first)
+                const len=Math.ceil(count/block)*pitch,request_id=++readSerial
+                submit('ReadbackSurface',{...fields,first_row:first,row_count:count,
+                    destination_pitch:pitch,destination_bytes:len,response_offset:offset,request_id},
+                    {writeGuestMemory(_,data){
+                        const result=new DataView(data.buffer,data.byteOffset,data.length)
+                        if(data.length!==len+16||result.getUint32(0,true)!==request_id||
+                            result.getUint32(12,true)!==1||result.getUint32(4,true)!==len)
+                            throw Error('readback failed '+fields.width+'x'+fields.height+' row '+first)
+                        guest.set(data.subarray(16),addr+first/block*pitch)
+                    }})
+            }
+            return 0
+        }
         function texture(w,h,levels,usage,format,pool,out,shared,cube=false){
             if(!w||!h||w>4096||h>4096||!out||shared)return invalid
             const count=levels||1+Math.floor(Math.log2(Math.max(w,h)))
@@ -389,17 +410,8 @@ export function graphics({imports,alloc,get,put,view,guest,handles,wideStr,relea
                     guest.fill(0,addr,addr+len);data.set(key,addr)
                 }
                 const addr=data.get(key)
-                if(usage&1&&!(flags&0x2000)){
-                    const request_id=++readSerial
-                    gpu.command('ReadbackSurface',{device_handle:id,texture_handle:tex,level,format,width,height,
-                        first_row:0,row_count:height,destination_pitch:pitch,destination_bytes:len,
-                        response_offset:16384,request_id,face},{writeGuestMemory(_,data){
-                        const reply=new DataView(data.buffer,data.byteOffset,data.length)
-                        if(reply.getUint32(0,true)!==request_id||reply.getUint32(4,true)!==len||
-                            reply.getUint32(12,true)!==1||data.length!==len+16)throw Error('readback failed')
-                        guest.set(data.subarray(16),addr)
-                    }})
-                }
+                if(usage&1&&!(flags&0x2000))
+                    readSurface({texture_handle:tex,level,format,width,height,face},addr,pitch,block)
                 locks.set(key,{flags,pitch,len,addr,width,height})
                 words(out,pitch,addr+y/block*pitch+x/block*bytes);return 0
             }
@@ -658,7 +670,10 @@ export function graphics({imports,alloc,get,put,view,guest,handles,wideStr,relea
         function reset(p){
             if(!p||scene||recording)return invalid
             const request=Array.from({length:14},(_,i)=>get(p+i*4))
-            if((request[0]||width)!==width||(request[1]||height)!==height||request[4]||
+            const nextWin=handles.get(request[7]||window)
+            if(!nextWin)return invalid
+            const w=request[0]||nextWin.width,h=request[1]||nextWin.clientHeight||nextWin.height
+            if(!w||!h||w>8192||h>8192||request[4]||
                 ![21,22].includes(request[2])||request[9]&&request[10]!==75)return invalid
             for(const ptr of bound.values())if(ptr)drop(ptr)
             bound.clear()
@@ -669,6 +684,8 @@ export function graphics({imports,alloc,get,put,view,guest,handles,wideStr,relea
             constants.clear()
             ranges.length=0
             for(const [k,v] of initial)current.set(k,v)
+            width=w
+            height=h
             pp.splice(0,14,...request)
             textureEpoch++
             gpu.command('Reset',{old_device_handle:id,new_device_handle:id,hwnd:pp[7]||window,
@@ -801,17 +818,10 @@ export function graphics({imports,alloc,get,put,view,guest,handles,wideStr,relea
                 try{
                     const status=to.lock(to.level,tmp,0,16,to.face)
                     if(status)return status
-                    const addr=get(tmp+4),pitch=get(tmp),len=pitch*h,request_id=++readSerial
+                    const addr=get(tmp+4),pitch=get(tmp)
                     to.unlock(to.level,to.face)
-                    return submit('ReadbackSurface',{texture_handle:from?.tex||0,level:from?.level||0,
-                        format:to.format,width:w,height:h,first_row:0,row_count:h,destination_pitch:pitch,
-                        destination_bytes:len,response_offset:16384,request_id,face:from?.face||0},
-                        {writeGuestMemory(_,data){
-                            const result=new DataView(data.buffer,data.byteOffset,data.length)
-                            if(result.getUint32(0,true)!==request_id||result.getUint32(12,true)!==1||
-                                result.getUint32(4,true)!==len||data.length!==len+16)throw Error('target readback failed')
-                            guest.set(data.subarray(16),addr)
-                        }})
+                    return readSurface({texture_handle:from?.tex||0,level:from?.level||0,
+                        format:to.format,width:w,height:h,face:from?.face||0},addr,pitch)
                 }finally{release(tmp)}
             }
             case 'UpdateSurface':return updateSurface(a,b,c,d)

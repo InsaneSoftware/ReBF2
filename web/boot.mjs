@@ -918,7 +918,11 @@ export async function load(read,assets,options={}){
         }
         case 'SetWindowPos':{
             const win=handles.get(a),flags=arg(6)
-            if(!(flags&1)){win.width=arg(4);win.height=arg(5)}
+            if(!(flags&1)){
+                const border=win.height-(win.clientHeight??win.height)
+                win.width=arg(4);win.height=arg(5)
+                win.clientHeight=Math.max(0,win.height-border)
+            }
             if(!(flags&2)){win.x=c;win.y=d}
             if(flags&64)win.visible=true
             if(flags&128)win.visible=false
