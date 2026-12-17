@@ -118,12 +118,6 @@ static __attribute__((noinline)) Block lookup_miss(unsigned pc,unsigned hash) {
     e.remember(hash,fn,other);
     return fn;
 }
-static inline Block resolve(unsigned pc) {
-    const unsigned hash=pc*2654435761u;
-    if(Block hit=cache[hash>>16].find(hash))return hit;
-    return lookup_miss(pc,hash);
-}
-
 #ifdef BF2_DIRECT_CALLS
 // All CALL tails have been verified and lowered to EIP assignments.
 // Only a standalone unknown transfer is still a fault.
@@ -422,21 +416,29 @@ unsigned run(unsigned budget,unsigned thread) {
     while(budget-- && !fault) {
 #endif
         unsigned pc=cpu.eip;
-        if(pc==GUEST_RETURN_SENTINEL)return 10;
-        if(pc>=GUEST_SHIM_BASE && pc<GUEST_SHIM_END){
-#ifdef BF2_FAST_IMPORTS
-            // End this slice even for an inline import. The scheduler still
-            // checks exactly the same thread and quantum boundaries.
-            if(thread && fast_import(pc,thread))return 0;
-#endif
-            return 1;
-        }
 #if defined(BF2_COST_PROFILE) && defined(BF2_CHAIN)
-        const bool sample=!--delayCost;
+        // Keep control transfers out of the sampling schedule.
+        const bool sample=pc!=GUEST_RETURN_SENTINEL &&
+            (pc<GUEST_SHIM_BASE || pc>=GUEST_SHIM_END) && !--delayCost;
         const double begin=sample?ticks():0;
 #endif
-        Block fn=resolve(pc);
-        if(!fn)return 6;
+        // A hit proves the full PC was resolved earlier. Only translated
+        // blocks can populate either way, never imports or return sentinels.
+        const unsigned hash=pc*2654435761u;
+        Block fn=cache[hash>>16].find(hash);
+        if(!fn){
+            if(pc==GUEST_RETURN_SENTINEL)return 10;
+            if(pc>=GUEST_SHIM_BASE && pc<GUEST_SHIM_END){
+#ifdef BF2_FAST_IMPORTS
+                // End this slice even for an inline import. The scheduler still
+                // checks exactly the same thread and quantum boundaries.
+                if(thread && fast_import(pc,thread))return 0;
+#endif
+                return 1;
+            }
+            fn=lookup_miss(pc,hash);
+            if(!fn)return 6;
+        }
 #ifdef BF2_CHAIN
         --bf2_left;
 #else

@@ -22,7 +22,20 @@ async function load(path){
 const [before,after]=await Promise.all(process.argv.slice(2,4).map(load))
 const stats=()=>[after.w.dispatch_reuses(),after.w.dispatch_misses()]
 const bucket=pc=>Math.imul(pc,2654435761)>>>16
-let checks=0
+// Even with both ways populated, a colliding import must return to
+// the host without counting a lookup, executing a block or evicting a tag.
+const shimByBucket=new Map()
+for(let pc=0xff00000;pc<0x10000000;pc+=16)shimByBucket.set(bucket(pc),pc)
+let checks=0,controls=0
+function control(pc,status){
+    const counters=stats()
+    const result=before.execute(pc)
+    assert.equal(result[0],status)
+    assert.equal(result[2],0)
+    assert.deepEqual(after.execute(pc),result)
+    assert.deepEqual(stats(),counters)
+    controls++
+}
 for(const [a,b,c] of triples){
     const slot=bucket(a)
     assert.equal(bucket(b),slot)
@@ -41,7 +54,17 @@ for(const [a,b,c] of triples){
         assert.equal(result[0],pc===invalid?6:0)
         assert.deepEqual(after.execute(pc),result)
         assert.deepEqual(stats(),[hits+Number(kind===1),misses+Number(kind===2)])
+        if(kind===1 && shimByBucket.has(slot))control(shimByBucket.get(slot),1)
         checks++
     }
 }
+assert.ok(controls>0)
+for(const pc of [0xff00000,0xff00001,0xffffff0,0xfffffff])control(pc,1)
+control(0xfdfff00,10)
+for(const pc of [0xfdffeff,0xfdfff01,0xfefffff,0x10000000]){
+    const result=before.execute(pc)
+    assert.equal(result[0],6)
+    assert.deepEqual(after.execute(pc),result)
+}
+console.log(controls,'control transfers preserved dispatch counters')
 console.log(triples.length,'three-target buckets,',checks,'dispatch results and counters matched')
