@@ -1,4 +1,26 @@
-import {buildId} from './build.mjs'
+import {buildId,engineSize,moduleURL} from './build.mjs'
+export {moduleURL}
+// Fetch exposes decompressed bytes. The HTTP Content-Length is Brotli size.
+// Pass chunks straight to compileStreaming without cloning the 237 MiB body.
+export function trackEngine(response,total=engineSize,emit=progress=>postMessage({progress})){
+    let loaded=0,last=-Infinity
+    const report=done=>emit({part:'engine',loaded,total,done})
+    report(false)
+    const body=response.body.pipeThrough(new TransformStream({
+        transform(chunk,controller){
+            loaded+=chunk.byteLength
+            const now=performance.now()
+            if(now-last>=100){last=now;report(false)}
+            controller.enqueue(chunk)
+        },
+        flush(){
+            if(loaded!==total)throw Error('Unexpected engine size. Reload to get the latest client.')
+            report(true)
+        }
+    }))
+    return new Response(body,{headers:{'Content-Type':'application/wasm'}})
+}
+
 export function openPack(){
     const worker=new Worker(new URL('./io.mjs',import.meta.url),{type:'module'})
     const requests=new Map()
@@ -30,6 +52,7 @@ export function openPack(){
             requests.clear()
         }
         worker.onmessage=({data})=>{
+            if(data.progress){postMessage(data);return}
             if(data.list)return resolve({...data,read,asyncRead,
                 prefetch:()=>({postMessage:msg=>worker.postMessage(msg),terminate(){}})})
             const job=requests.get(data.id)
@@ -40,7 +63,7 @@ export function openPack(){
     })
 }
 
-// Responses are local to this immutable release URL. No user data is sent.
+// Responses are local to this client build. No user data is sent.
 export async function derived(path,options){
     const cache=await caches.open('bf2-derived-v1')
     const url=new URL(path,import.meta.url)

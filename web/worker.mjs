@@ -19,6 +19,7 @@ try {
     let seed
     const remote=packed?await import('./packed.mjs'):null
     const opening=remote?.openPack()
+    const moduleURL=path=>remote?remote.moduleURL(path):'./'+path
     if(!packed&&d3dx&&!smoke&&!replayMode){
         fetch('./startup-assets').then(async response=>{
             if(response.ok){
@@ -29,17 +30,19 @@ try {
     }
     async function compile(){
         if(smoke||replayMode||!WebAssembly.compileStreaming)return
-        const response=await fetch(d3dx?'./bf2fx.wasm':'./bf2.wasm')
+        let response=await fetch(moduleURL(d3dx?'bf2fx.wasm':'bf2.wasm'))
         if(!response.ok)throw Error('Wasm HTTP '+response.status)
+        if(remote)response=remote.trackEngine(response)
         const module=response.headers.get('content-type')?.split(';')[0]==='application/wasm'
             ?await WebAssembly.compileStreaming(response):await WebAssembly.compile(await response.arrayBuffer())
+        if(remote)postMessage({progress:{part:'compiled'}})
         startup.compileMs=performance.now()-started
         return module
     }
     let capture
     const [gpu,compiled,pack]=await Promise.all([
         threadedGPU&&!sceneCapture&&!smoke&&!replayMode?
-            import('./render_queue.mjs').then(m=>m.threaded(canvas,profile)):
+            import('./render_queue.mjs').then(m=>m.threaded(canvas,profile,moduleURL('vertex.wasm'))):
         initialize(canvas,sceneCapture?{record(name,data){capture?.record(name,data)}}:null),
         compile(),opening
     ])
@@ -353,7 +356,7 @@ try {
     if(effects)startup.effects=effects.stats
     const network=netTrace?{}:undefined
     const vm=await load(async path=>{
-        const response=await fetch('./'+path)
+        const response=await fetch(moduleURL(path))
         if(!response.ok)throw Error(path+' '+response.status)
         return new Uint8Array(await response.arrayBuffer())
     },{list,read,effects},{gpu,lan,join:room?.seat===2&&room.join,network,profile,compiled,clockBursts:bursts,d3dx,frame,oman,longRun,profiles:store,audio:audioEnabled?sound=>postMessage({sound}):null})

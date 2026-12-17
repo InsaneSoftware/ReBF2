@@ -1,11 +1,12 @@
 // One producer owns network requests, OPFS and the Zstd workspace.
 // Only the guest Worker waits synchronously. All writes publish status last.
+import {moduleURL} from './build.mjs'
 import decoder from './zstd.mjs'
 import {validate,page} from './index.mjs'
 import {startupRanges,scriptRanges} from './asset_cache.mjs'
 
-const meta=await (await fetch('./pack.json')).json()
-const url=new URL('../assets/bf2.assets?v='+meta.hash,import.meta.url)
+const meta=await (await fetch(moduleURL('pack.json'))).json()
+const url=new URL('../assets/bf2.assets?v='+meta.hash,moduleURL('pack.json'))
 const sha=async data=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',data)),
     b=>b.toString(16).padStart(2,'0')).join('')
 async function range(start,end){
@@ -25,15 +26,27 @@ try{
     const root=await navigator.storage.getDirectory()
     dir=await root.getDirectoryHandle('bf2-'+meta.hash,{create:true})
 }catch{/* Ephemeral browser session. */}
+let cachedBytes=0,readyBytes=0,totalBytes=0
+function verified(bytes,local){
+    if(local)cachedBytes+=bytes
+    readyBytes+=bytes
+    if(totalBytes)postMessage({progress:{part:'assets',loaded:readyBytes,total:totalBytes,
+        cached:cachedBytes,done:readyBytes===totalBytes}})
+}
 async function cached(name,a,b,decode){
     if(dir)try{
         const file=await (await dir.getFileHandle(name)).getFile()
-        if(file.size===b-a)return await decode(new Uint8Array(await file.arrayBuffer()))
+        if(file.size===b-a){
+            const value=await decode(new Uint8Array(await file.arrayBuffer()))
+            if(name==='index'||totalBytes)verified(b-a,true)
+            return value
+        }
     }catch{/* Absent or corrupt. */}
     for(let attempt=0;;attempt++){
         try{
             const data=await range(a,b)
             const value=await decode(data)
+            if(name==='index'||totalBytes)verified(b-a,false)
             if(dir)try{
                 const stream=await (await dir.getFileHandle(name,{create:true})).createWritable()
                 try{await stream.write(data);await stream.close()}catch(e){await stream.abort().catch(()=>{});throw e}
@@ -45,7 +58,7 @@ async function cached(name,a,b,decode){
 const [index,z]=await Promise.all([cached('index',meta.offset,meta.size,async data=>{
     if(await sha(data)!==meta.indexHash)throw Error('index checksum')
     return validate(JSON.parse(new TextDecoder().decode(data)),meta.offset)
-}),decoder()])
+}),decoder({locateFile:moduleURL})])
 const {files,blocks}=index
 const src=z._malloc(page),dst=z._malloc(page)
 const groups=[],groupOf=[]
@@ -135,5 +148,16 @@ self.onmessage=async({data:{slot,file,pages,ranges,id}})=>{
         postMessage({id,bytes},[bytes.buffer])
     }catch(e){postMessage({id,error:String(e)})}
 }
-const seed=await bundle(startupRanges(files))
+// The bundle can reference the same physical block more than once. Count
+// each requested group once, including read-ahead and the verified index.
+const ranges=startupRanges(files)
+const needed=new Set()
+for(const [i,base,size] of ranges){
+    for(let p=Math.floor(base/page);p*page<base+size;p++)needed.add(groupOf[files[i].pages[p]])
+}
+totalBytes=meta.size-meta.offset
+for(const g of needed)totalBytes+=g.b-g.a
+verified(0,false)
+const seed=await bundle(ranges)
+totalBytes=0
 postMessage({list:files.map(({path,size})=>({path,size})),seed},[seed.buffer])

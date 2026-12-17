@@ -4,17 +4,40 @@ import {playFailure} from './client/play_failure.mjs'
 
 const view=document.querySelector('#view'),out=document.querySelector('#out')
 const shaderStatus=document.querySelector('#shaderStatus')
+const state=document.querySelector('#state'),detail=document.querySelector('#detail')
+const launch=document.querySelector('#launch')
+const mib=bytes=>(bytes/1048576).toFixed(1)
+const ready=new Set()
+function progress({part,loaded,total,cached,done}){
+    if(part==='compiled')ready.add(part)
+    else{
+        const meter=document.getElementById(part)
+        meter.max=total
+        meter.value=loaded
+        const percent=done?100:Math.min(99,Math.floor(100*loaded/total))
+        const amount=part==='assets'?mib(loaded)+' / '+mib(total)+' MiB · ':''
+        document.getElementById(part+'Value').textContent=amount+percent+'%'
+        if(done)ready.add(part)
+        if(cached>0)detail.textContent=mib(cached)+' MiB restored from this device.'
+    }
+    state.textContent=!ready.has('engine')?'Loading the game engine…':
+        !ready.has('assets')?'Loading startup files…':
+        !ready.has('compiled')?'Compiling the game engine…':'Starting Battlefield 2…'
+}
 async function start(){
+    const mainSite=document.documentElement.hasAttribute('data-library')
     const retry='bf2-isolation-retry'
     if(!crossOriginIsolated){
         if(!navigator.serviceWorker||sessionStorage.getItem(retry)){
             sessionStorage.removeItem(retry)
             throw Error('This browser needs HTTPS and cross-origin isolation. Enable site storage and reload.')
         }
-        await navigator.serviceWorker.register('./isolate.js',{scope:'./'})
+        state.textContent='Preparing your browser…'
+        if(mainSite)await navigator.serviceWorker.register('./ReBF2-isolate.js',{scope:'./ReBF2'})
+        else await navigator.serviceWorker.register('./isolate.js',{scope:'./'})
         await navigator.serviceWorker.ready
         sessionStorage.setItem(retry,'1')
-        location.replace('./index.html?isolated=1')
+        location.reload()
         return
     }
     sessionStorage.removeItem(retry)
@@ -25,8 +48,9 @@ async function start(){
         if(options)localStorage.setItem(key,options.body)
         return new Response(localStorage.getItem(key)||'[]')
     }
+    state.textContent='Connecting to the game files…'
     let shaderTimer
-    const w=new Worker('./client/worker.mjs',{type:'module'})
+    const w=new Worker(new URL('./client/worker.mjs',import.meta.url),{type:'module'})
     const joining=JSON.parse(sessionStorage.getItem('joining'))
     const restore=JSON.parse(sessionStorage.getItem('returnToList'))
     sessionStorage.removeItem('joining')
@@ -51,7 +75,9 @@ async function start(){
     function done(data){
         setRelative?.(false)
         w.terminate()
-        out.textContent=playFailure(data)||'Game closed. Reload to restart.'
+        out.textContent=''
+        shaderStatus.textContent=''
+        launchFailure(playFailure(data)||'Game closed. Reload to restart.')
     }
     let setRelative,openInternet
     function connectInput(){
@@ -80,7 +106,6 @@ async function start(){
         }
         setRelative=captureMouse(view,event=>w.postMessage(event))
         view.tabIndex=0
-        view.focus()
         if(restore)openInternet()
         for(const type of ['keydown','keyup','mousedown','mouseup','mousemove','wheel','focus','blur']){
             const target=['focus','blur'].includes(type)?window:view
@@ -99,6 +124,7 @@ async function start(){
         view.addEventListener('contextmenu',e=>e.preventDefault())
     }
     w.onmessage=({data})=>{
+        if(data.progress){progress(data.progress);return}
         if(joining&&(data.joinError||data.error))return returnToList(data.joinError||data.error)
         if(data.shaderWrites){
             shaderStatus.textContent='Compiling shaders · '+data.shaderWrites+' files written'
@@ -108,10 +134,17 @@ async function start(){
         else if(data.internet)openInternet()
         else if('relative' in data)setRelative?.(data.relative)
         else if(data.sound)audioOut.receive(data.sound)
-        else if(data.inputReady)connectInput()
-        else if(data.frame)performance.mark('bf2-first-frame')
+        else if(data.inputReady){
+            connectInput()
+            state.textContent='Preparing the first frame…'
+        }
+        else if(data.frame){
+            performance.mark('bf2-first-frame')
+            launch.hidden=true
+            view.focus()
+        }
         else done(data)
     }
     w.onerror=e=>done({error:e.message})
 }
-start().catch(error=>{out.textContent=String(error)})
+start().catch(error=>launchFailure(String(error)))

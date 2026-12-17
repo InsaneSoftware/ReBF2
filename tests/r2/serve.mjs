@@ -4,7 +4,7 @@ import {statSync,createReadStream} from 'node:fs'
 import {extname} from 'node:path'
 const root='build/r2/',web='/game/bf2/'
 const pack='/game/bf2/assets/bf2.assets'
-const types={'.html':'text/html','.mjs':'text/javascript','.js':'text/javascript','.wasm':'application/wasm','.json':'application/json'}
+const types={'.css':'text/css','.png':'image/png','.html':'text/html','.mjs':'text/javascript','.js':'text/javascript','.wasm':'application/wasm','.json':'application/json'}
 export const server=createServer((req,res)=>{
     const path=new URL(req.url,'http://localhost').pathname
     const asset=path===pack

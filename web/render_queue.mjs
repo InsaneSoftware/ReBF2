@@ -299,11 +299,11 @@ export function discardMirror(fields,limit=8*1024*1024,simd){
     return {track,repeat,stats}
 }
 
-export async function threaded(canvas,profile){
+export async function threaded(canvas,profile,vertexURL='./vertex.wasm'){
     // Warm up alongside GPU initialization. A missing module or an older
     // browser keeps the JS comparator and never delays the first frame.
     const simd={}
-    fetch('./vertex.wasm').then(async response=>{
+    fetch(vertexURL).then(async response=>{
         if(response.ok)simd.module=await WebAssembly.compile(await response.arrayBuffer())
     }).catch(()=>{})
     const records=[]

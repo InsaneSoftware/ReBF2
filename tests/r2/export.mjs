@@ -23,3 +23,16 @@ for(const name of ['bf2fx','codec','vertex']){
 }
 assert(!existsSync(root+'/bf2'))
 console.log(seen.size,'modules OK')
+
+// Simulate a Brotli HTTP response. Fetch exposes decoded bytes even when
+// Content-Length is smaller, so it must never be used as the progress total.
+const {trackEngine}=await import('../../build/r2/site/client/packed.mjs')
+const events=[]
+const raw=new Uint8Array([0,97,115,109,1,0,0,0])
+const stream=trackEngine(new Response(raw,{headers:{'Content-Length':'3'}}),8,e=>events.push(e))
+await WebAssembly.compileStreaming(stream)
+assert.equal(events[0].loaded,0)
+assert.equal(events.at(-1).loaded,8)
+assert.equal(events.at(-1).done,true)
+assert(events.every(e=>e.total===8&&e.loaded<=e.total))
+await assert.rejects(trackEngine(new Response(raw),10,()=>{}).arrayBuffer(),/engine size/)
