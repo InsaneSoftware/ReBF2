@@ -464,6 +464,18 @@ assert.equal(call(device,48,800),0)
 assert.deepEqual([get(808),get(812)],[1920,1080])
 assert.equal(call(surface,12,768),0)
 assert.deepEqual([get(792),get(796)],[1920,1080])
+// A square minimap pass must not clip subsequent widescreen draws.
+assert.equal(call(device,28,1024,1024,21,0,0,0,1560,0),0)
+const square=get(1560)
+for(const [target,w,h] of [[square,1024,1024],[surface,1920,1080]]){
+    emitted(2,37,0,target)
+    assert.deepEqual(commands.slice(-2).map(c=>c.op),['SetRenderTarget','SetViewport'])
+    const v=commands.at(-1).fields
+    assert.deepEqual([v.x,v.y,v.width,v.height],[0,0,w,h])
+    assert.equal(call(device,48,800),0)
+    assert.deepEqual([get(808),get(812)],[w,h])
+}
+assert.equal(call(square,2),0)
 assert.equal(call(device,36,1920,1080,22,2,1564,0),0)
 const full=get(1564)
 emitted(2,32,surface,full)

@@ -581,8 +581,13 @@ export function graphics({imports,alloc,get,put,view,guest,handles,wideStr,relea
                 depth_level:surf?.level||0,width:surf?.size[0]||width,height:surf?.size[1]||height})
             else submit('SetRenderTarget',{target_index:slot,color_texture_handle:surf?.tex||0,
                 color_level:surf?.level||0,color_face:surf?.face||0})
-            if(slot===0)current.set(deviceSlot.SetViewport,{name:'SetViewport',fields:{
-                x:0,y:0,width:surf?.size[0]||width,height:surf?.size[1]||height,min_z:0,max_z:1}})
+            // D3D9 resets the viewport on RT0 binds. D9WG only binds the
+            // surface, so update both the guest state and the renderer.
+            if(slot===0){
+                const fields={x:0,y:0,width:surf?.size[0]||width,height:surf?.size[1]||height,min_z:0,max_z:1}
+                current.set(deviceSlot.SetViewport,{name:'SetViewport',fields})
+                submit('SetViewport',fields)
+            }
             const old=bound.get(slot)
             if(implicit)bound.delete(slot)
             else{
