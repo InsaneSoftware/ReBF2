@@ -65,6 +65,11 @@ node tools/check_frame_profile.mjs build/thread-time.json
 登录、选图和加载期间保留系统鼠标。进入部署界面后游戏会请求锁定鼠标，按 Esc 打开菜单并释放鼠标。
 返回对局时会再次请求锁定。如果 Chrome 拒绝自动锁定，左键点击游戏画面即可重试。
 
+独立窗口把 LocalPlayer 的控制、常规、声音、画面和 Falcon 设置保存在 `build/local-options/`，无需保留 Chrome 配置。
+调整灵敏度时拖动滑块，改键时点击目标格后直接按下新键。再次点击会把鼠标键作为候选绑定，可能提示重复。
+有 Apply 的页面请点击 Apply。常规设置请通过游戏内 Quit 正常退出以写入磁盘，直接关闭浏览器可能丢失尚未写出的修改。
+离线账号进入 Multiplayer 默认显示 Join Local。当前网络层仅模拟本机数据报，无法发现其他电脑或连接公网服务器。
+
 本地启动脚本默认请求 Chrome 提前编译 Wasm。若要降低编译期间的内存压力或恢复浏览器自身的策略，
 用 `BF2_WASM_MODE=default ./play.sh`。此设置只影响启动脚本创建的独立进程。
 `./play.sh` 默认把游戏在虚拟文档目录生成的 BF2 着色器文件（.cfx）缓存在

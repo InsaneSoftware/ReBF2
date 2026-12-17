@@ -2,7 +2,7 @@ import {effectCache} from './effects.mjs'
 import {archivePrefetch} from './archive_prefetch.mjs'
 import {assetReader} from './asset_cache.mjs'
 import {timing,clockBursts} from './timing.mjs'
-import {profiles,localAccount} from './profiles.mjs'
+import {profiles,localAccount,keepOptions} from './profiles.mjs'
 import {load} from './boot.mjs'
 import {initialize} from './gpu.mjs'
 self.onmessage=async ({data:{canvas,threadedGPU,useEffects,prefetch=true,play,benchmark,profileClock,sampleWorker,splitLoading,profileCPU,profileTime,costProfile,sceneCapture,continueAfterCapture,smoke,replayMode,d3dx,frameLimit,account,beforeReload,oman,control,longRun,audioEnabled}})=>{
@@ -261,6 +261,7 @@ try {
         const bytes=new Uint8Array(await res.arrayBuffer())
         if(!res.ok||!bytes.length||bytes.length!==list[i].size)throw Error('invalid BF2 control bindings')
         await localAccount(store,bytes)
+        if(play)await keepOptions(store)
     }
     async function settings(){
         const result={}

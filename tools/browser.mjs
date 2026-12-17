@@ -1,6 +1,7 @@
 import {storage,cacheKey,serveEffects} from './effect_cache.mjs'
 import {workerSampler} from './worker_sampler.mjs'
 import {startupRanges,scriptRanges} from '../web/asset_cache.mjs'
+import {optionNames} from '../web/profiles.mjs'
 import {output} from '../web/audio.mjs'
 import {omanControl} from './oman_control.mjs'
 import {menuInput,canvasPointer,captureMouse} from './menu_input.mjs'
@@ -68,6 +69,7 @@ if(process.env.BF2_EFFECT_CACHE==='1'&&process.env.BF2_D3DX==='1'&&!profileTest&
     try{effects=storage(cacheKey(catalogue,webRoot+'/bf2fx.wasm',dataRoot))}
     catch(e){console.error('Shader cache unavailable',e.message)}
 }
+const optionDir=interactive?'build/local-options':null
 const prefix='/'+randomUUID()+'/'
 let chrome,launchTime,firstFrameMs
 // Sample this test Chrome process tree only. Shared pages can be counted twice.
@@ -94,6 +96,32 @@ const server=createServer(async(req,res)=>{
     }
     if(!req.url.startsWith(prefix)){res.writeHead(404).end();return}
     const path=req.url.slice(prefix.length)
+    if(optionDir&&path.startsWith('option-')&&optionNames.includes(path.slice(7))){
+        const file=optionDir+'/'+path.slice(7)+'.con'
+        res.setHeader('Cache-Control','no-store')
+        try{
+            if(req.method==='GET'){
+                if(!existsSync(file))return res.writeHead(204).end()
+                return res.end(readFileSync(file))
+            }
+            if(req.method!=='POST'||req.headers.origin!=='http://127.0.0.1:'+server.address().port)
+                return res.writeHead(403).end()
+            const size=Number(req.headers['content-length'])
+            if(!Number.isSafeInteger(size)||size<1||size>1048576)return res.writeHead(413).end()
+            const chunks=[]
+            for await(const part of req)chunks.push(part)
+            const data=Buffer.concat(chunks)
+            if(data.length!==size)return res.writeHead(400).end()
+            mkdirSync(optionDir,{recursive:true})
+            const tmp=file+'.'+randomUUID()
+            writeFileSync(tmp,data,{flag:'wx'})
+            renameSync(tmp,file)
+            return res.writeHead(204).end()
+        }catch(err){
+            console.error('Local option file',err.message)
+            return res.writeHead(500).end()
+        }
+    }
     if(effects&&path==='effects')return serveEffects(effects,req,res)
     if(!path){
         res.setHeader('Content-Type','text/html')

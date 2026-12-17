@@ -119,3 +119,24 @@ assert.deepEqual(exact.find(exactOverlay),[{name:'new.cfx',attr:32,size:3}])
 assert.deepEqual(exact.find(exactOverlay),exact.find('mods/bf2/cache/*.cfx'))
 exact.open(exactOverlay,2)
 assert.equal(exact.find(exactOverlay)[0].size,0)
+
+// A fresh launcher restores options without exporting profile credentials.
+import {keepOptions} from '../web/profiles.mjs'
+const disk=new Map(),request=async (path,opts)=>{
+    assert.match(path,/^\.\/option-(controls|general|audio|video|haptic)$/)
+    if(opts)disk.set(path,opts.body.slice())
+    return new Response(disk.get(path)??null,{status:disk.has(path)?200:204})
+}
+const session=async()=>{
+    const store={...cache,entries:[]}
+    await localAccount(store,controls)
+    await keepOptions(store,request)
+    return store
+}
+const firstSession=await session()
+await firstSession.write(firstSession.entries.map(([path,data])=>[
+    path,path.endsWith('/controls.con')||path.endsWith('/profile.con')?new Uint8Array([5,6]):data]))
+assert.deepEqual([...disk.keys()],['./option-controls'])
+const nextSession=await session()
+assert.deepEqual([...nextSession.entries.find(([k])=>k.endsWith('/controls.con'))[1]],[5,6])
+assert.match(new TextDecoder().decode(nextSession.entries.find(([k])=>k.endsWith('/profile.con'))[1]),/LocalPlayer/)

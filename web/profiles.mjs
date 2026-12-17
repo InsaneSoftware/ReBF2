@@ -36,3 +36,32 @@ export async function localAccount(store,controls=new Uint8Array()){
     ])
     return true
 }
+
+// The launcher uses a fresh browser origin each time. Mirror only LocalPlayer
+// options, never account details, to the private launcher endpoint.
+export const optionNames=['controls','general','audio','video','haptic']
+export async function keepOptions(store,request=fetch){
+    const base='c:/documents and settings/player/my documents/battlefield 2/profiles/1/'
+    const entries=await store.read(),previous=new Map()
+    await Promise.all(optionNames.map(async name=>{
+        const entry=entries.find(([path])=>path===base+name+'.con')
+        if(!entry)return
+        const response=await request('./option-'+name)
+        if(!response.ok)throw Error('Cannot read '+name+' settings')
+        if(response.status!==204)entry[1]=new Uint8Array(await response.arrayBuffer())
+        previous.set(entry[0],entry[1])
+    }))
+    await store.write(entries)
+    const save=store.write.bind(store)
+    store.write=async entries=>{
+        await save(entries)
+        for(const [path,data] of entries){
+            const old=previous.get(path)
+            if(!old||!data.length||data.length===old.length&&data.every((v,i)=>v===old[i]))continue
+            const name=path.slice(base.length,-4)
+            const response=await request('./option-'+name,{method:'POST',body:data})
+            if(!response.ok)throw Error('Cannot save '+name+' settings')
+            previous.set(path,data)
+        }
+    }
+}
