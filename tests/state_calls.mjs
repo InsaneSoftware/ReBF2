@@ -41,7 +41,11 @@ async function setup(file){
     writes(3)
     assert.equal(call(block,5),0)
     assert.equal(call(block,2),0)
-    assert.equal(commands.length,200)
+    // Both block applications explicitly bind five null textures. The
+    // intervening ordinary writes repeat those bindings and are elided.
+    assert.equal(commands.filter(([op])=>op==='SetTexture').length,10)
+    assert.equal(commands.length,190)
+    let firstBatch=true
     record=false
     function bench(){
         count=0
@@ -53,7 +57,9 @@ async function setup(file){
             call(dev,69,i&7,i&15,i)
         }
         const ms=performance.now()-start
-        assert.equal(count,100000)
+        // Only stages 2 through 7 need their first null binding.
+        assert.equal(count,75000+(firstBatch?6:0))
+        firstBatch=false
         return ms
     }
     return {commands,bench}
