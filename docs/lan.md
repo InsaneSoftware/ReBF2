@@ -1,0 +1,21 @@
+# Local multiplayer
+
+Use the same ReBF2 build on each computer. Install the assets on each machine as described in the README and run `./play.sh`. Keep the host tab active. Use a LAN that allows devices to contact each other. Guest Wi-Fi isolation, firewalls and VPNs can prevent a direct connection. There is no TURN relay or discovery of native Windows servers.
+
+## Without a directory
+
+1. Host signs in as LocalPlayer, chooses Multiplayer → Create Local → Continue to map setup and starts a server. For the largest layout choose Conquest and a 64-player map such as Dalian Plant. Wait until the host finishes loading and enters the map.
+2. Visitor chooses Multiplayer → Join Local → Pair manually. The page restarts. Copy the offer and send it privately to the host.
+3. Host returns to the menu with Esc if needed, presses F7 and pastes the offer into Visitor offer. Click Make answer and send the complete answer back privately. The visitor pastes it into Host answer and clicks Connect within two minutes. Repeat for each visitor. Pairing text can contain network addresses.
+4. Visitor signs in with the paired profile (Bravo, then Player3 through Player64), chooses Multiplayer → Join Local → Update Server List, selects the host and clicks Join Server. After loading, click Join Game. Pick a team and a white spawn point, then click Done.
+5. Press Tab to check the roster. F7 in the menu manages the connection. Disconnect leaves the match. Use Leave room or Close room to end pairing. Closing the host tab disconnects everyone.
+
+The host occupies one of 64 seats. The game settings and map may impose a lower limit. Connected peers include players still in the menu. The game scoreboard shows actual players. Join Internet continues to use bflist and Wisp.
+
+## Optional website directory
+
+Keep the signal package outside the web root. Run `node signal.mjs` with Node 22+ under a service manager. Defaults are loopback port 8789 and origin `https://retrogaming.dpdns.org`. Set BF2_ORIGIN to the exact site origin for another site. Import caddy.inc in the HTTPS site block alongside the fallback handle. Keep the port in sync with PORT. The proxy must overwrite X-BF2-Address with the connecting address. An upstream proxy can group unrelated visitors under a shared address.
+
+Serve ReBF2-site.zip contents from the website root. This build uses the configured R2 resources. Host selects Publish room and privately shares the room number and PIN. Visitors select the room or enter its number and PIN, then follow step 4. Listing matches the apparent source IP, which can differ even on the same LAN. Manual pairing still works without this service.
+
+The service stores offers and answers in memory for up to 45 seconds. The host renews a two-minute lease. Game traffic travels directly between host and visitors. Restarting the service clears listings. Stop it and remove the proxy handle to disable directory access.

@@ -6,7 +6,7 @@ from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 root = Path(__file__).resolve().parents[1]
 tools = ('assets browser directory_favorites draw_capture effect_cache map_previews '
          'menu_input oman_control play_failure trace worker_sampler').split()
-files = [Path('play.sh'), Path('README.md')]
+files = [Path('play.sh'), Path('README.md'), Path('docs/lan.md')]
 files.extend(Path('tools', name+'.mjs') for name in tools)
 for pattern in ('web/*.mjs', 'web/gpu/*.js', 'licenses/*.txt'):
     files.extend(sorted(path.relative_to(root) for path in root.glob(pattern)))

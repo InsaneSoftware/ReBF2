@@ -26,6 +26,8 @@ From the extracted folder, run:
 ./play.sh
 ```
 
+See [Local multiplayer](docs/lan.md) for Create Local and Join Local.
+
 ## How to Build
 
 The [C/C++ source snapshot](generated/client/src/) is included. Building requires Python 3.9+ and the Emscripten SDK (tested with 6.0.0). No game installation, EXE, DLL, or runtime memory images are required to compile.
