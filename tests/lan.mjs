@@ -12,7 +12,7 @@ function endpoint(seat){
     const fd=call('socket',2,2,17)
     put(100,2);view.setUint16(102,29900)
     assert.equal(call('bind',fd,100,16),0)
-    return {lan,call,fd,get,put,view,guest,send(addr,bytes){
+    return {lan,call,dispatch,fd,get,put,view,guest,send(addr,bytes){
         put(104,addr);guest.set(bytes,512)
         return call('sendto',fd,512,bytes.length,0,100,16)
     },read(n){
@@ -45,3 +45,30 @@ assert.deepEqual([...a.read(1)],[9])
 assert.equal(a.call('closesocket',a.fd),0)
 assert.equal(a.read(1),-1)
 assert.equal(a.get(52),10038)
+
+// An empty read set returns the requested wait to the guest scheduler.
+b.put(200,1);b.put(204,b.fd);b.put(220,0);b.put(224,25000)
+const ready=b.dispatch('select',i=>[0,200,0,0,220][i])
+assert.equal(ready.value,0)
+assert.equal(ready.delay,25)
+assert.equal(b.get(200),0)
+
+// Duplicated and truncated fragments must not produce a partial game packet.
+const large=new Uint8Array(1042).fill(42)
+a.lan.send(29900,29900,large)
+const [first,last]=wire.splice(0)
+b.lan.accept(first)
+b.lan.accept(first)
+b.lan.accept(first.slice(0,25))
+assert.equal(b.read(2048),-1)
+b.lan.accept(last)
+assert.deepEqual(b.read(2048),large)
+
+// A full receive queue drops new datagrams and preserves the oldest ones.
+for(let i=0;i<257;i++)b.lan.receive(29900,29900,Uint8Array.of(i))
+for(let i=0;i<256;i++)assert.deepEqual([...b.read(1)],[i])
+assert.equal(b.read(1),-1)
+assert.equal(b.call('closesocket',b.fd),0)
+b.lan.receive(29900,29900,Uint8Array.of(1))
+assert.equal(b.read(1),-1)
+assert.equal(b.get(52),10038)
