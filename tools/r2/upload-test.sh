@@ -1,5 +1,5 @@
 #!/bin/sh
-# Publish one client and one resource pack. Never sync or purge the bucket.
+# Publish only R2 assets. ReBF2.html and scripts ship with the main site. Never sync or purge the bucket.
 set -eu
 root=build/r2/site
 target=resource3:resource3/game/bf2
@@ -17,7 +17,10 @@ for name in bf2fx codec; do
         --metadata-set content-encoding=br
     rclone lsjson --stat --metadata "$target/client/$name.wasm" | grep -q '"content-encoding": "br"'
 done
-upload copy "$root/" "$target/" --transfers 6 \
-    --exclude '/client/bf2fx.wasm*' --exclude '/client/codec.wasm*' --exclude '/index.html'
-upload copyto "$root/index.html" "$target/index.html"
-echo "https://retrogamingsiteresource2.dpdns.org/game/bf2/index.html"
+# Keep this allowlist narrow even when the local export contains a full site.
+for file in client/vertex.wasm client/zstd.wasm client/ZSTD-LICENSE licenses/recomp-kit-NOTICE.txt licenses/recomp-kit.txt \
+            licenses/v86-source.txt licenses/v86.txt licenses/zlib.txt; do
+    upload copyto "$root/$file" "$target/$file"
+done
+upload copyto "$root/client/pack.json" "$target/client/pack.json"
+echo "R2 assets uploaded. Deploy ReBF2.html separately on the main site."
