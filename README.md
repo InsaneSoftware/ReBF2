@@ -5,7 +5,7 @@ A static recompilation of Battlefield 2 to WASM.
 ## How to Run
 
 1. Install Node.js 22 or newer and Chrome with WebGPU support.
-2. Download [ReBF2-wasm.zip](https://github.com/MapleRecompile/ReBF2/releases/latest/download/ReBF2-wasm.zip) from [Releases](https://github.com/MapleRecompile/ReBF2/releases) and extract the whole archive into an empty folder.
+2. Download ReBF2-wasm.zip from [Releases](https://github.com/MapleRecompile/ReBF2/releases).
 3. Copy the following items from your Battlefield 2 1.50 installation into the `bf2/` folder next to `play.sh`. Keep the original directories and leave resource ZIPs compressed.
 
 ```text
@@ -25,8 +25,6 @@ From the extracted folder, run:
 ```sh
 ./play.sh
 ```
-
-To use an existing installation instead of copying files, run `BF2_GAME="/path/to/Battlefield 2" ./play.sh`.
 
 ## How to Build
 
