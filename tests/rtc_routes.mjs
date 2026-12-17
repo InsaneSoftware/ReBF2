@@ -64,3 +64,19 @@ try{
     host.close()
     for(const client of visitors)client.close()
 }
+
+// A host can enable LAN after login without exposing the offline VM to peers.
+let switchLan
+const dynamic=offline({attachLan:attach=>{switchLan=attach},handles:new Map(),teb:0,
+    guest,view,get,put,next:()=>2})
+const callHost=(name,...args)=>dynamic(name,i=>args[i]).value
+const socket=callHost('socket',2,2,17)
+put(104,0xffffffff)
+const broadcast=()=>callHost('sendto',socket,512,1,0,100,16)
+assert.equal(broadcast(),-1)
+switchLan(host)
+assert.equal(broadcast(),1)
+switchLan(null)
+assert.equal(broadcast(),-1)
+const {playerName}=await import('../web/profiles.mjs')
+assert.equal(new Set(Array.from({length:64},(_,i)=>playerName(i?i+1:undefined))).size,64)

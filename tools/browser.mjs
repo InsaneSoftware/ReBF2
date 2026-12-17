@@ -7,6 +7,7 @@ import {startupRanges,scriptRanges} from '../web/asset_cache.mjs'
 import {optionNames} from '../web/profiles.mjs'
 import {output} from '../web/audio.mjs'
 import {omanControl} from './oman_control.mjs'
+import {tabCandidate as candidate} from '../web/internet_tab.mjs'
 import {menuInput,canvasPointer,captureMouse} from './menu_input.mjs'
 import {gzipSync} from 'node:zlib'
 import {rawTrace} from './trace.mjs'
@@ -173,6 +174,8 @@ const server=createServer(async(req,res)=>{
         #shaderStatus{position:fixed;bottom:0;left:50%;transform:translateX(-50%);pointer-events:none;
             font:bold 2vh/4vh sans-serif;color:#ffca26;background:#111e;padding:0 1em;white-space:nowrap}
         </style>`:''}<canvas id="view"></canvas><pre id="out">Loading Worker</pre><div id="shaderStatus"></div><script>
+        ;(async()=>{
+        const view=document.getElementById('view'),out=document.getElementById('out')
         let shaderTimer
         const w=new Worker('worker.mjs',{type:'module'})
         const localRoom=${JSON.stringify(room)}
@@ -220,8 +223,11 @@ const server=createServer(async(req,res)=>{
                 })
             }
         }
+        const local=${interactive}&&!localRoom&&!joining?(await import('./rtc_menu.mjs')).localMenu(view,w):null
+        const visitor=await local?.resume()
+        const candidate=(${candidate.toString()})
         const canvas=view.transferControlToOffscreen()
-        w.postMessage({canvas,mapTest:${!!mapTest},missingPreviews:${JSON.stringify(previews?.missing||[])},room:localRoom||joining,netTrace:${process.argv.includes('--net-trace')},useEffects:${!!effects},prefetch:${process.env.BF2_PREFETCH!=='0'},threadedGPU:${threadedGPU},play:${interactive},benchmark:${benchmark},profileClock:${profileClock},sampleWorker:${sampleWorker},splitLoading:${process.argv.includes('--split-loading')},profileCPU:${process.argv.includes('--profile-cpu')},profileTime:${costProfile||process.argv.includes('--profile-time')},costProfile:${costProfile},sceneCapture:${sceneCapture},continueAfterCapture:${spawnTest},audioEnabled:${offlineAudio||process.argv.includes('--audio')},longRun:${interactive||control},control:${control},oman:${process.argv.includes('--oman')},beforeReload:${reloadTest}&&!previous,account:${!!omanTest||process.argv.includes('--account')},frameLimit:${frameLimit},d3dx:${process.env.BF2_D3DX==='1'},replayMode:${replay},smoke:${process.argv.includes('--gpu-test')}},[canvas])
+        w.postMessage({canvas,mapTest:${!!mapTest},missingPreviews:${JSON.stringify(previews?.missing||[])},room:localRoom||visitor||joining,netTrace:${process.argv.includes('--net-trace')},useEffects:${!!effects},prefetch:${process.env.BF2_PREFETCH!=='0'},threadedGPU:${threadedGPU},play:${interactive},benchmark:${benchmark},profileClock:${profileClock},sampleWorker:${sampleWorker},splitLoading:${process.argv.includes('--split-loading')},profileCPU:${process.argv.includes('--profile-cpu')},profileTime:${costProfile||process.argv.includes('--profile-time')},costProfile:${costProfile},sceneCapture:${sceneCapture},continueAfterCapture:${spawnTest},audioEnabled:${offlineAudio||process.argv.includes('--audio')},longRun:${interactive||control},control:${control},oman:${process.argv.includes('--oman')},beforeReload:${reloadTest}&&!previous,account:${!!omanTest||process.argv.includes('--account')},frameLimit:${frameLimit},d3dx:${process.env.BF2_D3DX==='1'},replayMode:${replay},smoke:${process.argv.includes('--gpu-test')}},visitor?[canvas,visitor.port]:[canvas])
         const targets=previous?${JSON.stringify(afterClicks)}:${JSON.stringify(clicks)}
         const script=(${menuInput.toString()})(view,targets)
         function frame(data){
@@ -230,6 +236,7 @@ const server=createServer(async(req,res)=>{
             script.frame(data)
         }
         async function done(data){
+            local?.stop()
             if(offline){render();data.offlineAudio=await rendered}
             if(script.actions.length)data.actions=script.actions
             if(${reloadTest}&&!previous&&!data.error&&(data.frames?.length||data.gpu?.stats?.presents)){
@@ -282,9 +289,7 @@ const server=createServer(async(req,res)=>{
                     if(type==='mousedown')view.focus()
                     if(e.cancelable)e.preventDefault()
                     const point=pointer(e)
-                    const tabCandidate=type==='mousedown'&&e.button===0&&!document.pointerLockElement&&
-                        point.x*800/view.width>=5&&point.x*800/view.width<=130&&
-                        point.y*600/view.height>=35&&point.y*600/view.height<=60?[view.width,view.height]:undefined
+                    const tabCandidate=candidate(e,point,view,!!local&&!visitor)
                     w.postMessage({type,tabCandidate,code:e.code,key:e.key,keyCode:e.keyCode,button:e.button,...point,
                         wheel:type==='wheel'?-120*Math.sign(e.deltaY):0})
                 },{passive:false})
@@ -298,6 +303,7 @@ const server=createServer(async(req,res)=>{
                 clearTimeout(shaderTimer)
                 shaderTimer=setTimeout(()=>shaderStatus.textContent='',2500)
             }
+            else if(data.localTab)local?.open(data.localTab)
             else if(data.internet)openInternet()
             else if('relative' in data)setRelative?.(data.relative)
             else if(data.sound)sound(data.sound)
@@ -305,7 +311,8 @@ const server=createServer(async(req,res)=>{
             else if(data.frame)frame(data.frame)
             else done(data)
         }
-        w.onerror=e=>done({error:e.message})</script>`)
+        w.onerror=e=>done({error:e.message})
+        })().catch(e=>document.getElementById('out').textContent=String(e))</script>`)
     }else if(path==='first-present'&&req.method==='POST'){
         firstFrameMs??=performance.now()-launchTime
         res.end()
@@ -467,7 +474,7 @@ const server=createServer(async(req,res)=>{
         if(range&&process.env.BF2_LOG_RANGES==='1')console.error('asset-range',...range.slice(1))
         if(range){try{return res.end(catalogue.read(...range.slice(1).map(Number)))}catch{return res.writeHead(416).end()}}
         const gpu=scripts.find(name=>path==='gpu/'+name+'.js')
-        const file=profileTest&&path==='profile-worker.mjs'?'tests/profile-worker.mjs':gpu?'web/gpu/'+gpu+'.js':['internet_tab.mjs','internet_menu.mjs','directory.mjs','map_previews.mjs','wisp.mjs','lan.mjs','effects.mjs','render_queue.mjs','render_worker.mjs','asset_cache.mjs','archive_pages.mjs','archive_prefetch.mjs','archive_worker.mjs','scene_capture.mjs','timing.mjs','audio.mjs','strings.mjs','codec.mjs','threads.mjs','offline.mjs','profiles.mjs','input.mjs','replay.mjs','gpu.mjs','d3d9.mjs',"files.mjs",'boot.mjs','worker.mjs'].includes(path)?'web/'+path:
+        const file=profileTest&&path==='profile-worker.mjs'?'tests/profile-worker.mjs':gpu?'web/gpu/'+gpu+'.js':['rtc_menu.mjs','rtc_room.mjs','rtc.mjs','internet_tab.mjs','internet_menu.mjs','directory.mjs','map_previews.mjs','wisp.mjs','lan.mjs','effects.mjs','render_queue.mjs','render_worker.mjs','asset_cache.mjs','archive_pages.mjs','archive_prefetch.mjs','archive_worker.mjs','scene_capture.mjs','timing.mjs','audio.mjs','strings.mjs','codec.mjs','threads.mjs','offline.mjs','profiles.mjs','input.mjs','replay.mjs','gpu.mjs','d3d9.mjs',"files.mjs",'boot.mjs','worker.mjs'].includes(path)?'web/'+path:
           ['codec.wasm','vertex.wasm','bf2.wasm','bf2fx.wasm'].includes(path)?webRoot+'/'+path:null;
         if(!file){res.writeHead(404).end();return}
         res.setHeader('Content-Type',path.endsWith('js')?'text/javascript':path.endsWith('.wasm')?'application/wasm':'application/octet-stream')

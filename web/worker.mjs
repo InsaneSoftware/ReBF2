@@ -3,12 +3,14 @@ import {archivePrefetch} from './archive_prefetch.mjs'
 import {assetReader} from './asset_cache.mjs'
 import {timing,clockBursts} from './timing.mjs'
 import {profiles,localAccount,keepOptions} from './profiles.mjs'
+import {hostLan,rtcLan} from './rtc.mjs'
 import {internetTab} from './internet_tab.mjs'
 import {load} from './boot.mjs'
 import {initialize} from './gpu.mjs'
 self.onmessage=async ({data:{canvas,room,packed,missingPreviews,mapTest,netTrace,threadedGPU,useEffects,prefetch=true,play,benchmark,profileClock,sampleWorker,splitLoading,profileCPU,profileTime,costProfile,sceneCapture,continueAfterCapture,smoke,replayMode,d3dx,frameLimit,account,beforeReload,oman,control,longRun,audioEnabled}})=>{
 try {
-    const lan=room?.internet?await (await import('./wisp.mjs')).connectWisp(room.internet,room.relay,
+    let attachLan
+    const lan=room?.rtc?rtcLan(room.seat,room.port):room?.internet?await (await import('./wisp.mjs')).connectWisp(room.internet,room.relay,
         reason=>postMessage({joinError:reason})):room?await (await import('./lan.mjs')).connectRoom(room):null
     const profile=profileCPU||profileTime?{time:!!profileTime,cost:!!costProfile,reads:0,bytes:0,readMs:0}:undefined
     const started=performance.now()
@@ -87,7 +89,7 @@ try {
         return
     }
     const frames=[]
-    const tab=internetTab(e=>vm.receive(e),()=>postMessage({internet:true}))
+    const tab=internetTab(e=>vm.receive(e),kind=>postMessage(kind==='internet'?{internet:true}:{localTab:kind}))
     let cursor
     if(frameLimit||control){
         const command=gpu.command
@@ -273,7 +275,7 @@ try {
         return false
     }:null
     const cachedEffects=useEffects?effectCache(play?count=>postMessage({shaderWrites:count}):null,remote?.derived):null
-    const store=await profiles(room?.internet?'internet-bravo':'offline')
+    const store=await profiles(room?.internet?'internet-bravo':room?.rtc?'rtc-'+room.seat:'offline')
     const list=pack?.list??await (await fetch("./index")).json()
     const previews=pack?await remote.previews(pack):null
     if(pack){
@@ -287,7 +289,7 @@ try {
         const bytes=new Uint8Array(await res.arrayBuffer())
         if(!res.ok||!bytes.length||bytes.length!==list[i].size)throw Error('invalid BF2 control bindings')
         await localAccount(store,bytes,room?.seat)
-        if(!pack&&play&&(!room||room.internet&&room.fromMenu))await keepOptions(store)
+        if(!pack&&play&&(!room||room.rtc||room.internet&&room.fromMenu))await keepOptions(store)
     }
     async function settings(){
         const result={}
@@ -355,14 +357,29 @@ try {
     const effects=await cachedEffects
     if(effects)startup.effects=effects.stats
     const network=netTrace?{}:undefined
+    const runtimeOptions={gpu,lan,attachLan:fn=>{attachLan=fn},
+        join:room?.seat===2&&room.join,network,profile,compiled,clockBursts:bursts,d3dx,frame,oman,
+        control,longRun,profiles:store,audio:audioEnabled?sound=>postMessage({sound}):null}
     const vm=await load(async path=>{
         const response=await fetch(moduleURL(path))
         if(!response.ok)throw Error(path+' '+response.status)
         return new Uint8Array(await response.arrayBuffer())
-    },{list,read,effects},{gpu,lan,join:room?.seat===2&&room.join,network,profile,compiled,clockBursts:bursts,d3dx,frame,oman,longRun,profiles:store,audio:audioEnabled?sound=>postMessage({sound}):null})
+    },{list,read,effects},runtimeOptions)
     let audioRate=0
     self.onmessage=({data})=>{
-        if(data.type==='audioReady')audioRate=data.sampleRate
+        if(data.type==='rtcHost'&&!room){
+            if(!runtimeOptions.lan){
+                runtimeOptions.lan=hostLan()
+                attachLan(runtimeOptions.lan)
+            }
+            if(data.port)runtimeOptions.lan.attach(data.seat,data.port)
+            else if(data.seat)runtimeOptions.lan.detach(data.seat)
+            else if(data.close){
+                runtimeOptions.lan.close()
+                runtimeOptions.lan=null
+                attachLan(null)
+            }
+        }else if(data.type==='audioReady')audioRate=data.sampleRate
         else if(data.type==='pointerEscape'){
             // Chrome can consume Esc when unlocking. BF2 can skip an input poll across a Present.
             if(play&&vm.wantsPointerLock()&&!escapeFrames){
@@ -386,7 +403,7 @@ try {
     await effects?.flush()
     const saved=await settings()
     store.close()
-    lan?.close()
+    runtimeOptions.lan?.close()
     postMessage({gpu:await gpu.verify(),network,profile,startup,benchResult,timing:control||frameLimit?times.report():undefined,browser:navigator.userAgent,frames,initial,saved,audioRate,calls:vm.calls,records:vm.records,imports:vm.imports,elapsed:vm.elapsed()})
 } catch(e){postMessage({error:String(e),stack:e.stack})}
 }

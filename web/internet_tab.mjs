@@ -1,5 +1,14 @@
-// The offline profile would show NOT ONLINE. Only intercept the first
-// subtab of the five-tab Multiplayer screen, never other BF2 menus.
+// Only classify left clicks in the Multiplayer subtab strip. The Worker
+// verifies the rendered page before taking any action.
+export function tabCandidate(e,point,view,local){
+    if(e.type!=='mousedown'||e.button!==0||document.pointerLockElement)return
+    const x=point.x*800/view.width,y=point.y*600/view.height
+    if(!(y>=35&&y<=60))return
+    const tab=x>=5&&x<=130?'internet':local&&x>=137&&x<=263?'join':
+        local&&x>=270&&x<=396?'create':null
+    if(tab)return [view.width,view.height,tab]
+}
+
 export function multiplayerTabs(bytes,w,h){
     if(bytes.length!==w*h*4)return false
     function gold(left,right){
@@ -14,18 +23,22 @@ export function multiplayerTabs(bytes,w,h){
 }
 
 export function internetTab(receive,open){
-    let pending,swallow=false
+    let pending,local,swallow=false
     return {
         get pending(){return !!pending},
         input(e){
             if(pending){pending.push(e);return}
             if(e.type==='mouseup'&&e.button===0&&swallow){swallow=false;return}
-            if(e.type==='blur'||e.type==='mousedown')swallow=false
+            if(e.type==='blur'||e.type==='mousedown'){swallow=false;local=null}
             if(e.type==='mousedown'&&e.button===0&&e.tabCandidate){
                 pending=[e]
                 return
             }
             receive(e)
+            if(local&&e.type==='mouseup'&&e.button===0){
+                open(local)
+                local=null
+            }
         },
         async check(gpu,ex){
             if(!pending)return
@@ -38,8 +51,13 @@ export function internetTab(receive,open){
             }catch{/* A lost surface must never block the native menu. */}
             const queue=pending
             pending=null
-            if(match){swallow=true;open()}
-            else receive(click)
+            const kind=click.tabCandidate[2]||'internet'
+            if(match&&kind==='internet'){swallow=true;open(kind)}
+            else{
+                // Keep original tab selection and native mouse-up handling.
+                receive(click)
+                if(match)local=kind
+            }
             for(const e of queue.slice(1))this.input(e)
         }
     }

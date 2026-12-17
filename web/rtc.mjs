@@ -27,7 +27,7 @@ export function rtcLan(seat,port,peer){
 }
 
 // Exchange one complete SDP per direction, also usable without a server.
-export function localPeer(host,connected,failed){
+export function localPeer(offerer,connected,failed){
     const pc=new RTCPeerConnection({iceServers:[]})
     const channel=pc.createDataChannel('bf2-lan-v1',{
         negotiated:true,id:0,ordered:false,maxRetransmits:0
@@ -74,15 +74,15 @@ export function localPeer(host,connected,failed){
         if(closed||typeof text!=='string'||text.length>24576)throw Error('Invalid pairing text.')
         let value
         try{value=JSON.parse(atob(text.trim()))}catch{throw Error('Paste the complete pairing text.')}
-        const type=host?'answer':'offer'
+        const type=offerer?'answer':'offer'
         if(value?.type!==type||typeof value.sdp!=='string'||!value.sdp.includes('webrtc-datachannel')||
             /^m=(?!application )/m.test(value.sdp))throw Error('Expected a BF2 '+type+'.')
         await pc.setRemoteDescription({type,sdp:value.sdp})
-        if(host)timer=setTimeout(fail,30000)
+        if(offerer)timer=setTimeout(fail,30000)
     }
     async function describe(offer){
-        if(!host)await remote(offer)
-        await pc.setLocalDescription(host?await pc.createOffer():await pc.createAnswer())
+        if(!offerer)await remote(offer)
+        await pc.setLocalDescription(offerer?await pc.createOffer():await pc.createAnswer())
         if(closed)throw Error('Pairing cancelled.')
         if(pc.iceGatheringState!=='complete')await new Promise((resolve,reject)=>{
             const finish=()=>{

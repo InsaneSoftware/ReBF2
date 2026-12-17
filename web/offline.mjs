@@ -1,5 +1,5 @@
 // In-memory IPv4 datagrams. No access to host DNS or network devices.
-export function offline({lan,trace,guest,view,get,put,str,handles,alloc,teb,next}){
+export function offline({lan,attachLan,trace,guest,view,get,put,str,handles,alloc,teb,next}){
     const loop=0x0100007f
     const ipv4=name=>{
         const octets=name.split('.')
@@ -15,7 +15,13 @@ export function offline({lan,trace,guest,view,get,put,str,handles,alloc,teb,next
         }
     }
     const reachable=addr=>lan&&(lan.hasPeer?lan.hasPeer(addr):addr===lan.peer)
-    if(lan)lan.receive=(port,dest,bytes,source=lan.peer)=>deliver(port,dest,bytes,source)
+    function attach(next){
+        if(lan)lan.receive=undefined
+        lan=next
+        if(lan)lan.receive=(port,dest,bytes,source=lan.peer)=>deliver(port,dest,bytes,source)
+    }
+    attach(lan)
+    attachLan?.(attach)
     if(!trace)return dispatch
     // Bounded metadata only. Never record player data or packet bodies.
     let rows=0

@@ -1,3 +1,5 @@
+import {localMenu} from './client/rtc_menu.mjs'
+import {tabCandidate as candidate} from './client/internet_tab.mjs'
 import {output} from './client/audio.mjs'
 import {canvasPointer,captureMouse} from './client/menu_input.mjs'
 import {playFailure} from './client/play_failure.mjs'
@@ -68,12 +70,15 @@ async function start(){
         if(joining&&e.code==='F8'){e.preventDefault();returnToList('Connection cancelled')}
     })
 
+    const local=joining?null:localMenu(view,w)
+    const visitor=await local?.resume()
     const audioOut=output()
     const canvas=view.transferControlToOffscreen()
-    w.postMessage({canvas,room:joining,threadedGPU:true,play:true,account:true,
-        useEffects:true,longRun:true,audioEnabled:true,d3dx:true,packed:true},[canvas])
+    w.postMessage({canvas,room:visitor||joining,threadedGPU:true,play:true,account:true,
+        useEffects:true,longRun:true,audioEnabled:true,d3dx:true,packed:true},visitor?[canvas,visitor.port]:[canvas])
     function done(data){
         setRelative?.(false)
+        local?.stop()
         w.terminate()
         out.textContent=''
         shaderStatus.textContent=''
@@ -114,9 +119,7 @@ async function start(){
                 if(type==='mousedown')view.focus()
                 if(e.cancelable)e.preventDefault()
                 const point=pointer(e)
-                const tabCandidate=type==='mousedown'&&e.button===0&&!document.pointerLockElement&&
-                    point.x*800/view.width>=5&&point.x*800/view.width<=130&&
-                    point.y*600/view.height>=35&&point.y*600/view.height<=60?[view.width,view.height]:undefined
+                const tabCandidate=candidate(e,point,view,!!local&&!visitor)
                 w.postMessage({type,tabCandidate,code:e.code,key:e.key,keyCode:e.keyCode,button:e.button,...point,
                     wheel:type==='wheel'?-120*Math.sign(e.deltaY):0})
             },{passive:false})
@@ -131,6 +134,7 @@ async function start(){
             clearTimeout(shaderTimer)
             shaderTimer=setTimeout(()=>shaderStatus.textContent='',2500)
         }
+        else if(data.localTab)local?.open(data.localTab)
         else if(data.internet)openInternet()
         else if('relative' in data)setRelative?.(data.relative)
         else if(data.sound)audioOut.receive(data.sound)

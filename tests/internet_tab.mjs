@@ -22,3 +22,25 @@ assert.equal(match(),false)
 tab.input(down);await tab.check(gpu);tab.input(up)
 assert.deepEqual(events,['mousedown','mouseup'])
 assert.equal(opens,1)
+
+const {tabCandidate}=await import('../web/internet_tab.mjs')
+globalThis.document={pointerLockElement:null}
+for(const [width,height] of [[800,600],[1920,1080]]){
+    const select=(x,enabled=true)=>tabCandidate(down,{x:x*width/800,y:47*height/600},{width,height},enabled)
+    assert.equal(select(67)[2],'internet')
+    assert.equal(select(200)[2],'join')
+    assert.equal(select(333)[2],'create')
+    assert.equal(select(333,false),undefined)
+    assert.equal(select(465),undefined)
+}
+bytes.fill(0)
+for(const x of [67,200,334,467,600])draw(x)
+for(const kind of ['join','create']){
+    const log=[]
+    const local=internetTab(e=>log.push(e.type),k=>log.push(k))
+    local.input({...down,tabCandidate:[800,600,kind]})
+    await local.check(gpu)
+    assert.deepEqual(log,['mousedown'])
+    local.input(up)
+    assert.deepEqual(log,['mousedown','mouseup',kind])
+}
