@@ -6,7 +6,7 @@ import {profiles,localAccount,keepOptions} from './profiles.mjs'
 import {internetTab} from './internet_tab.mjs'
 import {load} from './boot.mjs'
 import {initialize} from './gpu.mjs'
-self.onmessage=async ({data:{canvas,room,missingPreviews,mapTest,netTrace,threadedGPU,useEffects,prefetch=true,play,benchmark,profileClock,sampleWorker,splitLoading,profileCPU,profileTime,costProfile,sceneCapture,continueAfterCapture,smoke,replayMode,d3dx,frameLimit,account,beforeReload,oman,control,longRun,audioEnabled}})=>{
+self.onmessage=async ({data:{canvas,room,packed,missingPreviews,mapTest,netTrace,threadedGPU,useEffects,prefetch=true,play,benchmark,profileClock,sampleWorker,splitLoading,profileCPU,profileTime,costProfile,sceneCapture,continueAfterCapture,smoke,replayMode,d3dx,frameLimit,account,beforeReload,oman,control,longRun,audioEnabled}})=>{
 try {
     const lan=room?.internet?await (await import('./wisp.mjs')).connectWisp(room.internet,room.relay,
         reason=>postMessage({joinError:reason})):room?await (await import('./lan.mjs')).connectRoom(room):null
@@ -17,7 +17,9 @@ try {
     // Overlap immutable asset reads with compilation. Never hold up
     // startup if the optional bundle is absent, slow or incomplete.
     let seed
-    if(d3dx&&!smoke&&!replayMode){
+    const remote=packed?await import('./packed.mjs'):null
+    const opening=remote?.openPack()
+    if(!packed&&d3dx&&!smoke&&!replayMode){
         fetch('./startup-assets').then(async response=>{
             if(response.ok){
                 const bytes=new Uint8Array(await response.arrayBuffer())
@@ -35,11 +37,11 @@ try {
         return module
     }
     let capture
-    const [gpu,compiled]=await Promise.all([
+    const [gpu,compiled,pack]=await Promise.all([
         threadedGPU&&!sceneCapture&&!smoke&&!replayMode?
             import('./render_queue.mjs').then(m=>m.threaded(canvas,profile)):
         initialize(canvas,sceneCapture?{record(name,data){capture?.record(name,data)}}:null),
-        compile()
+        compile(),opening
     ])
     if(sceneCapture){
         const module=await import('./scene_capture.mjs')
@@ -267,17 +269,22 @@ try {
         await yieldInput()
         return false
     }:null
-    const cachedEffects=useEffects?effectCache(play?count=>postMessage({shaderWrites:count}):null):null
+    const cachedEffects=useEffects?effectCache(play?count=>postMessage({shaderWrites:count}):null,remote?.derived):null
     const store=await profiles(room?.internet?'internet-bravo':'offline')
-    const list=await (await fetch("./index")).json()
+    const list=pack?.list??await (await fetch("./index")).json()
+    const previews=pack?await remote.previews(pack):null
+    if(pack){
+        seed=pack.seed
+        missingPreviews=previews.missing
+    }
     if(account){
         const i=list.findIndex(f=>f.path.toLowerCase()==='mods/bf2/settings/controls.con')
         if(i<0)throw Error('missing BF2 control bindings')
-        const res=await fetch('./asset-'+i+'-0-'+list[i].size)
+        const res=pack?new Response(await pack.asyncRead([[i,0,list[i].size]])):await fetch('./asset-'+i+'-0-'+list[i].size)
         const bytes=new Uint8Array(await res.arrayBuffer())
         if(!res.ok||!bytes.length||bytes.length!==list[i].size)throw Error('invalid BF2 control bindings')
         await localAccount(store,bytes,room?.seat)
-        if(play&&(!room||room.internet&&room.fromMenu))await keepOptions(store)
+        if(!pack&&play&&(!room||room.internet&&room.fromMenu))await keepOptions(store)
     }
     async function settings(){
         const result={}
@@ -305,6 +312,7 @@ try {
     }
     const ahead={scheduled:0,bytes:0,hits:0,served:0,waitMs:0}
     function readPages(i,pages){
+        if(pack)return pack.read(pages.map(p=>[i,p*262144,262144]),pages.length*262144)
         const bytes=requestAsset("asset-pages-"+i+"-"+pages.join("-"),pages.length*262144)
         if(demand)demand.pageBatches=(demand.pageBatches||0)+1
         return bytes
@@ -313,23 +321,29 @@ try {
     if(missingPreviews?.length){
         const {previewRecorder}=await import('./map_previews.mjs')
         gpu.preview=previewRecorder(missingPreviews,(i,body)=>{
+            if(previews)return previews.save(i,body).catch(()=>{})
             fetch('./map-mips-'+i,{method:'POST',body}).catch(()=>{})
         })
     }
     const read=assetReader(list,(i,start,n)=>{
         gpu.preview?.read(i)
+        const preview=previews?.loaded.get(i)
+        if(preview)return preview.subarray(start,start+n)
+        if(pack)return pack.read([[i,start,n]],n)
         return requestAsset("asset-"+i+"-"+start+"-"+n,n)
     },
         undefined,seed,(i,pages)=>batch(i,pages))
     function warmObjects(){
         if(d3dx&&prefetch&&self.crossOriginIsolated&&batch===readPages)
-            batch=archivePrefetch(list,readPages,benchmark?ahead:null)
+            batch=archivePrefetch(list,readPages,benchmark?ahead:null,pack?.prefetch)
         if(d3dx&&prefetch)read.warmScripts(async ()=>{
+            if(pack)return pack.asyncRead()
             const response=await fetch('./match-scripts')
             if(!response.ok)throw Error('script prefetch failed')
             return new Uint8Array(await response.arrayBuffer())
         }).then(bytes=>{startup.scriptBytes=bytes})
         if(d3dx)read.warmObjects(async (i,start,n)=>{
+            if(pack)return pack.asyncRead([[i,start,n]])
             const response=await fetch('asset-'+i+'-'+start+'-'+n)
             if(!response.ok)throw Error('prefetch failed')
             return new Uint8Array(await response.arrayBuffer())

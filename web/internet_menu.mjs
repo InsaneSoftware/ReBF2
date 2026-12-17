@@ -2,7 +2,7 @@ import {directory,results,favoriteIds} from './directory.mjs'
 
 import {publicIPv4,relayURL} from './wisp.mjs'
 
-export function internetMenu(view,forward,persist,join,restore){
+export function internetMenu(view,forward,persist,join,restore,request=fetch){
     const panel=document.createElement('section')
     panel.id='internet'
     panel.hidden=true
@@ -123,7 +123,7 @@ export function internetMenu(view,forward,persist,join,restore){
             let failed=false
             try{
                 if(persist){
-                    const response=await fetch('./internet-favorites',{method:'POST',body:JSON.stringify([...next])})
+                    const response=await request('./internet-favorites',{method:'POST',body:JSON.stringify([...next])})
                     if(!response.ok)throw Error()
                 }
                 options.favorites=next
@@ -187,7 +187,7 @@ export function internetMenu(view,forward,persist,join,restore){
         selected=null
         paint()
     }
-    if(persist)fetch('./internet-favorites').then(r=>{
+    if(persist)request('./internet-favorites').then(r=>{
         if(!r.ok)throw Error()
         return r.json()
     }).then(data=>{

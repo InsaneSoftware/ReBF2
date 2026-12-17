@@ -31,12 +31,12 @@ export function unpack(data){
     if(pos!==data.length)throw Error('incomplete shader table')
     return entries
 }
-export async function effectCache(onProgress){
+export async function effectCache(onProgress,request=fetch){
     let lastWrite=0,burstStart=0,reported=0
     let modified,entries=new Map(),dirty=false,timer,checkpoint,pending=Promise.resolve()
     const stats={restored:0,bytes:0,readFiles:0,readBytes:0,writes:0,errors:0}
     try{
-        const res=await fetch('./effects')
+        const res=await request('./effects')
         if(res.ok&&res.status!==204){
             const bytes=new Uint8Array(await res.arrayBuffer())
             entries=unpack(bytes)
@@ -52,7 +52,7 @@ export async function effectCache(onProgress){
         if(dirty){
             dirty=false
             pending=pending.then(async()=>{
-                const res=await fetch('./effects',{method:'POST',body:pack(entries)})
+                const res=await request('./effects',{method:'POST',body:pack(entries)})
                 if(!res.ok)throw Error('shader cache save failed')
             }).catch(()=>{stats.errors++})
         }

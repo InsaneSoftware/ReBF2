@@ -16,3 +16,7 @@ for(const name of ['bf2fx','vertex','codec']){
     if(name==='bf2fx')writeFileSync(client+'/'+path+'.br',brotliCompressSync(readFileSync(client+'/'+path),
         {params:{[constants.BROTLI_PARAM_QUALITY]:5}}))
 }
+const decoder=process.env.ZSTD_CLIENT||'../retro-gaming-site/remaple/client'
+for(const name of ['zstd.mjs','zstd.wasm','ZSTD-LICENSE'])copyFileSync(decoder+'/'+name,client+'/'+name)
+for(const name of ['io','index','packed'])copyFileSync('tools/r2/'+name+'.mjs',client+'/'+name+'.mjs')
+copyFileSync('build/r2/bf2.assets.json',client+'/pack.json')

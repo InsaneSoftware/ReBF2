@@ -7,6 +7,11 @@ const shaderStatus=document.querySelector('#shaderStatus')
 async function start(){
     if(!crossOriginIsolated)throw Error('Cross-origin isolation is required')
     if(!navigator.gpu)throw Error('WebGPU is required')
+    async function favorites(path,options){
+        const key='bf2-favorites'
+        if(options)localStorage.setItem(key,options.body)
+        return new Response(localStorage.getItem(key)||'[]')
+    }
     let shaderTimer
     const w=new Worker('./client/worker.mjs',{type:'module'})
     const joining=JSON.parse(sessionStorage.getItem('joining'))
@@ -57,7 +62,7 @@ async function start(){
         const pointer=canvasPointer(view)
         openInternet=async()=>{
             const {internetMenu}=await import('./client/internet_menu.mjs')
-            openInternet=internetMenu(view,e=>w.postMessage({type:'mousemove',...pointer(e)}),true,joinServer,restore)
+            openInternet=internetMenu(view,e=>w.postMessage({type:'mousemove',...pointer(e)}),true,joinServer,restore,favorites)
             openInternet()
         }
         setRelative=captureMouse(view,event=>w.postMessage(event))

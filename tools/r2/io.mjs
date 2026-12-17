@@ -1,0 +1,139 @@
+// One producer owns network requests, OPFS and the Zstd workspace.
+// Only the guest Worker waits synchronously. All writes publish status last.
+import decoder from './zstd.mjs'
+import {validate,page} from './index.mjs'
+import {startupRanges,scriptRanges} from './asset_cache.mjs'
+
+const meta=await (await fetch('./pack.json')).json()
+const url=new URL('../../../assets/'+meta.hash+'/bf2.assets',import.meta.url)
+const sha=async data=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',data)),
+    b=>b.toString(16).padStart(2,'0')).join('')
+async function range(start,end){
+    if(!Number.isSafeInteger(start)||!Number.isSafeInteger(end)||start<0||end>meta.size||
+        end<=start||end-start>8388608)throw Error('invalid pack range')
+    const response=await fetch(url,{headers:{Range:'bytes='+start+'-'+(end-1)},signal:AbortSignal.timeout(30000)})
+    if(response.status!==206||response.headers.get('content-range')!=='bytes '+start+'-'+(end-1)+'/'+meta.size){
+        await response.body?.cancel()
+        throw Error('Expected byte range, HTTP '+response.status)
+    }
+    const bytes=new Uint8Array(await response.arrayBuffer())
+    if(bytes.length!==end-start)throw Error('short asset response')
+    return bytes
+}
+let dir
+try{
+    const root=await navigator.storage.getDirectory()
+    dir=await root.getDirectoryHandle('bf2-'+meta.hash,{create:true})
+}catch{/* Ephemeral browser session. */}
+async function cached(name,a,b,decode){
+    if(dir)try{
+        const file=await (await dir.getFileHandle(name)).getFile()
+        if(file.size===b-a)return await decode(new Uint8Array(await file.arrayBuffer()))
+    }catch{/* Absent or corrupt. */}
+    for(let attempt=0;;attempt++){
+        try{
+            const data=await range(a,b)
+            const value=await decode(data)
+            if(dir)try{
+                const stream=await (await dir.getFileHandle(name,{create:true})).createWritable()
+                try{await stream.write(data);await stream.close()}catch(e){await stream.abort().catch(()=>{});throw e}
+            }catch{dir=null}
+            return value
+        }catch(e){if(attempt)throw e}
+    }
+}
+const [index,z]=await Promise.all([cached('index',meta.offset,meta.size,async data=>{
+    if(await sha(data)!==meta.indexHash)throw Error('index checksum')
+    return validate(JSON.parse(new TextDecoder().decode(data)),meta.offset)
+}),decoder()])
+const {files,blocks}=index
+const src=z._malloc(page),dst=z._malloc(page)
+const groups=[],groupOf=[]
+for(let i=0;i<blocks.length;i++){
+    const [a,n,raw]=blocks[i]
+    let g=groups.at(-1)
+    if(!g||g.raw+raw>8*page){
+        g={first:i,a,raw:0}
+        groups.push(g)
+    }
+    g.raw+=raw
+    g.b=a+n
+    g.last=i
+    groupOf.push(g)
+}
+async function unpack(g,data){
+    const out=[]
+    for(let i=g.first;i<=g.last;i++){
+        const [a,n,raw]=blocks[i]
+        let chunk=data.subarray(a-g.a,a-g.a+n)
+        if(raw!==n){
+            z.HEAPU8.set(chunk,src)
+            if(z._ZSTD_decompress(dst,raw,src,n)!==raw)throw Error('Zstd block '+i)
+            chunk=z.HEAPU8.slice(dst,dst+raw)
+        }
+        out.push(chunk)
+    }
+    await Promise.all(out.map(async (bytes,i)=>{
+        if(await sha(bytes)!==blocks[g.first+i][3])throw Error('block checksum')
+    }))
+    return out
+}
+const pending=new Map(),lru=new Map(),waiting=[]
+let active=0
+async function load(g){
+    if(active>=6)await new Promise(resolve=>waiting.push(resolve))
+    active++
+    try{
+        const value=await cached('g'+g.first,g.a,g.b,data=>unpack(g,data))
+        if(lru.size>=32)lru.delete(lru.keys().next().value)
+        lru.set(g,value)
+        return value
+    }finally{pending.delete(g);active--;waiting.shift()?.()}
+}
+async function chunk(id){
+    const g=groupOf[id]
+    if(lru.has(g)){
+        const data=lru.get(g)
+        lru.delete(g);lru.set(g,data)
+        return data[id-g.first]
+    }
+    if(!pending.has(g))pending.set(g,load(g))
+    return (await pending.get(g))[id-g.first]
+}
+async function read(ranges,result){
+    const jobs=[]
+    let pos=0
+    for(let [file,base,size] of ranges){
+        const f=files[file]
+        if(!f||base<0||size<0||base+size>f.size)throw Error('file range')
+        while(size){
+            const start=base%page,n=Math.min(page-start,size),at=pos
+            jobs.push(chunk(f.pages[Math.floor(base/page)]).then(b=>result.set(b.subarray(start,start+n),at)))
+            base+=n;size-=n;pos+=n
+        }
+    }
+    await Promise.all(jobs)
+}
+async function bundle(ranges){
+    const out=new Uint8Array(ranges.reduce((n,r)=>n+r[2],0))
+    await read(ranges,out)
+    return out
+}
+self.onmessage=async({data:{slot,file,pages,ranges,id}})=>{
+    if(slot){
+        const flag=new Int32Array(slot,0,1)
+        let status=-1
+        try{
+            await read(ranges||pages.map(p=>[file,p*page,page]),new Uint8Array(slot,4))
+            status=1
+        }catch(e){console.error(e)}
+        finally{Atomics.store(flag,0,status);Atomics.notify(flag,0)}
+        return
+    }
+    try{
+        const bytes=await bundle(ranges||scriptRanges(files))
+        postMessage({id,bytes},[bytes.buffer])
+    }catch(e){postMessage({id,error:String(e)})}
+}
+const seed=await bundle(startupRanges(files))
+postMessage({list:files.map(({path,size})=>({path,size})),seed},[seed.buffer])
