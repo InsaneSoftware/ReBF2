@@ -4,7 +4,7 @@
 
 ## 日常构建
 
-仓库已包含 `generated/client/src`。下文命令均从仓库根目录执行。把 emsdk 的 em++、emcc 和 wasm-ld 加入 PATH，在项目根运行
+仓库已包含 `generated/client/src`。下文命令均从仓库根目录执行。激活 emsdk 后在项目根运行以下命令。构建脚本会优先使用 `$EMSDK/upstream/bin/wasm-ld`。若直接调用 `tools/build_client.py`，请先将该目录加入 PATH。
 
 ```sh
 ./build.sh wasm
