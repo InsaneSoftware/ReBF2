@@ -94,3 +94,28 @@ call('alSourcei',src,0x1007,1)
 assert.equal(rebound.loop,true)
 call('alSourcei',src,0x1009,0)
 assert.equal(rebound.stopped,true)
+
+// BF2 single shot: enqueue the release tail 23 ms into an 83 ms loop,
+// then disable looping without stopping or replaying the source.
+call('alSourcef',src,0x1003,0x3f800000)
+call('alBufferData',a,0x1100,256,664,8000)
+call('alBufferData',b,0x1100,256,8512,8000)
+call('alSourceQueueBuffers',src,1,8)
+ctx.currentTime=2
+call('alSourcePlay',src)
+const shot=started.at(-1)
+assert.equal(shot[2].loop,true)
+t+=23
+ctx.currentTime+=.023
+call('alSourceQueueBuffers',src,1,12)
+const tail=started.at(-1)
+call('alSourcei',src,0x1007,0)
+assert.equal(shot[2].loop,false)
+assert.equal(tail[2].loop,false)
+assert.equal(tail[0],2.083)
+assert.equal(tail[1].duration,1.064)
+t+=61
+assert.equal(prop(0x1016),1)
+assert.equal(prop(0x1010),0x1012)
+t+=1064
+assert.equal(prop(0x1010),0x1014)
