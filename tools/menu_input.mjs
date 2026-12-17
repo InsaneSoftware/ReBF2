@@ -52,3 +52,31 @@ export function menuInput(canvas,targets){
     }
     return {frame,actions}
 }
+
+// OffscreenCanvas owns the drawing size. CSS stretches its placeholder to
+// the viewport, so Win32 positions and DirectInput deltas need the same scale.
+export function canvasPointer(canvas){
+    let rx=0,ry=0
+    return e=>{
+        if(e.type==='blur'||e.type==='focus'){rx=ry=0}
+        if(!Number.isFinite(e.clientX)||!Number.isFinite(e.clientY))return {}
+        const rect=canvas.getBoundingClientRect()
+        if(!rect.width||!rect.height)return {}
+        const sx=canvas.width/rect.width,sy=canvas.height/rect.height
+        const point={
+            x:Math.min(canvas.width-1,Math.max(0,Math.round((e.clientX-rect.left)*sx))),
+            y:Math.min(canvas.height-1,Math.max(0,Math.round((e.clientY-rect.top)*sy)))
+        }
+        if(e.type==='mousemove'){
+            // Scripted menu moves are already in game pixels.
+            if(!e.isTrusted)return {...point,dx:e.movementX,dy:e.movementY}
+            rx+=e.movementX*sx
+            ry+=e.movementY*sy
+            point.dx=Math.round(rx)
+            point.dy=Math.round(ry)
+            rx-=point.dx
+            ry-=point.dy
+        }
+        return point
+    }
+}

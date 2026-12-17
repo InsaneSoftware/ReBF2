@@ -3,7 +3,7 @@ import {workerSampler} from './worker_sampler.mjs'
 import {startupRanges,scriptRanges} from '../web/asset_cache.mjs'
 import {output} from '../web/audio.mjs'
 import {omanControl} from './oman_control.mjs'
-import {menuInput} from './menu_input.mjs'
+import {menuInput,canvasPointer} from './menu_input.mjs'
 import {gzipSync} from 'node:zlib'
 import {rawTrace} from './trace.mjs'
 import {Readable} from 'node:stream'
@@ -111,7 +111,13 @@ const server=createServer(async(req,res)=>{
             }
             phase('write')
         </script>`)
-        res.end(`<title>BF2 startup test</title><canvas id="view"></canvas><pre id="out">Loading Worker</pre><script>
+        res.end(`<!doctype html><title>BF2</title>
+        ${interactive?`<style>
+        html,body{margin:0;width:100%;height:100%;overflow:hidden;background:black}
+        #view{display:block;width:100%;height:100%;object-fit:fill;outline:none}
+        #out{position:fixed;top:0;left:0;max-width:100%;max-height:100%;white-space:pre-wrap;overflow:auto;color:white;background:#000b;margin:0}
+        #out:empty{display:none}
+        </style>`:''}<canvas id="view"></canvas><pre id="out">Loading Worker</pre><script>
         const w=new Worker('worker.mjs',{type:'module'})
         const previous=sessionStorage.getItem('startup')
         const audioOut=(${output.toString()})()
@@ -142,7 +148,7 @@ const server=createServer(async(req,res)=>{
             }
         }
         const canvas=view.transferControlToOffscreen()
-        w.postMessage({canvas,useEffects:${!!effects},prefetch:${process.env.BF2_PREFETCH!=='0'},threadedGPU:${threadedGPU},play:${interactive},benchmark:${benchmark},profileClock:${profileClock},sampleWorker:${sampleWorker},splitLoading:${process.argv.includes('--split-loading')},profileCPU:${process.argv.includes('--profile-cpu')},profileTime:${costProfile||process.argv.includes('--profile-time')},costProfile:${costProfile},sceneCapture:${sceneCapture},continueAfterCapture:${spawnTest},audioEnabled:${offlineAudio||process.argv.includes('--audio')},longRun:${interactive||!!omanTest},control:${control},oman:${process.argv.includes('--oman')},beforeReload:${reloadTest}&&!previous,account:${!!omanTest||process.argv.includes('--account')},frameLimit:${frameLimit},d3dx:${process.env.BF2_D3DX==='1'},replayMode:${replay},smoke:${process.argv.includes('--gpu-test')}},[canvas])
+        w.postMessage({canvas,useEffects:${!!effects},prefetch:${process.env.BF2_PREFETCH!=='0'},threadedGPU:${threadedGPU},play:${interactive},benchmark:${benchmark},profileClock:${profileClock},sampleWorker:${sampleWorker},splitLoading:${process.argv.includes('--split-loading')},profileCPU:${process.argv.includes('--profile-cpu')},profileTime:${costProfile||process.argv.includes('--profile-time')},costProfile:${costProfile},sceneCapture:${sceneCapture},continueAfterCapture:${spawnTest},audioEnabled:${offlineAudio||process.argv.includes('--audio')},longRun:${interactive||control},control:${control},oman:${process.argv.includes('--oman')},beforeReload:${reloadTest}&&!previous,account:${!!omanTest||process.argv.includes('--account')},frameLimit:${frameLimit},d3dx:${process.env.BF2_D3DX==='1'},replayMode:${replay},smoke:${process.argv.includes('--gpu-test')}},[canvas])
         const targets=previous?${JSON.stringify(afterClicks)}:${JSON.stringify(clicks)}
         const script=(${menuInput.toString()})(view,targets)
         function frame(data){
@@ -180,18 +186,16 @@ const server=createServer(async(req,res)=>{
             }
             view.addEventListener('mousedown',unlock)
             view.addEventListener('keydown',unlock)
+            const pointer=(${canvasPointer.toString()})(view)
             view.tabIndex=0
             view.focus()
             for(const type of ['keydown','keyup','mousedown','mouseup','mousemove','wheel','focus','blur']){
                 const target=['focus','blur'].includes(type)?window:view
                 target.addEventListener(type,e=>{
                     if(e.repeat)return
-                    const rect=view.getBoundingClientRect()
                     if(type==='mousedown')view.focus()
                     if(e.cancelable)e.preventDefault()
-                    w.postMessage({type,code:e.code,key:e.key,keyCode:e.keyCode,button:e.button,dx:e.movementX,dy:e.movementY,
-                        x:Math.round((e.clientX-rect.left)*view.width/rect.width),
-                        y:Math.round((e.clientY-rect.top)*view.height/rect.height),
+                    w.postMessage({type,code:e.code,key:e.key,keyCode:e.keyCode,button:e.button,...pointer(e),
                         wheel:type==='wheel'?-120*Math.sign(e.deltaY):0})
                 },{passive:false})
             }
