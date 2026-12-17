@@ -99,3 +99,40 @@ jobs:
             console.log(name, bytes.length, 'bytes verified')
           }
           JS
+
+  release:
+    needs: [build, verify]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    concurrency:
+      group: rebf2-release-main
+      cancel-in-progress: false
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: ReBF2-wasm
+      - name: Package verified modules
+        env:
+          EXPECTED: ${{ needs.build.outputs.checksums }}
+        run: |
+          echo "$EXPECTED  SHA256SUMS" | sha256sum --check
+          sha256sum --check SHA256SUMS
+          zip -q ReBF2-wasm.zip bf2fx.wasm codec.wasm vertex.wasm SHA256SUMS
+          sha256sum ReBF2-wasm.zip > ReBF2-wasm.zip.sha256
+      - name: Publish a versioned download on GitHub Releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          if [[ "$(gh api "repos/$GH_REPO/commits/main" --jq .sha)" != "$GITHUB_SHA" ]]; then
+            echo "Skipping superseded main commit"
+            exit 0
+          fi
+          tag="build-$GITHUB_RUN_NUMBER-$GITHUB_RUN_ATTEMPT"
+          gh release create "$tag" ReBF2-wasm.zip ReBF2-wasm.zip.sha256 \
+            --target "$GITHUB_SHA" --latest \
+            --title "ReBF2 Web build $GITHUB_RUN_NUMBER.$GITHUB_RUN_ATTEMPT" \
+            --notes "Extract **ReBF2-wasm.zip** into **build/web/** in [this checkout]($GITHUB_SERVER_URL/$GH_REPO/tree/$GITHUB_SHA). Game assets are required separately."
