@@ -380,9 +380,11 @@ export function graphics({imports,alloc,get,put,view,guest,handles,wideStr,relea
             }
             return 0
         }
-        function texture(w,h,levels,usage,format,pool,out,shared,cube=false){
+        function texture(w,h,levels,usage,format,pool,out,shared,cube=false,depth=0){
             if(!w||!h||w>4096||h>4096||!out||shared)return invalid
-            const count=levels||1+Math.floor(Math.log2(Math.max(w,h)))
+            if(depth&&(depth>2048||w>2048||h>2048||usage&3||[0x31545844,0x33545844,0x35545844].includes(format)))return invalid
+            const count=levels||1+Math.floor(Math.log2(Math.max(w,h,depth)))
+            const slices=level=>Math.max(1,depth>>level)
             const data=new Map(),locks=new Map(),surfaces=new Map()
             // Only ordinary ARGB default-pool textures have a CPU image
             // that can stay current across small UpdateSurface copies.
@@ -390,7 +392,9 @@ export function graphics({imports,alloc,get,put,view,guest,handles,wideStr,relea
             const size=level=>[Math.max(1,w>>level),Math.max(1,h>>level)]
             function desc(level,p,type=1){
                 if(level>=count||!p)return invalid
-                words(p,format,type,usage,pool,0,0,...size(level));return 0
+                if(depth)words(p,format,2,usage,pool,...size(level),slices(level))
+                else words(p,format,type,usage,pool,0,0,...size(level))
+                return 0
             }
             function lock(level,out,rect,flags,face=0){
                 const key=level+count*face
@@ -402,9 +406,12 @@ export function graphics({imports,alloc,get,put,view,guest,handles,wideStr,relea
                     ({21:4,22:4,23:2,25:2,26:2,28:1,32:4,33:4,35:4,36:8,50:1,51:2,60:2,63:4,
                         111:2,112:4,113:8,114:4,115:8,116:16})[format]
                 if(!bytes)throw Error('unknown texture format '+format)
-                const pitch=Math.ceil(width/block)*bytes,len=pitch*Math.ceil(height/block)
+                const pitch=Math.ceil(width/block)*bytes,slice=pitch*Math.ceil(height/block),len=slice*slices(level)
                 const x=rect?get(rect):0,y=rect?get(rect+4):0
-                if(x>=width||y>=height||x%block||y%block)return invalid
+                const z=depth&&rect?get(rect+16):0
+                if(x>=width||y>=height||x%block||y%block||z>=slices(level))return invalid
+                if(depth&&rect&&(get(rect+8)<=x||get(rect+8)>width||get(rect+12)<=y||
+                    get(rect+12)>height||get(rect+20)<=z||get(rect+20)>slices(level)))return invalid
                 if(!data.has(key)){
                     const addr=alloc(len)
                     guest.fill(0,addr,addr+len);data.set(key,addr)
@@ -413,7 +420,10 @@ export function graphics({imports,alloc,get,put,view,guest,handles,wideStr,relea
                 if(usage&1&&!(flags&0x2000))
                     readSurface({texture_handle:tex,level,format,width,height,face},addr,pitch,block)
                 locks.set(key,{flags,pitch,len,addr,width,height})
-                words(out,pitch,addr+y/block*pitch+x/block*bytes);return 0
+                const ptr=addr+z*slice+y/block*pitch+x/block*bytes
+                if(depth)words(out,pitch,slice,ptr)
+                else words(out,pitch,ptr)
+                return 0
             }
             function unlock(level,face=0,region){
                 const key=level+count*face
@@ -436,8 +446,8 @@ export function graphics({imports,alloc,get,put,view,guest,handles,wideStr,relea
                         return 0
                     }
                 }
-                gpu.command('UpdateTexture',{resource_handle:tex,level,z:face,width,height,depth:1,
-                    row_pitch:pitch,slice_pitch:len,data_bytes:len},{blob:guest.subarray(addr,addr+len)})
+                gpu.command('UpdateTexture',{resource_handle:tex,level,z:face,width,height,depth:slices(level),
+                    row_pitch:pitch,slice_pitch:len/slices(level),data_bytes:len},{blob:guest.subarray(addr,addr+len)})
                 uploaded?.set(key,textureEpoch)
                 return 0
             }
@@ -446,6 +456,20 @@ export function graphics({imports,alloc,get,put,view,guest,handles,wideStr,relea
                 if(level>=count||!out)return invalid
                 const old=surfaces.get(key)
                 if(objects.has(old))return reference(old,out)
+                if(depth){
+                    const volume=object('IDirect3DVolume9',
+                        'QueryInterface AddRef Release GetDevice SetPrivateData GetPrivateData FreePrivateData GetContainer GetDesc LockBox UnlockBox'.split(' '),
+                        [3,1,1,2,5,4,2,3,2,4,1],(i,a,b,c)=>{
+                            if(i===3)return reference(id,a)
+                            if(i===7)return reference(tex,b)
+                            if(i===8)return desc(level,a)
+                            if(i===9)return lock(level,a,b,c)
+                            if(i===10)return unlock(level)
+                        })
+                    objects.get(tex).refs++
+                    objects.get(volume).dispose=()=>{surfaces.delete(key);drop(tex)}
+                    surfaces.set(key,volume);put(out,volume);return 0
+                }
                 const ptr=object('IDirect3DSurface9',
                     'QueryInterface AddRef Release GetDevice SetPrivateData GetPrivateData FreePrivateData SetPriority GetPriority PreLoad GetType GetContainer GetDesc LockRect UnlockRect GetDC ReleaseDC'.split(' '),
                     [3,1,1,2,5,4,2,2,1,1,1,3,2,4,1,2,2],(i,a,b,c)=>{
@@ -462,18 +486,21 @@ export function graphics({imports,alloc,get,put,view,guest,handles,wideStr,relea
                 surfaces.set(key,ptr);put(out,ptr);return 0
             }
             let priority=0,lod=0
-            const tex=object(cube?'IDirect3DCubeTexture9':'IDirect3DTexture9',
-                'QueryInterface AddRef Release GetDevice SetPrivateData GetPrivateData FreePrivateData SetPriority GetPriority PreLoad GetType SetLOD GetLOD GetLevelCount SetAutoGenFilterType GetAutoGenFilterType GenerateMipSubLevels GetLevelDesc GetSurfaceLevel LockRect UnlockRect AddDirtyRect'.replace('GetSurfaceLevel',cube?'GetCubeMapSurface':'GetSurfaceLevel').split(' '),
+            const tex=object(depth?'IDirect3DVolumeTexture9':cube?'IDirect3DCubeTexture9':'IDirect3DTexture9',
+                'QueryInterface AddRef Release GetDevice SetPrivateData GetPrivateData FreePrivateData SetPriority GetPriority PreLoad GetType SetLOD GetLOD GetLevelCount SetAutoGenFilterType GetAutoGenFilterType GenerateMipSubLevels GetLevelDesc GetSurfaceLevel LockRect UnlockRect AddDirtyRect'.replace('GetSurfaceLevel LockRect UnlockRect AddDirtyRect',
+                    depth?'GetVolumeLevel LockBox UnlockBox AddDirtyBox':
+                    (cube?'GetCubeMapSurface':'GetSurfaceLevel')+' LockRect UnlockRect AddDirtyRect').split(' '),
                 [3,1,1,2,5,4,2,2,1,1,1,2,1,1,2,1,1,3,cube?4:3,cube?6:5,cube?3:2,cube?3:2],(i,a,b,c,d,e)=>{
                     if(i===3)return reference(id,a)
                     if(i===7){const old=priority;priority=a;return old}
                     if(i===8)return priority
                     if(i===9)return 0
-                    if(i===10)return cube?5:3
+                    if(i===10)return depth?4:cube?5:3
                     if(i===11){const old=lod;if(pool===1)lod=Math.min(count-1,a);return old}
                     if(i===12)return lod
                     if(i===13)return count
                     if(i===17)return desc(a,b)
+                    if(depth&&i===21)return 0
                     if(cube){
                         if(a>=6)return invalid
                         if(i===18)return surface(b,c,a)
@@ -484,11 +511,11 @@ export function graphics({imports,alloc,get,put,view,guest,handles,wideStr,relea
                     if(i===19)return lock(a,b,c,d)
                     if(i===20)return unlock(a)
                 })
-            gpu.command(cube?'CreateTextureCube':'CreateTexture2D',{device_handle:id,resource_handle:tex,...(cube?{edge_length:w}:{width:w,height:h}),
+            gpu.command(depth?'CreateTextureVolume':cube?'CreateTextureCube':'CreateTexture2D',{device_handle:id,resource_handle:tex,...(cube?{edge_length:w}:depth?{width:w,height:h,depth}:{width:w,height:h}),
                 level_count:count,usage,format,pool})
             objects.get(id).refs++
             objects.get(tex).dispose=()=>{
-                gpu.command('DestroyResource',{resource_handle:tex,resource_kind:cube?4:3})
+                gpu.command('DestroyResource',{resource_handle:tex,resource_kind:depth?5:cube?4:3})
                 for(const ptr of data.values())release(ptr)
                 drop(id)
             }
@@ -750,7 +777,7 @@ export function graphics({imports,alloc,get,put,view,guest,handles,wideStr,relea
             }
             put(out,ptr);return 0
         }
-        const id=object('IDirect3DDevice9',deviceNames,deviceWords,(i,a,b,c,d,e,f,g,h)=>{
+        const id=object('IDirect3DDevice9',deviceNames,deviceWords,(i,a,b,c,d,e,f,g,h,j)=>{
             const name=deviceNames[i]
             const send=(fields,key=i,meta)=>{
                 const ref=fields.shader_handle||fields.texture_handle||fields.buffer_handle||fields.declaration_handle
@@ -887,10 +914,11 @@ export function graphics({imports,alloc,get,put,view,guest,handles,wideStr,relea
             case 'SetRenderState':return send({state:a,value:b},stateKey(i,a))
             case 'SetSamplerState':return send({sampler:a,state:b,value:c},stateKey(i,a,b))
             case 'SetTextureStageState':return send({stage:a,state:b,value:c},stateKey(i,a,b))
+            case 'CreateVolumeTexture':return c?texture(a,b,d,e,f,g,h,j,false,c):invalid
             case 'CreateCubeTexture':return texture(a,a,b,c,d,e,f,g,true)
             case 'CreateTexture':return texture(a,b,c,d,e,f,g,h)
             case 'SetTexture':
-                if(b&&!['IDirect3DTexture9','IDirect3DCubeTexture9'].includes(objects.get(b)?.type))return invalid
+                if(b&&!['IDirect3DTexture9','IDirect3DCubeTexture9','IDirect3DVolumeTexture9'].includes(objects.get(b)?.type))return invalid
                 return send({stage:a,texture_handle:b},stateKey(i,a))
             case 'GetViewport':{
                 if(!a)return invalid
