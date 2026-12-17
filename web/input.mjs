@@ -21,7 +21,7 @@ row(184,'AltRight')
 row(199,'Home ArrowUp PageUp')
 row(203,'ArrowLeft Clear ArrowRight')
 row(207,'End ArrowDown PageDown Insert Delete')
-export function directInput({object,objects,guest,put,get,alloc,release,callback,now=()=>performance.now()}){
+export function directInput({object,objects,guest,put,get,alloc,release,callback,onPoll,now=()=>performance.now()}){
     const listeners=new Set()
     const counters=()=>({queued:0,read:0,dropped:0,polls:0})
     const stats={mouse:counters(),keyboard:counters()}
@@ -119,6 +119,7 @@ export function directInput({object,objects,guest,put,get,alloc,release,callback
                 }
                 const status=+overflow
                 counts.polls++
+                onPoll?.(count)
                 if(!(d&1)){counts.read+=count;queue.splice(0,count);overflow=false}
                 return status
             }
@@ -246,4 +247,26 @@ export function asciiKey(v,scan,state){
     if(v>=96&&v<=111)return '0123456789*+,-./'.charCodeAt(v-96)
     if([8,9,13,27,32].includes(v))return v
     return punctuation[v]?.charCodeAt(+shift)??0
+}
+
+// A modal BF2 binding loop can poll both devices without presenting. The
+// click that answers it belongs to DirectInput, not the menu underneath.
+export function bindingPoll(){
+    let empty=0,waiting=false
+    const captured=new Set()
+    return {
+        poll(count){empty=count?0:empty+1},
+        needsYield(){
+            if(empty<64)return false
+            empty=0
+            waiting=true
+            return true
+        },
+        present(){empty=0;waiting=false},
+        consumes(e){
+            if(e.type==='blur')captured.clear()
+            if(e.type==='mousedown'&&waiting){captured.add(e.button);return true}
+            return e.type==='mouseup'&&captured.delete(e.button)
+        }
+    }
 }

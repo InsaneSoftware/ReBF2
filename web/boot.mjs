@@ -4,7 +4,7 @@ import {copyBounded,findByte,compareBytes,tokenizer,ctype1,formatter,decimalToke
 import {codec} from './codec.mjs'
 import {scheduler} from './threads.mjs'
 import {offline} from './offline.mjs'
-import {directInput,messages,virtualKey,asciiKey} from './input.mjs'
+import {bindingPoll,directInput,messages,virtualKey,asciiKey} from './input.mjs'
 import {graphics} from './d3d9.mjs'
 import {mount} from "./files.mjs"
 const hex=x=>'0x'+(x>>>0).toString(16)
@@ -408,7 +408,8 @@ export async function load(read,assets,options={}){
         (pc,key,n)=>{if(n>=1&&n<=7)bindFast(pc,key,40+n)}:undefined
     const video=graphics({imports,bindQueued,alloc,get,put,view,guest,handles,wideStr,release,gpu:options.gpu,recordShader:(event,blob)=>sources.push([event,blob])})
     const events=messages(),translated=new Map()
-    const input=directInput({now:()=>performance.now()-start,object:video.object,objects:video.objects,guest,put,get,alloc,release,callback})
+    const rebind=bindingPoll()
+    const input=directInput({onPoll:options.frame?rebind.poll:null,now:()=>performance.now()-start,object:video.object,objects:video.objects,guest,put,get,alloc,release,callback})
     const continuations=[],effects=[],sources=[]
     function callback(pc,args,done,cdecl=false){
         const saved=r.slice()
@@ -1764,9 +1765,13 @@ export async function load(read,assets,options={}){
                         entry.calls++
                         entry.ms+=ms
                     }else host()
+                    if(rebind.needsYield()){
+                        await new Promise(resolve=>setTimeout(resolve,1))
+                    }
                     if(saving){await saving;saving=null}
                     const pending=options.gpu?.takePending?.()
                     if(pending){
+                        rebind.present()
                         const begin=histogram&&performance.now()
                         await pending
                         const resumedAt=timed&&performance.now()
@@ -1852,7 +1857,7 @@ export async function load(read,assets,options={}){
         if(win&&Number.isFinite(e.x)&&Number.isFinite(e.y)){
             win.xpos=e.x;win.ypos=e.y
         }
-        events.receive(focus,e)
+        if(!rebind.consumes(e))events.receive(focus,e)
         input.receive(e)
     }
     function dispatchStats(start){

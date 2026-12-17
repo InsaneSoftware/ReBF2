@@ -1,5 +1,5 @@
 import {graphics} from '../web/d3d9.mjs'
-import {directInput} from '../web/input.mjs'
+import {directInput,bindingPoll} from '../web/input.mjs'
 import assert from 'node:assert/strict'
 const guest=new Uint8Array(65536),view=new DataView(guest.buffer),imports=new Map()
 let heap=4096
@@ -98,3 +98,18 @@ assert.equal(asciiKey(87,0x11,stateUS),87)
 assert.equal(asciiKey(49,2,stateUS),33)
 assert.equal(asciiKey(87,0x8011,stateUS),0)
 assert.equal(asciiKey(38,72,stateUS),0)
+
+const modal=bindingPoll()
+for(let i=0;i<100;i++){
+    modal.poll(0)
+    modal.present()
+    assert.equal(modal.needsYield(),false)
+}
+for(let i=0;i<64;i++)modal.poll(0)
+assert.equal(modal.needsYield(),true)
+assert.equal(modal.needsYield(),false)
+assert.equal(modal.consumes({type:'mouseup',button:0}),false)
+assert.equal(modal.consumes({type:'mousedown',button:0}),true)
+modal.present()
+assert.equal(modal.consumes({type:'mouseup',button:0}),true)
+assert.equal(modal.consumes({type:'mousedown',button:0}),false)
