@@ -5,7 +5,7 @@ import {timing,clockBursts} from './timing.mjs'
 import {profiles,localAccount,keepOptions} from './profiles.mjs'
 import {load} from './boot.mjs'
 import {initialize} from './gpu.mjs'
-self.onmessage=async ({data:{canvas,threadedGPU,useEffects,prefetch=true,play,benchmark,profileClock,sampleWorker,splitLoading,profileCPU,profileTime,costProfile,sceneCapture,continueAfterCapture,smoke,replayMode,d3dx,frameLimit,account,beforeReload,oman,control,longRun,audioEnabled}})=>{
+self.onmessage=async ({data:{canvas,netTrace,threadedGPU,useEffects,prefetch=true,play,benchmark,profileClock,sampleWorker,splitLoading,profileCPU,profileTime,costProfile,sceneCapture,continueAfterCapture,smoke,replayMode,d3dx,frameLimit,account,beforeReload,oman,control,longRun,audioEnabled}})=>{
 try {
     const profile=profileCPU||profileTime?{time:!!profileTime,cost:!!costProfile,reads:0,bytes:0,readMs:0}:undefined
     const started=performance.now()
@@ -312,11 +312,12 @@ try {
     }
     const effects=await cachedEffects
     if(effects)startup.effects=effects.stats
+    const network=netTrace?{}:undefined
     const vm=await load(async path=>{
         const response=await fetch('./'+path)
         if(!response.ok)throw Error(path+' '+response.status)
         return new Uint8Array(await response.arrayBuffer())
-    },{list,read,effects},{gpu,profile,compiled,clockBursts:bursts,d3dx,frame,oman,longRun,profiles:store,audio:audioEnabled?sound=>postMessage({sound}):null})
+    },{list,read,effects},{gpu,network,profile,compiled,clockBursts:bursts,d3dx,frame,oman,longRun,profiles:store,audio:audioEnabled?sound=>postMessage({sound}):null})
     let audioRate=0
     self.onmessage=({data})=>{
         if(data.type==='audioReady')audioRate=data.sampleRate
@@ -342,6 +343,6 @@ try {
     await effects?.flush()
     const saved=await settings()
     store.close()
-    postMessage({gpu:await gpu.verify(),profile,startup,benchResult,timing:control||frameLimit?times.report():undefined,browser:navigator.userAgent,frames,initial,saved,audioRate,calls:vm.calls,records:vm.records,imports:vm.imports,elapsed:vm.elapsed()})
+    postMessage({gpu:await gpu.verify(),network,profile,startup,benchResult,timing:control||frameLimit?times.report():undefined,browser:navigator.userAgent,frames,initial,saved,audioRate,calls:vm.calls,records:vm.records,imports:vm.imports,elapsed:vm.elapsed()})
 } catch(e){postMessage({error:String(e),stack:e.stack})}
 }

@@ -1,6 +1,28 @@
 // In-memory IPv4 datagrams. No access to host DNS or network devices.
-export function offline({guest,view,get,put,str,handles,alloc,teb,next}){
-    return function dispatch(s,arg){
+export function offline({trace,guest,view,get,put,str,handles,alloc,teb,next}){
+    if(!trace)return dispatch
+    // Bounded metadata only. Never record player data or packet bodies.
+    let rows=0
+    return (s,arg)=>{
+        const result=dispatch(s,arg)
+        let key=s
+        if(s==='socket')key+=' '+[arg(0),arg(1),arg(2)].join('/')
+        if(s==='bind'||s==='sendto'||s==='recvfrom'&&result.value>=0){
+            const p=arg(s==='bind'?1:4)
+            if(p&&p+8<=guest.length)key+=' '+guest.subarray(p+4,p+8).join('.')+':'+view.getUint16(p+2)
+            if(s==='sendto')key+=' '+arg(2)+'B'
+        }
+        if(result.value===-1&&s!=='inet_addr')key+=' error '+get(teb+52)
+        else if(['bind','recvfrom','sendto','select'].includes(s))key+=' => '+result.value
+        if(!Object.hasOwn(trace,key)){
+            if(rows>=256){trace.omitted=(trace.omitted||0)+1;return result}
+            trace[key]=0
+            rows++
+        }
+        trace[key]++
+        return result
+    }
+    function dispatch(s,arg){
         const [a,b,c,d]=[0,1,2,3].map(arg)
         let n=0,value=0,delay=null
         switch(s){

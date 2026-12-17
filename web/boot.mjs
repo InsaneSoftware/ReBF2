@@ -418,7 +418,7 @@ export async function load(read,assets,options={}){
         put(r[4]-=4,0xfff0010)
         r[8]=pc
     }
-    const sockets=offline({guest,view,get,put,str,handles,alloc,teb,next:()=>serial++})
+    const sockets=offline({trace:options.network,guest,view,get,put,str,handles,alloc,teb,next:()=>serial++})
     // Import addresses remain bound for this VM. Defer formatting until
     // diagnostics are consumed, rather than allocating two strings per call.
     const bindings=[]
