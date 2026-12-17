@@ -1,6 +1,8 @@
 import {directory,results,favoriteIds} from './directory.mjs'
 
-export function internetMenu(view,forward,persist){
+import {publicIPv4,relayURL} from './wisp.mjs'
+
+export function internetMenu(view,forward,persist,join,restore){
     const panel=document.createElement('section')
     panel.id='internet'
     panel.hidden=true
@@ -32,6 +34,7 @@ export function internetMenu(view,forward,persist){
     #internet aside div:nth-child(even){background:#303030}
     #internet aside b{text-align:right;color:#f1ca68;font-weight:normal}
     #internet aside strong{display:block;padding:.65em .55em;color:#ffc930;overflow-wrap:anywhere}
+    #internet .actions input{width:35%;background:#252525;color:white;border:1px solid #89722b;font:inherit}
     #internet header input{flex:1;min-width:0;color:white;border:1px solid #947b36;background:#202020;font:inherit;padding:.33em .55em}
     #internet header button{height:80%;padding:0 .8em}
     #internet header input:focus{outline:1px solid #ffcc40}
@@ -59,8 +62,9 @@ export function internetMenu(view,forward,persist){
     <tbody></tbody></table><p hidden></p></main><aside></aside></article>
     <footer><output></output><button data-update>Update Server List</button></footer>
     <footer class="actions"><button data-close>Back</button>
-        <span>Browsing only · Joining Internet servers is not supported yet</span>
-        <button disabled>Join Server</button></footer>`
+        <label for="wisp-relay">Wisp v1</label>
+        <input id="wisp-relay" placeholder="wss://…/" spellcheck="false" maxlength="512" autocomplete="off">
+        <button data-join disabled>Join Server</button></footer>`
     view.after(panel)
     const find=key=>panel.querySelector(key)
     const body=find('tbody'),status=find('output'),details=find('aside'),search=find('input')
@@ -69,6 +73,23 @@ export function internetMenu(view,forward,persist){
     const headers=[...panel.querySelectorAll('[data-sort]')]
     const labels=headers.map(button=>button.textContent)
     let active,rows=[],selected,stale='',saving=false,canSave=!persist
+    const relay=find('#wisp-relay'),button=find('[data-join]')
+    relay.value=restore?.relay||''
+    selected=restore?.internet.id
+    let choice
+    function updateJoin(){
+        button.disabled=!join||!choice||choice.locked||!publicIPv4(choice.ip)||
+            choice.port<1024||choice.queryPort<1024||choice.mod.toLowerCase()!=='bf2'||!relay.value.trim()
+        button.title=choice?.locked?'Password required':'Requires a BF2 server and trusted Wisp v1 relay'
+    }
+    relay.oninput=updateJoin
+    button.onclick=()=>{
+        if(button.disabled)return
+        try{
+            const {id,ip,port,queryPort,name}=choice
+            join({seat:2,join:true,internet:{id,ip,port,queryPort,name},relay:relayURL(relay.value.trim())})
+        }catch(e){status.textContent=e.message}
+    }
     function node(tag,text,parent=details){
         const el=document.createElement(tag)
         el.textContent=text
@@ -76,6 +97,8 @@ export function internetMenu(view,forward,persist){
         return el
     }
     function show(row){
+        choice=row
+        updateJoin()
         selected=row?.id
         details.replaceChildren()
         node('h3','SERVER INFO')
@@ -147,7 +170,7 @@ export function internetMenu(view,forward,persist){
             button.textContent=labels[i]+(picked?(options.descending?' ▼':' ▲'):'')
             button.parentElement.setAttribute('aria-sort',picked?(options.descending?'descending':'ascending'):'none')
         })
-        status.textContent=stale+list.length+' / '+rows.length+' servers · bflist.io · Browse only'
+        status.textContent=stale+list.length+' / '+rows.length+' servers · bflist.io'
     }
     search.oninput=()=>{options.query=search.value;paint()}
     find('[data-clear]').onclick=()=>{search.value='';search.oninput();search.focus()}
@@ -185,6 +208,11 @@ export function internetMenu(view,forward,persist){
             rows=result
             stale=''
             paint()
+            if(restore){
+                find('tr.selected')?.scrollIntoView({block:'nearest'})
+                status.textContent=restore.reason||status.textContent
+                restore=null
+            }
         }catch(error){
             if(controller===active){
                 stale='Refresh failed · '

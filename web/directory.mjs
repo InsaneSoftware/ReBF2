@@ -6,7 +6,7 @@ export function normalize(row){
     if(typeof row?.ip!=='string'||!/^\d{1,3}(\.\d{1,3}){3}$/.test(row.ip)||
         row.ip.split('.').some(n=>+n>255)||!count(row.port))return null
     const id=row.ip+':'+row.port
-    return {id,name:clean(row.name)||id,map:clean(row.mapName),mode:clean(row.gameType),
+    return {id,ip:row.ip,port:row.port,queryPort:count(row.queryPort),name:clean(row.name)||id,map:clean(row.mapName),mode:clean(row.gameType),
         mod:clean(row.gameVariant),version:clean(row.gameVersion),size:count(row.mapSize),
         online:count(row.numPlayers),capacity:count(row.maxPlayers),
         locked:row.password===true,ranked:row.ranked===true,anticheat:row.anticheat===true,

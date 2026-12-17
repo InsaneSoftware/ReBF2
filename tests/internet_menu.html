@@ -1,15 +1,17 @@
 <!doctype html>
 <style>body{margin:0}canvas{width:100vw;height:100vh;display:block}</style>
 <canvas tabindex="0"></canvas>
+<script>onerror=msg=>document.title=String(msg);onunhandledrejection=e=>document.title=String(e.reason)</script>
 <script type="module">
 import {internetMenu} from '../web/internet_menu.mjs'
 const view=document.querySelector('canvas')
 let clicks=0
 view.addEventListener('mousedown',()=>clicks++)
 window.fetch=async()=>Response.json({hasMore:false,servers:[1,2].map(n=>({
-    ip:'192.0.2.'+n,port:16567,name:'Server '+n
+    ip:'8.8.8.'+n,port:16567,queryPort:29900,gameVariant:'bf2',name:'Server '+n
 }))})
-const open=internetMenu(view,()=>{},false)
+let choice
+const open=internetMenu(view,()=>{},false,x=>choice=x)
 open()
 await new Promise(resolve=>setTimeout(resolve,50))
 const panel=document.querySelector('#internet')
@@ -24,6 +26,12 @@ function click(x,y){
 for(const x of [670,730,793])for(const y of [575,585,597])click(x,y)
 if(clicks||panel.hidden||!row.classList.contains('selected')||!panel.querySelector('.actions button:disabled'))
     throw Error('Join Local received the click or selection was lost')
+const relay=panel.querySelector('#wisp-relay')
+relay.value='wss://example.org/'
+relay.dispatchEvent(new Event('input'))
+panel.querySelector('[data-join]').click()
+if(choice?.internet.name!==row.cells[1].textContent||choice.internet.queryPort!==29900||choice.relay!==relay.value)
+    throw Error('Wrong server or relay')
 click(200,47)
 if(!panel.hidden||clicks!==1)throw Error('Native Join Local tab is blocked')
 document.title='PASS'

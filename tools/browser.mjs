@@ -155,7 +155,24 @@ const server=createServer(async(req,res)=>{
         #out:empty{display:none}
         </style>`:''}<canvas id="view"></canvas><pre id="out">Loading Worker</pre><script>
         const w=new Worker('worker.mjs',{type:'module'})
+        const localRoom=${JSON.stringify(room)}
+        const joining=localRoom?null:JSON.parse(sessionStorage.getItem('joining'))
+        const restore=JSON.parse(sessionStorage.getItem('returnToList'))
+        sessionStorage.removeItem('joining')
+        sessionStorage.removeItem('returnToList')
+        function joinServer(row){
+            sessionStorage.setItem('joining',JSON.stringify(row))
+            location.reload()
+        }
+        function returnToList(reason){
+            sessionStorage.setItem('returnToList',JSON.stringify({...joining,reason}))
+            location.reload()
+        }
         const previous=sessionStorage.getItem('startup')
+        if(joining)out.textContent='Connecting to '+joining.internet.name+' · F8 to return to list'
+        window.addEventListener('keydown',e=>{
+            if(joining&&e.code==='F8'){e.preventDefault();returnToList('Connection cancelled')}
+        })
         const audioOut=(${output.toString()})()
         // Render a bounded sample from the first real source. Keep PCM local.
         const offline=${offlineAudio}?new OfflineAudioContext(2,480000,48000):null
@@ -184,7 +201,7 @@ const server=createServer(async(req,res)=>{
             }
         }
         const canvas=view.transferControlToOffscreen()
-        w.postMessage({canvas,room:${JSON.stringify(room)},netTrace:${process.argv.includes('--net-trace')},useEffects:${!!effects},prefetch:${process.env.BF2_PREFETCH!=='0'},threadedGPU:${threadedGPU},play:${interactive},benchmark:${benchmark},profileClock:${profileClock},sampleWorker:${sampleWorker},splitLoading:${process.argv.includes('--split-loading')},profileCPU:${process.argv.includes('--profile-cpu')},profileTime:${costProfile||process.argv.includes('--profile-time')},costProfile:${costProfile},sceneCapture:${sceneCapture},continueAfterCapture:${spawnTest},audioEnabled:${offlineAudio||process.argv.includes('--audio')},longRun:${interactive||control},control:${control},oman:${process.argv.includes('--oman')},beforeReload:${reloadTest}&&!previous,account:${!!omanTest||process.argv.includes('--account')},frameLimit:${frameLimit},d3dx:${process.env.BF2_D3DX==='1'},replayMode:${replay},smoke:${process.argv.includes('--gpu-test')}},[canvas])
+        w.postMessage({canvas,room:localRoom||joining,netTrace:${process.argv.includes('--net-trace')},useEffects:${!!effects},prefetch:${process.env.BF2_PREFETCH!=='0'},threadedGPU:${threadedGPU},play:${interactive},benchmark:${benchmark},profileClock:${profileClock},sampleWorker:${sampleWorker},splitLoading:${process.argv.includes('--split-loading')},profileCPU:${process.argv.includes('--profile-cpu')},profileTime:${costProfile||process.argv.includes('--profile-time')},costProfile:${costProfile},sceneCapture:${sceneCapture},continueAfterCapture:${spawnTest},audioEnabled:${offlineAudio||process.argv.includes('--audio')},longRun:${interactive||control},control:${control},oman:${process.argv.includes('--oman')},beforeReload:${reloadTest}&&!previous,account:${!!omanTest||process.argv.includes('--account')},frameLimit:${frameLimit},d3dx:${process.env.BF2_D3DX==='1'},replayMode:${replay},smoke:${process.argv.includes('--gpu-test')}},[canvas])
         const targets=previous?${JSON.stringify(afterClicks)}:${JSON.stringify(clicks)}
         const script=(${menuInput.toString()})(view,targets)
         function frame(data){
@@ -226,12 +243,13 @@ const server=createServer(async(req,res)=>{
             const pointer=(${canvasPointer.toString()})(view)
             openInternet=async()=>{
                 const {internetMenu}=await import('./internet_menu.mjs')
-                openInternet=internetMenu(view,e=>w.postMessage({type:'mousemove',...pointer(e)}),${interactive})
+                openInternet=internetMenu(view,e=>w.postMessage({type:'mousemove',...pointer(e)}),${interactive},localRoom?null:joinServer,restore)
                 openInternet()
             }
             if(${interactive})setRelative=(${captureMouse.toString()})(view,event=>w.postMessage(event))
             view.tabIndex=0
             view.focus()
+            if(restore)openInternet()
             for(const type of ['keydown','keyup','mousedown','mouseup','mousemove','wheel','focus','blur']){
                 const target=['focus','blur'].includes(type)?window:view
                 target.addEventListener(type,e=>{
@@ -249,6 +267,7 @@ const server=createServer(async(req,res)=>{
             view.addEventListener('contextmenu',e=>e.preventDefault())
         }
         w.onmessage=({data})=>{
+            if(joining&&(data.joinError||data.error))return returnToList(data.joinError||data.error)
             if(data.internet)openInternet()
             else if('relative' in data)setRelative?.(data.relative)
             else if(data.sound)sound(data.sound)
