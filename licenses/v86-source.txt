@@ -1,0 +1,1 @@
+The WebGPU scripts in web/gpu/ come from https://github.com/speedyHKjournalist/v64 at b16a7398783f2b922a9720c494e6bea20cd03833, src/browser/glbridge/ and its d3d9-webgpu/ subdirectory.
