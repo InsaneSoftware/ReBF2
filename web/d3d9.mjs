@@ -396,6 +396,16 @@ export function graphics({imports,alloc,get,put,view,guest,handles,wideStr,relea
                 else words(p,format,type,usage,pool,0,0,...size(level))
                 return 0
             }
+            // A locked pointer only lives until Unlock. Keep large immutable
+            // CPU copies outside the 32-bit guest heap between accesses.
+            function address(key){
+                const stored=data.get(key)
+                if(!(stored instanceof Uint8Array))return stored
+                const addr=alloc(stored.length)
+                guest.set(stored,addr)
+                data.set(key,addr)
+                return addr
+            }
             function lock(level,out,rect,flags,face=0){
                 const key=level+count*face
                 if(level>=count||face>=6||locks.has(key)||!out)return invalid
@@ -416,7 +426,7 @@ export function graphics({imports,alloc,get,put,view,guest,handles,wideStr,relea
                     const addr=alloc(len)
                     guest.fill(0,addr,addr+len);data.set(key,addr)
                 }
-                const addr=data.get(key)
+                const addr=address(key)
                 if(usage&1&&!(flags&0x2000))
                     readSurface({texture_handle:tex,level,format,width,height,face},addr,pitch,block)
                 locks.set(key,{flags,pitch,len,addr,width,height})
@@ -448,6 +458,10 @@ export function graphics({imports,alloc,get,put,view,guest,handles,wideStr,relea
                 }
                 gpu.command('UpdateTexture',{resource_handle:tex,level,z:face,width,height,depth:slices(level),
                     row_pitch:pitch,slice_pitch:len/slices(level),data_bytes:len},{blob:guest.subarray(addr,addr+len)})
+                if(len>=16384&&!(usage&3)&&pool!==2){
+                    data.set(key,guest.slice(addr,addr+len))
+                    release(addr)
+                }
                 uploaded?.set(key,textureEpoch)
                 return 0
             }
@@ -482,7 +496,7 @@ export function graphics({imports,alloc,get,put,view,guest,handles,wideStr,relea
                     })
                 objects.get(tex).refs++
                 objects.get(ptr).dispose=()=>drop(tex)
-                objects.get(ptr).surface={tex,level,face,format,usage,pool,size:size(level),addr:()=>data.get(key),lock,unlock,invalidate:()=>uploaded?.delete(key)}
+                objects.get(ptr).surface={tex,level,face,format,usage,pool,size:size(level),addr:()=>address(key),lock,unlock,invalidate:()=>uploaded?.delete(key)}
                 surfaces.set(key,ptr);put(out,ptr);return 0
             }
             let priority=0,lod=0
@@ -516,7 +530,7 @@ export function graphics({imports,alloc,get,put,view,guest,handles,wideStr,relea
             objects.get(id).refs++
             objects.get(tex).dispose=()=>{
                 gpu.command('DestroyResource',{resource_handle:tex,resource_kind:depth?5:cube?4:3})
-                for(const ptr of data.values())release(ptr)
+                for(const ptr of data.values())if(typeof ptr==='number')release(ptr)
                 drop(id)
             }
             put(out,tex);return 0
