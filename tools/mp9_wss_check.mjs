@@ -50,29 +50,40 @@ try {
     await once(origin,'listening')
     await call('Page.enable', {}, sessionId)
     await call('Page.navigate', {url:'http://127.0.0.1:' + origin.address().port + '/'}, sessionId)
-    const candidates = {
-        widgetry: 'wss://relay.widgetry.org/',
-        mercury: 'wss://wisp.mercurywork.shop/',
-        anura: 'wss://anura.pro/',
-        webmc: 'wss://webmc.xyz/api/wisp',
-        fern: 'wss://fern.best/wisp/',
-        asia: 'wss://se-asia.wisp.q13x.com/',
-        east: 'wss://us-east.wisp.q13x.com/',
-        q13x: 'wss://eu-central.wisp.q13x.com/',
-        space: 'wss://gointospace.app/wisp/',
-    }
-    const mode = ['--dns','--stun'].includes(process.argv[2]) ? process.argv[2].slice(2) : ''
-    const names = process.argv.slice(mode ? 3 : 2)
-    if (mode && (!names.length || names.includes('widgetry'))) throw Error('Specify a Wisp candidate')
-    for (const name of names.length ? names : ['widgetry']) {
-        if (!Object.hasOwn(candidates, name)) throw Error('Unknown candidate')
-        const url = candidates[name]
-        const {result} = await call('Runtime.evaluate', {
-            awaitPromise:true, returnByValue:true,
-            expression:`(${preflight})(${JSON.stringify(url)}, ${name !== 'widgetry'}, ${JSON.stringify(mode)})`
-        }, sessionId)
-        console.log(url, result.value)
-        if (mode ? result.value !== mode+'-ok' : !['open','udp-advertised'].includes(result.value)) process.exitCode = 1
+    if (process.argv[2] === '--openbf2-status') {
+        const {statusCheck} = await import('./mp9_status.mjs')
+        const {result,exceptionDetails} = await call('Runtime.evaluate',{
+            awaitPromise:true,returnByValue:true,expression:`(${statusCheck})()`
+        },sessionId)
+        console.log(result.value ?? exceptionDetails?.exception?.description)
+        if (result.value?.status !== 'status-ok') process.exitCode=1
+    } else {
+        const candidates = {
+            widgetry: 'wss://relay.widgetry.org/',
+            mercury1: 'wss://wisp.mercurywork.shop/',
+            mercury: 'wss://wisp.mercurywork.shop/',
+            anura: 'wss://anura.pro/',
+            webmc: 'wss://webmc.xyz/api/wisp',
+            fern: 'wss://fern.best/wisp/',
+            asia: 'wss://se-asia.wisp.q13x.com/',
+            east: 'wss://us-east.wisp.q13x.com/',
+            q13x: 'wss://eu-central.wisp.q13x.com/',
+            space: 'wss://gointospace.app/wisp/',
+        }
+        const mode = ['--dns','--dns-retry','--stun','--stun-retry','--stun-cloudflare','--stun-google-retry'].includes(process.argv[2]) ? process.argv[2].slice(2) : ''
+        const names = process.argv.slice(mode ? 3 : 2)
+        if (mode && (!names.length || names.includes('widgetry'))) throw Error('Specify a Wisp candidate')
+        for (const name of names.length ? names : ['widgetry']) {
+            if (!Object.hasOwn(candidates, name)) throw Error('Unknown candidate')
+            const url = candidates[name]
+            const {result} = await call('Runtime.evaluate', {
+                awaitPromise:true, returnByValue:true,
+                expression:`(${preflight})(${JSON.stringify(url)}, ${name === 'widgetry' ? 0 : name === 'mercury1' ? 1 : 2}, ${JSON.stringify(mode)})`
+            }, sessionId)
+            console.log(url, result.value)
+            const status = result.value?.status ?? result.value
+            if (mode ? status !== mode.split('-')[0]+'-ok' : !['open','udp-advertised','v1-ready'].includes(status)) process.exitCode = 1
+        }
     }
 } finally {
     origin.close()
@@ -81,17 +92,17 @@ try {
     rmSync(profile, {recursive:true,force:true,maxRetries:3})
 }
 
-// Runs in Chrome. Optional one-shot control to a fixed public DNS or STUN service.
-function preflight(url, wisp, mode) {
+// Runs in Chrome. Optional bounded control to a fixed public DNS or STUN service.
+function preflight(url, version, mode) {
     return new Promise(resolve => {
         if (location.hostname !== '127.0.0.1') return resolve('wrong-origin')
-        const socket = new WebSocket(url, wisp ? ['binary'] : [])
+        const socket = new WebSocket(url, version === 2 ? ['binary'] : [])
         socket.binaryType = 'arraybuffer'
         let phase = 'hello'
         const query = new Uint8Array([0,0,1,0,0,1,0,0,0,0,0,0,7,...new TextEncoder().encode('example'),3,99,111,109,0,0,1,0,1])
         crypto.getRandomValues(query.subarray(0,2))
         const stun = new Uint8Array([0,1,0,0,33,18,164,66,...crypto.getRandomValues(new Uint8Array(12))])
-        let timer
+        let timer, retry, started, sends = 0
         function deadline() {
             clearTimeout(timer)
             timer = setTimeout(() => finish('timeout-' + phase), 12000)
@@ -99,12 +110,13 @@ function preflight(url, wisp, mode) {
         deadline()
         function finish(status) {
             clearTimeout(timer)
-            resolve(status)
+            clearTimeout(retry)
+            resolve(started ? {status, sends, elapsedMs:Math.round(performance.now()-started)} : status)
             socket.close()
         }
         socket.onerror = () => finish('error')
         socket.onclose = e => finish('closed-' + e.code)
-        socket.onopen = () => { if (!wisp) finish('open') }
+        socket.onopen = () => { if (!version) finish('open') }
         socket.onmessage = ({data}) => {
             if (!(data instanceof ArrayBuffer) || data.byteLength < 5 || data.byteLength > 65536)
                 return finish('unexpected-greeting')
@@ -112,12 +124,25 @@ function preflight(url, wisp, mode) {
             const stream = view.getUint32(1, true)
             const type = view.getUint8(0)
             if (type === 4 && data.byteLength >= 6) return finish('close-' + view.getUint8(5).toString(16))
+            if (version === 1 && phase === 'hello' && !stream && type === 3 && data.byteLength === 9) {
+                if (!mode) return finish('v1-ready')
+                phase = 'ready'
+            }
             if (phase === 'ready' && !stream && type === 3 && data.byteLength === 9) {
-                phase = mode
+                phase = mode.split('-')[0]
                 deadline()
-                const [host,port,payload] = mode === 'dns' ? ['1.1.1.1',53,query] : ['stun.l.google.com',19302,stun]
+                const [host,port,payload] = phase === 'dns' ? ['1.1.1.1',53,query] :
+                    mode === 'stun-retry' || mode === 'stun-cloudflare' ? ['stun.cloudflare.com',3478,stun] : ['stun.l.google.com',19302,stun]
                 socket.send(new Uint8Array([1,1,0,0,0,2,port&255,port>>8,...new TextEncoder().encode(host)]))
-                socket.send(new Uint8Array([2,1,0,0,0,...payload]))
+                const packet = new Uint8Array([2,1,0,0,0,...payload])
+                started = performance.now()
+                function send() {
+                    if (socket.readyState !== WebSocket.OPEN) return
+                    sends++
+                    socket.send(packet)
+                }
+                send()
+                if (mode.endsWith('-retry')) retry = setTimeout(send, 1000)
                 return
             }
             if (phase === 'stun' && stream === 1 && type === 2) {
