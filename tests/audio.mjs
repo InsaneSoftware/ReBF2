@@ -18,7 +18,7 @@ const ctx={
         return {duration:count/rate,getChannelData:i=>channels[i]}
     },
     createBufferSource(){
-        return {playbackRate:{},connect(){},stop(){},start(when){started.push([when,this.buffer])}}
+        return {playbackRate:{},connect(){},stop(){this.stopped=true},start(when){started.push([when,this.buffer,this])}}
     }
 }
 sink.unlock(ctx)
@@ -72,7 +72,10 @@ assert.deepEqual(events.at(-1).position,[0,-2,0])
 assert.deepEqual(events.at(-2).position,[0,0,0])
 call('alSourcef',src,0x1003,0x40000000)
 assert.equal(events.at(-1).pitch,2)
+const live=started.at(-1)[2]
+assert.equal(live.loop,true)
 call('alSourcei',src,0x1007,0)
+assert.equal(live.loop,false)
 assert.equal(events.at(-1).loop,false)
 call('alSourcef',src,0x100a,0x3f000000)
 assert.equal(events.at(-1).gain,0.5)
@@ -84,3 +87,10 @@ assert.equal(vm.stats.parameterWrites,events.filter(e=>e.op==='parameters').leng
 t+=1
 call('alSourcef',src,0x100a,0x3f000000)
 assert.equal(prop(0x1010),0x1014)
+
+call('alSourcePlay',src)
+const rebound=started.at(-1)[2]
+call('alSourcei',src,0x1007,1)
+assert.equal(rebound.loop,true)
+call('alSourcei',src,0x1009,0)
+assert.equal(rebound.stopped,true)

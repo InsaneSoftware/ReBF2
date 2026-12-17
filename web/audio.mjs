@@ -115,6 +115,8 @@ export function audio({guest,view,get,put,str,text,send,now=()=>performance.now(
         case 'alSourcei':case 'alSourcef':case 'alSourcefv':
             if(b===0x1009){
                 if(c&&!buffers.has(c))return invalid(0xa003)
+                // Rebinding must not leave the old page-side voice alive.
+                if(s.state===0x1012)send({op:'stop',id:a})
                 s.queue=c?[c]:[];s.done=s.elapsed=0;s.state=0x1011
             }
             s.props.set(b,name==='alSourcei'?c:name==='alSourcef'?number(c):vector(c,3))
@@ -181,7 +183,11 @@ export function output(){
         if(m.op==='parameters'){
             if(!s){s={nodes:new Set(),end:0};sources.set(m.id,s)}
             s.params=m
-            for(const node of s.nodes)set(node.playbackRate,m.pitch)
+            for(const node of s.nodes){
+                // AL_LOOPING can change while a source is already playing.
+                if(node.loop!==m.loop)node.loop=m.loop
+                set(node.playbackRate,m.pitch)
+            }
             if(s.gain)set(s.gain.gain,m.gain)
             if(s.pan&&m.position)s.pan.setPosition(...m.position)
             return
