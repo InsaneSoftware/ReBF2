@@ -90,3 +90,8 @@ finish()
 await late
 assert.equal(doc.pointerLockElement,null)
 assert.equal(released.length,2)
+
+const addressKeys=['Digit1','Digit0','Period','Backspace','Tab']
+const address=menuInput(view,addressKeys.map(code=>({code})))
+for(let number=0;number<40;number++)address.frame({number})
+assert.deepEqual(address.actions.filter(a=>a.type==='keydown').map(a=>a.code),addressKeys)

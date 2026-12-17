@@ -274,7 +274,8 @@ export async function load(read,assets,options={}){
         if(z<0||z-a>65535)throw Error('string '+hex(a))
         return dec.decode(guest.subarray(a,z))
     }
-    const command='BF2.exe +modPath mods/bf2 +fullscreen 0'+(options.oman?
+    const command='BF2.exe +modPath mods/bf2 +fullscreen 0'+(options.lan&&options.join?
+        ' +playerName Bravo +joinServer 10.86.0.1 +port 16567':options.oman?
         ' +szx 800 +szy 600 +restart 1 +hostServer 1 +playerName LocalPlayer +loadLevel Gulf_of_Oman +gameMode sp1 +maxPlayers 16':'')
     const args=command.split(' '),cmd=text(command)
     const argv=alloc(4*(args.length+1)),envp=alloc(4),fmode=alloc(4),commode=alloc(4)

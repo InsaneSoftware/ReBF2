@@ -283,3 +283,9 @@ BF2_SEAT=ROOM/2.json ./play.sh
 Alpha 和 Bravo 使用临时独立配置。每个实例经 WebTransport 连接同一台电脑上的中继，虚拟地址分别为 10.86.0.1 和 10.86.0.2。中继不会访问宿主机的其他 UDP 服务。正常退出两份游戏后在中继窗口按 Ctrl+C。未设置 BF2_SEAT 时保持单机模式。
 
 Alpha 在 Multiplayer → Create Local 选择 Conquest 和 Gulf of Oman，点击 Add Map、Start Server。Bravo 在 Multiplayer → Join Local 刷新列表，选中 Alpha 的服务器并点击 Join Server。双方加载完成后选择出生点并点击 Done。可用 Esc → Disconnect 离开。双人验收记录见 [MP5](reports/mp5.md)。
+
+也可以等 Alpha 的地图加载完成后，用以下命令让 Bravo 直接加入 10.86.0.1 的 16567 端口。此模式仅适用于第二座位，已在新开的 Gulf of Oman 16 房间验证出生。回合切换期间直连可能失败，建议优先使用 Join Local。菜单中的 Connect to IP 输入框尚未验证通过。详见 [直连记录](reports/mp4.md)。
+
+```sh
+BF2_SEAT=ROOM/2.json BF2_JOIN=1 ./play.sh
+```

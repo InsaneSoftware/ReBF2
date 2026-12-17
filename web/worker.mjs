@@ -318,7 +318,7 @@ try {
         const response=await fetch('./'+path)
         if(!response.ok)throw Error(path+' '+response.status)
         return new Uint8Array(await response.arrayBuffer())
-    },{list,read,effects},{gpu,lan,network,profile,compiled,clockBursts:bursts,d3dx,frame,oman,longRun,profiles:store,audio:audioEnabled?sound=>postMessage({sound}):null})
+    },{list,read,effects},{gpu,lan,join:room?.seat===2&&room.join,network,profile,compiled,clockBursts:bursts,d3dx,frame,oman,longRun,profiles:store,audio:audioEnabled?sound=>postMessage({sound}):null})
     let audioRate=0
     self.onmessage=({data})=>{
         if(data.type==='audioReady')audioRate=data.sampleRate

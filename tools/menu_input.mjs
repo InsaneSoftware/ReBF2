@@ -11,8 +11,8 @@ export function menuInput(canvas,targets){
             if(!Number.isInteger(frames)||frames<1||frames>3600)throw Error('invalid duration')
             const opts={bubbles:true,cancelable:true}
             if(code){
-                const [key,keyCode]=({Escape:['Escape',27],Enter:['Enter',13],Space:[' ',32]})[code]||
-                    (/^Key[A-Z]$/.test(code)?[code[3].toLowerCase(),code.charCodeAt(3)]:[])
+                const [key,keyCode]=({Tab:['Tab',9],Period:['.',190],Backspace:['Backspace',8],Escape:['Escape',27],Enter:['Enter',13],Space:[' ',32]})[code]||
+                    (/^Digit[0-9]$/.test(code)?[code[5],code.charCodeAt(5)]:/^Key[A-Z]$/.test(code)?[code[3].toLowerCase(),code.charCodeAt(3)]:[])
                 if(!keyCode)throw Error('unsupported key')
                 const type=phase==='release'?'keyup':'keydown'
                 canvas.dispatchEvent(new KeyboardEvent(type,{...opts,code,key,keyCode}))

@@ -70,6 +70,10 @@ if(process.env.BF2_EFFECT_CACHE==='1'&&process.env.BF2_D3DX==='1'&&!profileTest&
     catch(e){console.error('Shader cache unavailable',e.message)}
 }
 const room=process.env.BF2_SEAT?JSON.parse(readFileSync(process.env.BF2_SEAT)):null
+if(process.env.BF2_JOIN==='1'){
+    if(room?.seat!==2)throw Error('BF2_JOIN requires seat 2')
+    room.join=true
+}
 const optionDir=interactive&&!room?'build/local-options':null
 const prefix='/'+randomUUID()+'/'
 let chrome,launchTime,firstFrameMs
