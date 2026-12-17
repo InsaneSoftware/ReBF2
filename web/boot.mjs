@@ -418,6 +418,7 @@ export async function load(read,assets,options={}){
         put(r[4]-=4,0xfff0010)
         r[8]=pc
     }
+    let emptyReceives=0
     const sockets=offline({lan:options.lan,trace:options.network,guest,view,get,put,str,handles,alloc,teb,next:()=>serial++})
     // Import addresses remain bound for this VM. Defer formatting until
     // diagnostics are consumed, rather than allocating two strings per call.
@@ -530,6 +531,12 @@ export async function load(read,assets,options={}){
         }
         if(/^ws(2_32|ock32)[.]dll$/i.test(dll)){
             const result=sockets(s,arg)
+            // The join handshake spins on nonblocking UDP without Present.
+            // Return to the worker event loop so WebTransport can deliver replies.
+            if(options.lan&&(s==='recvfrom'||s==='recv'||s==='select')){
+                if(result.value>0)emptyReceives=0
+                else emptyReceives++
+            }
             delay=result.delay
             r[0]=result.value;r[4]+=4+result.n*4;r[8]=ret
             return
@@ -1774,12 +1781,14 @@ export async function load(read,assets,options={}){
                         entry.ms+=ms
                     }else host()
                     if(exitCode!==undefined){reason='exit';break}
-                    if(rebind.needsYield()){
+                    if(emptyReceives>=32||rebind.needsYield()){
+                        emptyReceives=0
                         await new Promise(resolve=>setTimeout(resolve,1))
                     }
                     if(saving){await saving;saving=null}
                     const pending=options.gpu?.takePending?.()
                     if(pending){
+                        emptyReceives=0
                         rebind.present()
                         const begin=histogram&&performance.now()
                         await pending

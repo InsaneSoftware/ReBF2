@@ -28,7 +28,7 @@ export function offline({lan,trace,guest,view,get,put,str,handles,alloc,teb,next
             if(s==='sendto')key+=' '+arg(2)+'B'
         }
         if(result.value===-1&&s!=='inet_addr')key+=' error '+get(teb+52)
-        else if(['bind','recvfrom','sendto','select'].includes(s))key+=' => '+result.value
+        else if(['bind','recv','recvfrom','sendto','select'].includes(s))key+=' => '+result.value
         if(!Object.hasOwn(trace,key)){
             if(rows>=256){trace.omitted=(trace.omitted||0)+1;return result}
             trace[key]=0
@@ -87,9 +87,9 @@ export function offline({lan,trace,guest,view,get,put,str,handles,alloc,teb,next
             put(b+4,sock.addr||0);put(c,16)
             break
         }
-        case 'sendto':case 'recvfrom':{
-            n=6
-            const sock=handles.get(a),address=arg(4),size=arg(5)
+        case 'sendto':case 'recv':case 'recvfrom':{
+            n=s==='recv'?4:6
+            const sock=handles.get(a),address=n===4?0:arg(4),size=n===4?0:arg(5)
             if(!sock?.udp){value=-1;put(teb+52,10038);break}
             if(s==='sendto'){
                 if(size<16||view.getUint16(address,true)!==2){value=-1;put(teb+52,10047);break}
