@@ -40,7 +40,7 @@ if(cpuSampling&&(!benchmark||interactive||process.argv.some(a=>a.startsWith('--p
     throw Error('CPU sampling requires a standalone headless benchmark')
 let sampler,cpuSamples,loadPoints
 const spawnTest=benchmark||process.argv.includes('--spawn-test')
-const omanTest=sceneCapture||spawnTest||process.argv.includes('--oman-test')?omanControl(spawnTest,benchmark):null
+const omanTest=sceneCapture||spawnTest||process.argv.includes('--oman-test')?omanControl(spawnTest,spawnTest):null
 const mapTest=process.argv.includes('--map-test')?omanControl():null
 if(mapTest&&(interactive||omanTest||process.env.BF2_D3DX!=='1'||!process.argv.includes('--account')))
     throw Error('Use BF2_D3DX=1 node tools/browser.mjs --account --map-test')
