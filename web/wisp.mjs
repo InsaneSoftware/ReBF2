@@ -25,7 +25,7 @@ export function datagrams({ip,port,queryPort},write){
     return {
         send(src,dest,bytes){
             if(closed||!Number.isInteger(src)||src<1||src>65535||bytes.length>65507)return false
-            const target=dest===16567?port:dest===29900?queryPort:0
+            const target=dest===16567?port:(dest===29900||dest===queryPort)?queryPort:0
             if(!target)return false
             let row=Array.from(streams.values()).find(r=>r.src===src&&r.dest===dest)
             if(!row){

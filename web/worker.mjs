@@ -258,7 +258,7 @@ try {
         return false
     }:null
     const cachedEffects=useEffects?effectCache():null
-    const store=await profiles()
+    const store=await profiles(room?.internet?'internet-bravo':'offline')
     const list=await (await fetch("./index")).json()
     if(account){
         const i=list.findIndex(f=>f.path.toLowerCase()==='mods/bf2/settings/controls.con')
@@ -267,7 +267,7 @@ try {
         const bytes=new Uint8Array(await res.arrayBuffer())
         if(!res.ok||!bytes.length||bytes.length!==list[i].size)throw Error('invalid BF2 control bindings')
         await localAccount(store,bytes,room?.seat)
-        if(play&&!room)await keepOptions(store)
+        if(play&&(!room||room.internet&&room.fromMenu))await keepOptions(store)
     }
     async function settings(){
         const result={}

@@ -1,5 +1,5 @@
 // Store one atomic snapshot for this origin and game version.
-export async function profiles(){
+export async function profiles(slot='offline'){
     const db=await new Promise((resolve,reject)=>{
         const req=indexedDB.open('bf2-150',1)
         req.onupgradeneeded=()=>req.result.createObjectStore('profiles')
@@ -10,7 +10,7 @@ export async function profiles(){
         return new Promise((resolve,reject)=>{
             const tx=db.transaction('profiles',data?'readwrite':'readonly')
             const table=tx.objectStore('profiles')
-            const req=data?table.put(data,'offline'):table.get('offline')
+            const req=data?table.put(data,slot):table.get(slot)
             tx.oncomplete=()=>resolve(req.result??[])
             tx.onabort=()=>reject(tx.error)
         })

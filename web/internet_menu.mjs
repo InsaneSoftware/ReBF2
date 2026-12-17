@@ -87,7 +87,7 @@ export function internetMenu(view,forward,persist,join,restore){
         if(button.disabled)return
         try{
             const {id,ip,port,queryPort,name}=choice
-            join({seat:2,join:true,internet:{id,ip,port,queryPort,name},relay:relayURL(relay.value.trim())})
+            join({seat:2,join:true,fromMenu:true,internet:{id,ip,port,queryPort,name},relay:relayURL(relay.value.trim())})
         }catch(e){status.textContent=e.message}
     }
     function node(tag,text,parent=details){
