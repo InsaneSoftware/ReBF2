@@ -15,3 +15,10 @@ static_assert(sizeof(Module)==32 && sizeof(Import)==16 && sizeof(Export)==12);
 
 extern "C" const Module *module_table() { return modules; }
 extern "C" unsigned module_count() { return sizeof(modules)/sizeof(Module); }
+
+// Run once on a fresh, zero-initialized arena, before binding imports.
+extern "C" unsigned guest();
+extern "C" void initialize_sections() {
+    auto *guest = reinterpret_cast<unsigned char *>(::guest());
+#include "sections.inc"
+}

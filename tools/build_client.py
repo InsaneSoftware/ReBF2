@@ -33,6 +33,14 @@ for name, digest in manifest.items():
     if sha256(path.read_bytes()).hexdigest() != digest:
         raise ValueError(f'snapshot changed: {name}')
 
+init = src/'initializers'
+sections = json.loads((init/'manifest.json').read_bytes())
+if set(sections) != {p.name for p in init.glob('*.inc')} or not {'modules.inc','sections.inc'} <= sections.keys():
+    raise ValueError('incomplete initializer manifest')
+for name, digest in sections.items():
+    if sha256((init/name).read_bytes()).hexdigest() != digest:
+        raise ValueError(f'initializer changed: {name}')
+
 jobs = [(root/'runtime/driver.cpp', ['-O2','-DBF2_FX24=1','-DBF2_D3DX_ENABLED=1'])]
 def group(key, subdir, flags):
     files = sorted(name for name in manifest if name.startswith(f'{key}/{subdir}/') and name.endswith('.cpp'))
@@ -50,7 +58,7 @@ for key in ('stl','main','d3dx','d3dx24'):
     group(key, 'units', ['-I', src/key/'include'] + (['-O1'] if key == 'd3dx' else []))
 group('main', 'extra', [])
 
-exports = 'pop_float push_float fx24 capacity guest control_addr regs cpu_bytes last count enter run'
+exports = 'initialize_sections module_table module_count pop_float push_float fx24 capacity guest control_addr regs cpu_bytes last count enter run'
 codec = 'adler32 deflate inffast inflate inftrees trees zutil'
 out.mkdir(parents=True, exist_ok=True)
 with tempfile.TemporaryDirectory(dir=out) as tmp:
@@ -198,11 +206,19 @@ with tempfile.TemporaryDirectory(dir=out) as tmp:
             objects.append(obj)
             if len(objects)%25 == 0:
                 print(f'{len(objects)}/{len(jobs)}', flush=True)
+    # Compile separately so the block translator never parses section literals.
+    initializers = work/'initializers.o'
+    run(['em++', '-std=c++20', '-O2', '-mbulk-memory', '-DBF2_D3DX_ENABLED=1',
+         '-DBF2_FX24=1', '-I', init, '-c', root/'runtime/initializers.cpp',
+         '-o', initializers], check=True)
+    objects.append(initializers)
+    # Keep the guest capacity unchanged and allow 24 MiB for linked constants.
+    memory = (1040 + 24) * 1024 * 1024
     # Keep diagnostic function names for profiling and baseline comparisons.
     compact = chained and not args.keep_names
     link_flags = ['--strip-all','--compress-relocations'] if compact else ['--strip-debug']
     run(['wasm-ld','--no-entry','--export-memory', *['--export='+s for s in exports.split()],
-         *link_flags,'--initial-memory=1090519040','--max-memory=1090519040',
+         *link_flags,f'--initial-memory={memory}',f'--max-memory={memory}',
          '--import-undefined', *objects, '-o', work/'bf2fx.wasm'], check=True)
     run(['emcc','-O2','-DNO_GZIP','--no-entry','-sSTANDALONE_WASM','-sFILESYSTEM=0',
          '-sINITIAL_MEMORY=33554432',
