@@ -442,6 +442,8 @@ export function graphics({imports,alloc,get,put,view,guest,handles,wideStr,relea
                 locks.delete(key)
                 const {flags,pitch,len,addr,width,height}=item
                 if(flags&16)return 0
+                if(gpu.preview&&w===1024&&h===1024&&format===0x31545844&&count===11&&!depth&&!cube&&!usage)
+                    gpu.preview.upload(tex,level,guest.subarray(addr,addr+len))
                 if(region&&uploaded?.get(key)===textureEpoch&&!gpu.capturing){
                     const {x,y,w,h}=region
                     const row=w*4,bytes=row*h,first=addr+y*pitch+x*4

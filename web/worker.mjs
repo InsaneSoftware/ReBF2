@@ -6,7 +6,7 @@ import {profiles,localAccount,keepOptions} from './profiles.mjs'
 import {internetTab} from './internet_tab.mjs'
 import {load} from './boot.mjs'
 import {initialize} from './gpu.mjs'
-self.onmessage=async ({data:{canvas,room,netTrace,threadedGPU,useEffects,prefetch=true,play,benchmark,profileClock,sampleWorker,splitLoading,profileCPU,profileTime,costProfile,sceneCapture,continueAfterCapture,smoke,replayMode,d3dx,frameLimit,account,beforeReload,oman,control,longRun,audioEnabled}})=>{
+self.onmessage=async ({data:{canvas,room,missingPreviews,mapTest,netTrace,threadedGPU,useEffects,prefetch=true,play,benchmark,profileClock,sampleWorker,splitLoading,profileCPU,profileTime,costProfile,sceneCapture,continueAfterCapture,smoke,replayMode,d3dx,frameLimit,account,beforeReload,oman,control,longRun,audioEnabled}})=>{
 try {
     const lan=room?.internet?await (await import('./wisp.mjs')).connectWisp(room.internet,room.relay,
         reason=>postMessage({joinError:reason})):room?await (await import('./lan.mjs')).connectRoom(room):null
@@ -115,9 +115,15 @@ try {
     const cadence=timing(0)
     const clockFrames=[]
     const bursts=profileClock?clockBursts():null,burstFrames=[]
+    let lastMapFrame=0,mapGap=0
     const frame=control?async ex=>{
         const number=ex.stats.presents
         if(number===presented)return false
+        if(mapTest){
+            const now=performance.now()
+            if(lastMapFrame)mapGap=Math.max(mapGap,now-lastMapFrame)
+            lastMapFrame=now
+        }
         // Both ends of the measurement must include completed query
         // work. Do not leave the last frame pending outside the sample.
         if(benchAt&&(number-benchAt===300||number-benchAt===900))await gpu.drain()
@@ -211,6 +217,10 @@ try {
                 headers['X-Bytes']=String(demand.bytes)
                 headers['X-Read-Ms']=String(demand.readMs+ahead.waitMs)
             }
+            if(mapTest){
+                headers['X-Map-Gap']=String(mapGap)
+                mapGap=0
+            }
             clicks=await (await fetch('./snapshot',{method:'POST',headers,body})).json()
             if(clicks==='stop')return true
             // Optional CPU sampling windows, relative to selection. Keep
@@ -300,7 +310,16 @@ try {
         return bytes
     }
     let batch=readPages
-    const read=assetReader(list,(i,start,n)=>requestAsset("asset-"+i+"-"+start+"-"+n,n),
+    if(missingPreviews?.length){
+        const {previewRecorder}=await import('./map_previews.mjs')
+        gpu.preview=previewRecorder(missingPreviews,(i,body)=>{
+            fetch('./map-mips-'+i,{method:'POST',body}).catch(()=>{})
+        })
+    }
+    const read=assetReader(list,(i,start,n)=>{
+        gpu.preview?.read(i)
+        return requestAsset("asset-"+i+"-"+start+"-"+n,n)
+    },
         undefined,seed,(i,pages)=>batch(i,pages))
     function warmObjects(){
         if(d3dx&&prefetch&&self.crossOriginIsolated&&batch===readPages)

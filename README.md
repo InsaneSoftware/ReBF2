@@ -79,6 +79,16 @@ node tools/check_frame_profile.mjs build/thread-time.json
 校验通过后，游戏通过 FindFirstFile 读取的最后写入时间使用缓存文件的实际修改时间，
 精度为秒。所有恢复的条目共享同一个时间，游戏仍可覆盖单个条目。
 使用 `BF2_EFFECT_CACHE=0 ./play.sh` 可禁用读写。关闭游戏后可删除该文件清空缓存。
+
+单人菜单首次显示每张地图时，D3DX 会为 1024×1024 的 DXT1 预览图生成 10 级缩小纹理。
+本地服务将这些结果保存到 `build/map-previews/`（17 张共约 2.9 MiB），下次启动时校验原图和缓存的 SHA-256，
+读取时在内存中拼接完整 DDS。原始游戏文件保持不变。未缓存、原图变化或缓存损坏的地图首次选中时仍可能卡顿。
+用 `BF2_MAP_CACHE=0 ./play.sh` 禁用读写。可在首次游玩前用下列命令预热全部 17 张原版地图。
+
+~~~sh
+BF2_D3DX=1 BF2_WASM_MODE=eager node tools/browser.mjs --account --map-test >build/map-prime.json
+~~~
+
 完整客户端默认由独立 Worker 执行 WebGPU 命令。用 `BF2_INLINE_GPU=1 ./play.sh`
 可切回同线程渲染。场景录制、回放和 GPU 自检继续使用同线程路径。
 详见[性能复测](reports/performance.md)。
@@ -194,6 +204,17 @@ node tools/check_device.mjs build/browser.json
 第二条只检查 D9WG 后端。第四条检查真实冷启动记录，要求 Guest 消费所返回的设备、颜色和深度资源匹配、WebGPU 验证无错误，并且已取得 RSS 样本。进程树按秒采样需要 ps 权限。
 
 开发时可以用 BF2_CHECKPOINT=save 运行上面的 Node 启动探针，再用 `BF2_CHECKPOINT=resume node tools/probe.mjs` 重放本机 build/root.v8 中的首次 Direct3DCreate9 调用。快照包含游戏内存，仅在相同输入、ABI、Node 版本及目录清单下用于诊断。Node 缺少 WebGPU 后端，不能用于浏览器验收。
+
+### 单人菜单切图复测
+
+完成预热后，使用英文 800×600 离线配置对照测试。每行停留 60 帧，检查 17 张选中画面的 SHA-256
+及 GPU 错误。首行已默认选中，从第二行起统计每次切换的最大 Present 间隔，包含测试读回开销。
+
+~~~sh
+BF2_MAP_CACHE=0 BF2_D3DX=1 BF2_WASM_MODE=eager node tools/browser.mjs --account --map-test >build/map-before.json
+BF2_D3DX=1 BF2_WASM_MODE=eager node tools/browser.mjs --account --map-test >build/map-after.json
+node tools/check_map_previews.mjs build/map-before.json build/map-after.json
+~~~
 
 ### 性能验收
 

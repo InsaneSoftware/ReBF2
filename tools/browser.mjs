@@ -1,3 +1,4 @@
+import {mapPreviews} from './map_previews.mjs'
 import {favorites} from './directory_favorites.mjs'
 import {storage,cacheKey,serveEffects} from './effect_cache.mjs'
 import {workerSampler} from './worker_sampler.mjs'
@@ -39,7 +40,11 @@ if(cpuSampling&&(!benchmark||interactive||process.argv.some(a=>a.startsWith('--p
 let sampler,cpuSamples,loadPoints
 const spawnTest=benchmark||process.argv.includes('--spawn-test')
 const omanTest=sceneCapture||spawnTest||process.argv.includes('--oman-test')?omanControl(spawnTest,benchmark):null
-const control=!!omanTest||process.argv.includes('--control')
+const mapTest=process.argv.includes('--map-test')?omanControl():null
+if(mapTest&&(interactive||omanTest||process.env.BF2_D3DX!=='1'||!process.argv.includes('--account')))
+    throw Error('Use BF2_D3DX=1 node tools/browser.mjs --account --map-test')
+let mapStart
+const control=!!mapTest||!!omanTest||process.argv.includes('--control')
 const samples=[]
 const timeoutMs=Number(process.env.BF2_TIMEOUT_MS||(interactive?14400000:omanTest?7200000:process.env.BF2_D3DX==='1'?900000:300000))
 if(!Number.isSafeInteger(timeoutMs)||timeoutMs<1000||timeoutMs>86400000)throw Error('invalid timeout')
@@ -52,24 +57,26 @@ const webRoot=process.env.BF2_WEB_ROOT||'build/web'
 const dataRoot=process.env.BF2_DATA_ROOT||(existsSync('generated/client/data/manifest.json')?'generated/client/data':null)
 const trace=process.env.BF2_TRACE_FILE||'build/controls/graphics.bin'
 const afterClicks=JSON.parse(process.env.BF2_RELOAD_CLICKS||'[]')
-const clicks=omanTest?[[320,185],[530,414]]:JSON.parse(process.env.BF2_CLICKS||'[]')
+const clicks=omanTest||mapTest?[[320,185],[530,414]]:JSON.parse(process.env.BF2_CLICKS||'[]')
 for(const targets of [clicks,afterClicks])if(!Array.isArray(targets)||targets.some(a=>!Array.isArray(a)||a.length!==2||
     a.some(v=>!Number.isInteger(v)||v<0||v>4096)))throw Error('invalid click sequence')
 const frameLimit=Number(process.env.BF2_FRAMES||0)
 if(!Number.isInteger(frameLimit)||frameLimit<0||frameLimit>500)throw Error('invalid capture length')
-const frames=replay?mkdtempSync('build/replay-'):frameLimit||control?mkdtempSync('build/client-'):null
+const frames=mapTest?null:replay?mkdtempSync('build/replay-'):frameLimit||control?mkdtempSync('build/client-'):null
 import {createServer} from 'node:http'
 import {appendFileSync,readFileSync,existsSync,renameSync,createReadStream,mkdirSync,mkdtempSync,writeFileSync} from 'node:fs'
 import {spawn,execFileSync} from 'node:child_process'
 import {once} from 'node:events'
 import {rmSync} from 'node:fs'
 import {tmpdir} from 'node:os'
-import {randomUUID} from 'node:crypto'
+import {createHash,randomUUID} from 'node:crypto'
 let effects
 if(process.env.BF2_EFFECT_CACHE==='1'&&process.env.BF2_D3DX==='1'&&!profileTest&&!replay){
     try{effects=storage(cacheKey(catalogue,webRoot+'/bf2fx.wasm',dataRoot))}
     catch(e){console.error('Shader cache unavailable',e.message)}
 }
+const previews=process.env.BF2_D3DX==='1'&&!profileTest&&!replay&&process.env.BF2_MAP_CACHE!=='0'?
+    mapPreviews(catalogue):null
 const room=process.env.BF2_SEAT?JSON.parse(readFileSync(process.env.BF2_SEAT)):null
 if(process.env.BF2_JOIN==='1'){
     if(room?.seat!==2)throw Error('BF2_JOIN requires seat 2')
@@ -102,6 +109,16 @@ const server=createServer(async(req,res)=>{
     }
     if(!req.url.startsWith(prefix)){res.writeHead(404).end();return}
     const path=req.url.slice(prefix.length)
+    if(previews&&/^map-mips-[0-9]+$/.test(path)&&req.method==='POST'){
+        if(req.headers.origin!=='http://127.0.0.1:'+server.address().port||Number(req.headers['content-length'])!==699064)
+            return res.writeHead(400).end()
+        const chunks=[]
+        for await(const chunk of req)chunks.push(chunk)
+        try{
+            const saved=previews.save(Number(path.slice(9)),Buffer.concat(chunks))
+            return res.writeHead(saved?204:400).end()
+        }catch{return res.writeHead(500).end()}
+    }
     if(interactive&&path==='internet-favorites')
         return favorites(req,res,'build/local-options','http://127.0.0.1:'+server.address().port)
     if(optionDir&&path.startsWith('option-')&&optionNames.includes(path.slice(7))){
@@ -201,7 +218,7 @@ const server=createServer(async(req,res)=>{
             }
         }
         const canvas=view.transferControlToOffscreen()
-        w.postMessage({canvas,room:localRoom||joining,netTrace:${process.argv.includes('--net-trace')},useEffects:${!!effects},prefetch:${process.env.BF2_PREFETCH!=='0'},threadedGPU:${threadedGPU},play:${interactive},benchmark:${benchmark},profileClock:${profileClock},sampleWorker:${sampleWorker},splitLoading:${process.argv.includes('--split-loading')},profileCPU:${process.argv.includes('--profile-cpu')},profileTime:${costProfile||process.argv.includes('--profile-time')},costProfile:${costProfile},sceneCapture:${sceneCapture},continueAfterCapture:${spawnTest},audioEnabled:${offlineAudio||process.argv.includes('--audio')},longRun:${interactive||control},control:${control},oman:${process.argv.includes('--oman')},beforeReload:${reloadTest}&&!previous,account:${!!omanTest||process.argv.includes('--account')},frameLimit:${frameLimit},d3dx:${process.env.BF2_D3DX==='1'},replayMode:${replay},smoke:${process.argv.includes('--gpu-test')}},[canvas])
+        w.postMessage({canvas,mapTest:${!!mapTest},missingPreviews:${JSON.stringify(previews?.missing||[])},room:localRoom||joining,netTrace:${process.argv.includes('--net-trace')},useEffects:${!!effects},prefetch:${process.env.BF2_PREFETCH!=='0'},threadedGPU:${threadedGPU},play:${interactive},benchmark:${benchmark},profileClock:${profileClock},sampleWorker:${sampleWorker},splitLoading:${process.argv.includes('--split-loading')},profileCPU:${process.argv.includes('--profile-cpu')},profileTime:${costProfile||process.argv.includes('--profile-time')},costProfile:${costProfile},sceneCapture:${sceneCapture},continueAfterCapture:${spawnTest},audioEnabled:${offlineAudio||process.argv.includes('--audio')},longRun:${interactive||control},control:${control},oman:${process.argv.includes('--oman')},beforeReload:${reloadTest}&&!previous,account:${!!omanTest||process.argv.includes('--account')},frameLimit:${frameLimit},d3dx:${process.env.BF2_D3DX==='1'},replayMode:${replay},smoke:${process.argv.includes('--gpu-test')}},[canvas])
         const targets=previous?${JSON.stringify(afterClicks)}:${JSON.stringify(clicks)}
         const script=(${menuInput.toString()})(view,targets)
         function frame(data){
@@ -290,6 +307,12 @@ const server=createServer(async(req,res)=>{
             result.navigation=omanTest.history
             result.samples=samples
         }
+        if(mapTest){
+            result.mapFrames=samples
+            const rows=samples.filter(x=>x.offset&&x.offset%60===0)
+            if(rows.length!==17||new Set(rows.map(x=>x.hash)).size!==17)
+                result.error||='Expected 17 distinct singleplayer selections'
+        }
         if(cpuSamples)result.cpuSamples=cpuSamples
         if(frames)result.directory=frames
         if(result.beforeReload)result.beforeReload.directory=frames+'/before'
@@ -328,8 +351,10 @@ const server=createServer(async(req,res)=>{
             const data=[]
             for await(const part of req)data.push(part)
             const pixels=Buffer.concat(data)
-            writeFileSync(frames+'/latest.tmp',pixels)
-            renameSync(frames+'/latest.tmp',frames+'/latest.rgba')
+            if(!mapTest){
+                writeFileSync(frames+'/latest.tmp',pixels)
+                renameSync(frames+'/latest.tmp',frames+'/latest.rgba')
+            }
             const progress={frame:Number(req.headers['x-frame']),elapsedMs:Number(req.headers['x-elapsed']),
                 heapBytes:Number(req.headers['x-heap']),indexedDrawCalls:Number(req.headers['x-draws'])}
             if(benchmark)Object.assign(progress,{steps:Number(req.headers['x-steps']),
@@ -346,6 +371,18 @@ const server=createServer(async(req,res)=>{
             if(benchmark&&req.headers['x-dispatch-reuses']!==undefined){
                 progress.dispatchReuses=Number(req.headers['x-dispatch-reuses'])
                 progress.dispatchMisses=Number(req.headers['x-dispatch-misses'])
+            }
+            if(mapTest){
+                if(!mapStart){
+                    const ops=mapTest.next(pixels,progress.frame)
+                    if(mapTest.history.at(-1)?.state!=='maps')return res.end(JSON.stringify(ops))
+                    mapStart=progress.frame
+                }
+                const offset=progress.frame-mapStart
+                samples.push({offset,ms:progress.elapsedMs,gap:Number(req.headers['x-map-gap']),hash:createHash('sha256').update(pixels).digest('hex')})
+                if(offset>=17*60)return res.end('"stop"')
+                const row=offset/60
+                return res.end(JSON.stringify(Number.isInteger(row)?[[84,Math.round(265+row*15.65)]]:[]))
             }
             if(omanTest)samples.push(progress)
             writeFileSync(frames+'/progress.json',JSON.stringify(progress))
@@ -413,7 +450,7 @@ const server=createServer(async(req,res)=>{
         if(range&&process.env.BF2_LOG_RANGES==='1')console.error('asset-range',...range.slice(1))
         if(range){try{return res.end(catalogue.read(...range.slice(1).map(Number)))}catch{return res.writeHead(416).end()}}
         const gpu=scripts.find(name=>path==='gpu/'+name+'.js')
-        const file=profileTest&&path==='profile-worker.mjs'?'tests/profile-worker.mjs':gpu?'../v86/src/browser/glbridge/'+(gpu==='webgpu_host'?'':'d3d9-webgpu/')+gpu+'.js':['internet_tab.mjs','internet_menu.mjs','directory.mjs','wisp.mjs','lan.mjs','effects.mjs','render_queue.mjs','render_worker.mjs','asset_cache.mjs','archive_pages.mjs','archive_prefetch.mjs','archive_worker.mjs','scene_capture.mjs','timing.mjs','audio.mjs','strings.mjs','codec.mjs','threads.mjs','offline.mjs','profiles.mjs','input.mjs','replay.mjs','gpu.mjs','d3d9.mjs',"files.mjs",'boot.mjs','worker.mjs'].includes(path)?'web/'+path:
+        const file=profileTest&&path==='profile-worker.mjs'?'tests/profile-worker.mjs':gpu?'../v86/src/browser/glbridge/'+(gpu==='webgpu_host'?'':'d3d9-webgpu/')+gpu+'.js':['internet_tab.mjs','internet_menu.mjs','directory.mjs','map_previews.mjs','wisp.mjs','lan.mjs','effects.mjs','render_queue.mjs','render_worker.mjs','asset_cache.mjs','archive_pages.mjs','archive_prefetch.mjs','archive_worker.mjs','scene_capture.mjs','timing.mjs','audio.mjs','strings.mjs','codec.mjs','threads.mjs','offline.mjs','profiles.mjs','input.mjs','replay.mjs','gpu.mjs','d3d9.mjs',"files.mjs",'boot.mjs','worker.mjs'].includes(path)?'web/'+path:
           ['codec.wasm','vertex.wasm','bf2.wasm','bf2fx.wasm'].includes(path)?webRoot+'/'+path:
           /^((?:stl|d3dx|d3dx24)\/)?memory\/([\w.]+\.bin|layout\.json)$/.test(path)?
           dataRoot?dataRoot+'/'+path:(path.startsWith('d3dx24/')?'build/d3dx24/snapshot/'+path.slice(7):path.startsWith('d3dx/')?'build/d3dx/snapshot/'+path.slice(5):path.startsWith('stl/')?'build/stl/snapshot/'+path.slice(4):'generated/bf2-150/'+path):null
