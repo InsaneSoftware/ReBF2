@@ -201,7 +201,7 @@ const server=createServer(async(req,res)=>{
             out.textContent=JSON.stringify(data)
             fetch('result',{method:'POST',body:out.textContent})
         }
-        let setRelative
+        let setRelative,openInternet
         function connectInput(){
             out.textContent=''
             let context
@@ -221,6 +221,11 @@ const server=createServer(async(req,res)=>{
             view.addEventListener('mousedown',unlock)
             view.addEventListener('keydown',unlock)
             const pointer=(${canvasPointer.toString()})(view)
+            openInternet=async()=>{
+                const {internetMenu}=await import('./internet_menu.mjs')
+                openInternet=internetMenu(view,e=>w.postMessage({type:'mousemove',...pointer(e)}))
+                openInternet()
+            }
             if(${interactive})setRelative=(${captureMouse.toString()})(view,event=>w.postMessage(event))
             view.tabIndex=0
             view.focus()
@@ -230,14 +235,19 @@ const server=createServer(async(req,res)=>{
                     if(e.repeat)return
                     if(type==='mousedown')view.focus()
                     if(e.cancelable)e.preventDefault()
-                    w.postMessage({type,code:e.code,key:e.key,keyCode:e.keyCode,button:e.button,...pointer(e),
+                    const point=pointer(e)
+                    const tabCandidate=type==='mousedown'&&e.button===0&&!document.pointerLockElement&&
+                        point.x*800/view.width>=5&&point.x*800/view.width<=130&&
+                        point.y*600/view.height>=35&&point.y*600/view.height<=60?[view.width,view.height]:undefined
+                    w.postMessage({type,tabCandidate,code:e.code,key:e.key,keyCode:e.keyCode,button:e.button,...point,
                         wheel:type==='wheel'?-120*Math.sign(e.deltaY):0})
                 },{passive:false})
             }
             view.addEventListener('contextmenu',e=>e.preventDefault())
         }
         w.onmessage=({data})=>{
-            if('relative' in data)setRelative?.(data.relative)
+            if(data.internet)openInternet()
+            else if('relative' in data)setRelative?.(data.relative)
             else if(data.sound)sound(data.sound)
             else if(data.inputReady)connectInput()
             else if(data.frame)frame(data.frame)
@@ -381,7 +391,7 @@ const server=createServer(async(req,res)=>{
         if(range&&process.env.BF2_LOG_RANGES==='1')console.error('asset-range',...range.slice(1))
         if(range){try{return res.end(catalogue.read(...range.slice(1).map(Number)))}catch{return res.writeHead(416).end()}}
         const gpu=scripts.find(name=>path==='gpu/'+name+'.js')
-        const file=profileTest&&path==='profile-worker.mjs'?'tests/profile-worker.mjs':gpu?'../v86/src/browser/glbridge/'+(gpu==='webgpu_host'?'':'d3d9-webgpu/')+gpu+'.js':['lan.mjs','effects.mjs','render_queue.mjs','render_worker.mjs','asset_cache.mjs','archive_pages.mjs','archive_prefetch.mjs','archive_worker.mjs','scene_capture.mjs','timing.mjs','audio.mjs','strings.mjs','codec.mjs','threads.mjs','offline.mjs','profiles.mjs','input.mjs','replay.mjs','gpu.mjs','d3d9.mjs',"files.mjs",'boot.mjs','worker.mjs'].includes(path)?'web/'+path:
+        const file=profileTest&&path==='profile-worker.mjs'?'tests/profile-worker.mjs':gpu?'../v86/src/browser/glbridge/'+(gpu==='webgpu_host'?'':'d3d9-webgpu/')+gpu+'.js':['internet_tab.mjs','internet_menu.mjs','directory.mjs','lan.mjs','effects.mjs','render_queue.mjs','render_worker.mjs','asset_cache.mjs','archive_pages.mjs','archive_prefetch.mjs','archive_worker.mjs','scene_capture.mjs','timing.mjs','audio.mjs','strings.mjs','codec.mjs','threads.mjs','offline.mjs','profiles.mjs','input.mjs','replay.mjs','gpu.mjs','d3d9.mjs',"files.mjs",'boot.mjs','worker.mjs'].includes(path)?'web/'+path:
           ['codec.wasm','vertex.wasm','bf2.wasm','bf2fx.wasm'].includes(path)?webRoot+'/'+path:
           /^((?:stl|d3dx|d3dx24)\/)?memory\/([\w.]+\.bin|layout\.json)$/.test(path)?
           dataRoot?dataRoot+'/'+path:(path.startsWith('d3dx24/')?'build/d3dx24/snapshot/'+path.slice(7):path.startsWith('d3dx/')?'build/d3dx/snapshot/'+path.slice(5):path.startsWith('stl/')?'build/stl/snapshot/'+path.slice(4):'generated/bf2-150/'+path):null

@@ -3,6 +3,7 @@ import {archivePrefetch} from './archive_prefetch.mjs'
 import {assetReader} from './asset_cache.mjs'
 import {timing,clockBursts} from './timing.mjs'
 import {profiles,localAccount,keepOptions} from './profiles.mjs'
+import {internetTab} from './internet_tab.mjs'
 import {load} from './boot.mjs'
 import {initialize} from './gpu.mjs'
 self.onmessage=async ({data:{canvas,room,netTrace,threadedGPU,useEffects,prefetch=true,play,benchmark,profileClock,sampleWorker,splitLoading,profileCPU,profileTime,costProfile,sceneCapture,continueAfterCapture,smoke,replayMode,d3dx,frameLimit,account,beforeReload,oman,control,longRun,audioEnabled}})=>{
@@ -80,6 +81,7 @@ try {
         return
     }
     const frames=[]
+    const tab=internetTab(e=>vm.receive(e),()=>postMessage({internet:true}))
     let cursor
     if(frameLimit||control){
         const command=gpu.command
@@ -118,6 +120,7 @@ try {
         // Both ends of the measurement must include completed query
         // work. Do not leave the last frame pending outside the sample.
         if(benchAt&&(number-benchAt===300||number-benchAt===900))await gpu.drain()
+        if(tab.pending)await tab.check(gpu,ex)
         times.present(performance.now())
         presented=number
         if(number===2)warmObjects()
@@ -240,6 +243,7 @@ try {
         presented=ex.stats.presents
         if(presented===2)warmObjects()
         if(presented===1)postMessage({frame:{number:presented}})
+        if(tab.pending)await tab.check(gpu,ex)
         const relative=vm.wantsPointerLock()
         if(relative!==relativeMode){
             relativeMode=relative
@@ -332,7 +336,8 @@ try {
             // Some browsers deliver only the physical keyup after unlocking.
             if(escapeFrames&&data.code==='Escape')return
             if(data.type==='blur')escapeFrames=0
-            vm.receive(data)
+            if((control||play)&&!vm.wantsPointerLock())tab.input(data)
+            else vm.receive(data)
         }
     }
     seed=undefined
