@@ -1287,6 +1287,52 @@ prefixes = [
             c->r[3]=rd32(sp+36);
             c->r[4]=sp+52;
 """),
+    # Advance a formatted string stream after the append returns. Include
+    # the two streambuf calls and resume at the locale test, even when
+    # the next byte is a delimiter. Leave underflow to the virtual call.
+    ('004022ec 4fb8 4ba2 4baa 4bb7 4fc0 4fc9 49f9 4a02 4a14 00402308 004022b9 004022c0 004022d2', 13, 12,
+     '4a68880769cce1697687595f84afba2bbba1a1ed124fea3577192c215fc8808f', """
+            unsigned bp=c->r[5],stream=c->r[6],width=c->r[7]-1u;
+            if (!width || bp<sp+64 || bp>GUEST_STACK_TOP ||
+                rd32(0x87f268u)!=0xc04fb8u) return false;
+            // All pointer reads must survive the caller's frame stores
+            // and the callee's pushes. Cursor and count may be embedded
+            // in the streambuf but must not overwrite its pointer fields.
+            auto outside=[&](unsigned p){
+                return p<=limit-4 && (p+4<=sp-12 || p>=bp-16);
+            };
+            if (!outside(stream)) return false;
+            unsigned vt=rd32(stream);
+            if (vt>limit-8 || !outside(vt+4)) return false;
+            unsigned slot=stream+rd32(vt+4)+40;
+            if (!outside(slot)) return false;
+            unsigned buf=rd32(slot);
+            if (buf>limit-52 || !outside(buf+32) || !outside(buf+48)) return false;
+            unsigned cursor=rd32(buf+32),left=rd32(buf+48);
+            auto safe=[&](unsigned p){
+                return outside(p) && (p+4<=buf+32 || p>=buf+52);
+            };
+            if (!safe(cursor) || !safe(left) ||
+                !(cursor+4<=left || left+4<=cursor)) return false;
+            unsigned pos=rd32(cursor),n=rd32(left);
+            if (!pos || pos>=limit || n<2 || n>limit-pos) return false;
+            wr8(bp-17,1);
+            wr32(bp-36,width);
+            wr32(bp-64,buf);
+            wr32(sp-4,0x402308u);
+            wr32(sp-8,stream);
+            wr32(sp-12,0xc04fc0u);
+            wr32(left,n-1);
+            wr32(cursor,pos+1);
+            unsigned ch=rd8(pos+1);
+            wr32(bp-40,ch);
+            wr32(bp-60,0xffffffffu);
+            c->r[0]=ch;
+            c->r[7]=width;
+            // MOVZX and TEST at the resume label overwrite ECX, EDX
+            // and every arithmetic flag except AF from CMP EAX,-1.
+            c->eflags_af=(ch&15u)!=15u;
+"""),
     ('4fb8 4ba2 4baa 4bb7 4fc0 4fc9 49f9 4a02', 7, 8,
      '7f4f496f887dc6a808201051034a5563292eae60eb761a25c87f64a83417074b', """
             if (obj>limit-52 || !(obj+52<=sp-8 || obj>=sp)) return false;

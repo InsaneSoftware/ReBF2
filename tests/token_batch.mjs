@@ -35,6 +35,23 @@ async function runtime(file){
         const before=hits[0]
         const status=w.run_quantum(opts.budget??10000,opts.thread??1,opts.stop??52)
         return [status,w.count(),w.last(),hits[0]-before,cpu,stack,data]
+    },finish(len,budget){
+        setup({change(put,bytes){
+            bytes[0x3400+len]=32
+            put(0x2840,0x48)
+        }})
+        const before=hits[0]
+        assert.equal(w.run_quantum(10000,1,16+36*(len-1)),0)
+        assert.equal(cpu[8],0xc03431)
+        const status=w.run(budget,1)
+        if(budget===21){
+            assert.equal(cpu[8],0x402333)
+            assert.equal(cpu[0],32)
+            assert.equal(view.getUint32(0x3300,true),0x3400+len)
+            assert.equal(view.getUint32(0x2314,true),3+len)
+            assert.equal(bytes[0x240b+3+len],0)
+        }
+        return [status,w.count(),w.last(),hits[0]-before,cpu,stack,data]
     },time(len){
         const reset=setup({})
         const start=performance.now()
@@ -86,6 +103,13 @@ for(const change of [
     put=>put(0x2800+2*66,0x48),
     (put,bytes,cpu)=>{cpu[5]=sp+60;put(sp+28,0x2100)},
 ])check({change},0)
+// Finish a real batched extraction at every block before the delimiter.
+for(const len of [1,2,8,32,128,255,256]){
+    for(let budget=0;budget<=21;budget++){
+        assert.deepEqual(test.finish(len,budget),ref.finish(len,budget))
+        cases++
+    }
+}
 console.log(cases,'token states matched')
 if(process.argv.includes('--bench')){
     for(const len of [2,8,32,128]){

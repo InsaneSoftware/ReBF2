@@ -49,6 +49,25 @@ async function runtime(file){
         assert.equal(cpu[8],0xff00000)
         return elapsed
     }
+    run.advance=()=>{
+        run(0x4022ec,0,(put,cpu)=>stream(put,cpu,32))
+        const start=performance.now()
+        let status
+        for(let i=0;i<250000;i++){
+            w.enter(0x4022ec,sp)
+            cpu[5]=sp+96
+            cpu[6]=0x2100
+            cpu[7]=2
+            put(0x2500,0x3000)
+            put(0x2504,2)
+            status=w.run(14,1)
+        }
+        const elapsed=performance.now()-start
+        assert.equal(status,0)
+        assert.equal(cpu[8],0x402333)
+        assert.equal(cpu[0],32)
+        return elapsed
+    }
     run.resume=()=>{
         run(0xc03431,0,put=>{
             put(sp+12,0xc0555c)
@@ -88,6 +107,46 @@ function check(pc,limit,setup){
         ++cases
     }
 }
+// Resume after appending one character. Check the final locale test
+// as well as every partial budget leading to it, including AF at 0x0f.
+function stream(put,cpu,ch){
+    cpu[5]=sp+96
+    cpu[6]=0x2100
+    cpu[7]=2
+    put(0x87f268,0xc04fb8)
+    put(0x2100,0x2200)
+    put(0x2128,0x2400)
+    put(0x2420,0x2500)
+    put(0x2430,0x2504)
+    put(0x2500,0x3000)
+    put(0x2504,2)
+    put(0x3000,(ch<<8)|65)
+    put(cpu[5]-32,0x2600)
+    put(0x2610,0x2800)
+    put(0x2800+2*ch,ch===32?0x48:0)
+}
+for(let ch=0;ch<256;ch++)check(0x4022ec,14,(put,cpu)=>stream(put,cpu,ch))
+for(const width of [0,1,2,0x80000000,0xffffffff]){
+    for(const n of [0,1,2,3]){
+        check(0x4022ec,n===0?3:n===1?9:14,(put,cpu)=>{
+            stream(put,cpu,255)
+            cpu[7]=width
+            put(0x2504,n)
+            // If width runs out, stop at the caller's exit.
+            if(width===1)put(0x87f264,0xff00000)
+        })
+    }
+}
+for(const target of [0xff00000,0xfdfff00])
+    check(0x4022ec,14,(put,cpu)=>{stream(put,cpu,15);put(0x87f268,target)})
+for(const pos of [0x2500,0x2503,sp-10,sp+35,sp+59])
+    check(0x4022ec,14,(put,cpu)=>{stream(put,cpu,31);put(0x2500,pos)})
+for(const cursor of [0x2404,0x2424,0x2505,sp+8])
+    check(0x4022ec,14,(put,cpu)=>{
+        stream(put,cpu,127)
+        put(0x2420,cursor)
+        put(cursor,0x3000)
+    })
 for(const n of [0,1,2,8,1024]){
     for(const cursor of [0x2028,0x2100,sp+12]){
         check(0xc04fb8,n===0?2:n===1?8:9,put=>{
@@ -196,7 +255,7 @@ for(const capacity of [15,16,256]){
 }
 console.log(cases,'stream and string prefix states matched')
 
-if(process.argv.includes('--bench'))for(const phase of ['burst','resume']){
+if(process.argv.includes('--bench'))for(const phase of ['burst','resume','advance']){
     const samples=[[],[]]
     for(let i=0;i<21;i++){
         for(const k of [i%2,1-i%2]){
