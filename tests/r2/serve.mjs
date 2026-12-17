@@ -1,10 +1,9 @@
 // Local static origin. No launcher RPC or access to game installation files.
 import {createServer} from 'node:http'
-import {statSync,createReadStream,readFileSync} from 'node:fs'
+import {statSync,createReadStream} from 'node:fs'
 import {extname} from 'node:path'
-const root='build/r2/',web='/game/bf2/releases/test/'
-const meta=JSON.parse(readFileSync(root+'bf2.assets.json'))
-const pack='/game/bf2/assets/'+meta.hash+'/bf2.assets'
+const root='build/r2/',web='/game/bf2/'
+const pack='/game/bf2/assets/bf2.assets'
 const types={'.html':'text/html','.mjs':'text/javascript','.js':'text/javascript','.wasm':'application/wasm','.json':'application/json'}
 export const server=createServer((req,res)=>{
     const path=new URL(req.url,'http://localhost').pathname

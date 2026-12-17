@@ -5,7 +5,7 @@ import {validate,page} from './index.mjs'
 import {startupRanges,scriptRanges} from './asset_cache.mjs'
 
 const meta=await (await fetch('./pack.json')).json()
-const url=new URL('../../../assets/'+meta.hash+'/bf2.assets',import.meta.url)
+const url=new URL('../assets/bf2.assets?v='+meta.hash,import.meta.url)
 const sha=async data=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',data)),
     b=>b.toString(16).padStart(2,'0')).join('')
 async function range(start,end){

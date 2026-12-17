@@ -5,7 +5,20 @@ import {playFailure} from './client/play_failure.mjs'
 const view=document.querySelector('#view'),out=document.querySelector('#out')
 const shaderStatus=document.querySelector('#shaderStatus')
 async function start(){
-    if(!crossOriginIsolated)throw Error('Cross-origin isolation is required')
+    const retry='bf2-isolation-retry'
+    if(!crossOriginIsolated){
+        if(!navigator.serviceWorker||sessionStorage.getItem(retry)){
+            sessionStorage.removeItem(retry)
+            throw Error('This browser needs HTTPS and cross-origin isolation. Enable site storage and reload.')
+        }
+        await navigator.serviceWorker.register('./isolate.js',{scope:'./'})
+        await navigator.serviceWorker.ready
+        sessionStorage.setItem(retry,'1')
+        location.replace('./index.html?isolated=1')
+        return
+    }
+    sessionStorage.removeItem(retry)
+
     if(!navigator.gpu)throw Error('WebGPU is required')
     async function favorites(path,options){
         const key='bf2-favorites'

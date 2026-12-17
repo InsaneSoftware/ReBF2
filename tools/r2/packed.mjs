@@ -1,3 +1,4 @@
+import {buildId} from './build.mjs'
 export function openPack(){
     const worker=new Worker(new URL('./io.mjs',import.meta.url),{type:'module'})
     const requests=new Map()
@@ -43,6 +44,7 @@ export function openPack(){
 export async function derived(path,options){
     const cache=await caches.open('bf2-derived-v1')
     const url=new URL(path,import.meta.url)
+    url.searchParams.set('build',buildId)
     if(options?.method==='POST'){
         await cache.put(url,new Response(options.body,{headers:{'Last-Modified':new Date().toUTCString()}}))
         return new Response(null,{status:204})
