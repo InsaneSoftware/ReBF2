@@ -59,7 +59,7 @@ BF2_D3DX=1 BF2_FRAMES=0 node tools/browser.mjs --benchmark --offline-audio --pro
 node tools/check_frame_profile.mjs build/thread-time.json
 ```
 
-浏览器另需 `generated/client/data` 的模块布局和初始化内存镜像、web 运行时、
+浏览器另需 web 运行时、
 同级 v86 的图形后端、Chrome、Node 及 BF2_GAME 指向的游戏资源目录。
 资源目录可不含 EXE 和 DLL。用 `./play.sh` 打开独立 Chrome 窗口。选择 LocalPlayer 登录，点击画面解锁声音。
 登录、选图和加载期间保留系统鼠标。进入部署界面后游戏会请求锁定鼠标，按 Esc 打开菜单并释放鼠标。
@@ -99,10 +99,10 @@ BF2_D3DX=1 BF2_WASM_MODE=eager node tools/browser.mjs --account --map-test >buil
 完整客户端默认由独立 Worker 执行 WebGPU 命令。用 `BF2_INLINE_GPU=1 ./play.sh`
 可切回同线程渲染。场景录制、回放和 GPU 自检继续使用同线程路径。
 详见[性能复测](../reports/performance.md)。
-BF2_WEB_ROOT 和 BF2_DATA_ROOT 可分别指定其他 Wasm 和初始化数据目录。
-
-**备份整个 generated/client 目录**。这是本地导出的私有输入，未放入 Git。
-单独克隆仓库没有游戏源码。清理 build/ 不影响这个快照。保留原版文件可供重新提取。
+可用 `BF2_WEB_ROOT` 指定其他 Wasm 目录。主模块包含初始化代码和静态模块表。
+在空白内存中调用 `initialize_sections` 写入映射区段，随后绑定宿主导入。
+使用 `node tests/initializers.mjs build/web` 核对 12 个模块的元数据与内存摘要，
+并在没有游戏资源的情况下执行三个启动入口。完整对局还需要本地游戏资源和 WebGPU 后端。
 
 ### 仅在更新翻译时
 
@@ -110,7 +110,7 @@ BF2_WEB_ROOT 和 BF2_DATA_ROOT 可分别指定其他 Wasm 和初始化数据目�
 `bash tools/prepare_callbacks.sh`，再运行 `python3 tools/export_client.py generated/client-next`。
 导出工具还需 BF2_ZLIB 指向 zlib 1.3.1 源码，默认使用同级 MapleStory 工程中的版本。
 输出目录必须不存在。先用 `python3 tools/build_client.py --src generated/client-next/src --out build/next`
-验证，再成对更新 src 和 data。下文的 tools/link.sh 是复用旧对象的开发路径。
+验证，再更新 src（包含 initializers）。刷新翻译时需对照原始映射区段独立复核 tests/initializers.json 的摘要。下文的 tools/link.sh 是复用旧对象的开发路径。
 
 ## S0
 
@@ -137,7 +137,7 @@ reports/coverage.json 的分母仅为当前发现集。未扫描区域、动态�
 
 ## S3
 
-[验收范围和剩余工作](../reports/source-acceptance.md)。当前 Git 跟踪 `generated/client/src`。本节的中间快照 `generated/bf2-150` 和运行时初始化映像仍只保留在本地。已有快照可直接从编译命令开始。使用空目录导出，以免覆盖以前的版本。
+[验收范围和剩余工作](../reports/source-acceptance.md)。当前 Git 跟踪 `generated/client/src`。本节的中间快照 `generated/bf2-150` 仅供本地重新翻译。已有快照可直接从编译命令开始。使用空目录导出，以免覆盖以前的版本。
 
 ~~~sh
 source ../emsdk/emsdk_env.sh
@@ -272,7 +272,7 @@ node tools/check_effect_reuse.mjs build/fresh-game.json build/warm-game.json
 拒绝符号链接和 EXE、DLL、BIN、Wasm、对象文件，指定不存在的游戏和旧工具目录。
 从零运行 `./build.sh wasm` 后按字节对比现有三个产物，退出时清理本次副本。
 相同 emsdk 下本机 298 个 C++ 单元复测通过。另一次独立构建的两个产物在 Chrome
-使用独立数据目录启动至首帧，共翻译 301 个着色器，GPU 错误为零。
+使用当时的独立数据目录启动至首帧，共翻译 301 个着色器，GPU 错误为零。
 
 ### Wasm 代码组退出采样
 

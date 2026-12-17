@@ -1,0 +1,17 @@
+{
+  "layout": "301d174be56d1465a9fdada705e6de028c76c757e3b8b0b4366bb356760ee4ab",
+  "sections": {
+    "AIDLL.dll": "fe325953c2db008839ecd4e8577aea5a81e4663b2f1ee80cf57a2dcf4ea261bb",
+    "BF2.exe": "4f240b6bf48783b4efc23d0a377ae59ec88b6add7912eb930def6cd98f5bf969",
+    "BF2Audio.dll": "4acdfdc4a038bd084ff6568e2499094b818fefa78bc9ef020770c7c7851a90f5",
+    "Memory.dll": "2dd242c3a85b92d77e3f89f4b671405c75aad30a0c830ea545d0c27b92b24397",
+    "PCRegExp.dll": "3d8047cd4f6fc48b8aa0cf2b1891dc9439366efd022e837c77066cf031ce526f",
+    "RendDX9.dll": "36dccd2f630474afd5ac93c560d62025e46900519e8ab3a31351654b1d2a97f6",
+    "SwiffPlayer.dll": "b43d24867749036b1bde4b6856d2ebf3beafe4060ed736696298430b2d09b153",
+    "TextureAtlasBuilder.dll": "5767099663ef8cd45fbc975e24fbab118943466ac1d808309b68c620876bc89e",
+    "dice_py.dll": "7925c5a690cdd56c2b3a7eb1f83264de0ffcb5bdcbc00b05705923a87be3b005",
+    "msvcp71.dll": "df5f5310e45deb1b8f9306044b00eeb8ec3f1bceaf96a817c6f8277e718bd95d",
+    "d3dx9_25.dll": "3bf19e829abd35a5d6a48f84312004a062e5da5ab425fb2d1fad128bb08b35e6",
+    "d3dx9_24.dll": "9625f36d5f79bdc29e776d2332222a5e4153486064fe3ec6b22bc81d77ffdac2"
+  }
+}
