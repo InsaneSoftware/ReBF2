@@ -982,6 +982,14 @@ export async function load(read,assets,options={}){
             if(value)events.receive(a,{type:'focus'})
             break
         case 'UpdateWindow':value=+handles.has(a);n=1;break
+        case 'exit':
+            if(dll.toLowerCase()!=='msvcr71.dll')throw Error('unexpected exit import '+key)
+            exitCode=a|0
+            break
+        case 'PostQuitMessage':
+            // Bound resources hold references back to their device.
+            for(const obj of video.objects.values())obj.releaseBindings?.()
+            n=1;events.post(0,18,a,0);break
         case 'PeekMessageA':{
             n=5
             const m=events.peek(b,c,d,arg(4)&1)
@@ -1600,7 +1608,7 @@ export async function load(read,assets,options={}){
             bindFast(pc,dll+'!'+s,kind)
         }
     }
-    let delay=null
+    let delay=null,exitCode
     const histogram=options.profile&&new Map()
     let sampled=0,waitMs=0,frameMs=0,switchMs=0,switches=0
     // Wall-time profiling leaves production Wasm batching intact. Host
@@ -1765,6 +1773,7 @@ export async function load(read,assets,options={}){
                         entry.calls++
                         entry.ms+=ms
                     }else host()
+                    if(exitCode!==undefined){reason='exit';break}
                     if(rebind.needsYield()){
                         await new Promise(resolve=>setTimeout(resolve,1))
                     }
@@ -1814,6 +1823,7 @@ export async function load(read,assets,options={}){
             }
         }catch(e){reason=e.message}
         const rec={name,reason:reason||'budget',steps:w.count(),last:hex(w.last()),regs:Array.from(r,hex),tail:recent()}
+        if(reason==='exit')rec.exitCode=exitCode
         if(reason==='guest fault 6'){
             // Keep only candidate return addresses in translated modules.
             // Exclude arbitrary stack contents and profile data from reports.

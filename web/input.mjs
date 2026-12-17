@@ -164,7 +164,7 @@ export function messages(){
     const pair=(x,y)=>(x&65535)|(y<<16)
     let x=0,y=0,buttons=0
     function post(hwnd,msg,w,l,char=0){
-        if(!hwnd)return
+        if(!hwnd&&msg!==18)return
         const item={hwnd,msg,w,l,time:performance.now()>>>0,x,y,char}
         if(msg===512&&queue.at(-1)?.msg===512&&queue.at(-1).hwnd===hwnd)queue.pop()
         if(queue.length===4096)queue.shift()
@@ -210,7 +210,7 @@ export function messages(){
             return result<<16>>16
         },
         peek(hwnd,min,max,remove){
-            const i=queue.findIndex(m=>(!hwnd||m.hwnd===hwnd)&&(!min&&!max||min<=m.msg&&m.msg<=max))
+            const i=queue.findIndex(m=>m.msg===18||(!hwnd||m.hwnd===hwnd)&&(!min&&!max||min<=m.msg&&m.msg<=max))
             if(i<0)return
             return remove?queue.splice(i,1)[0]:queue[i]
         }}

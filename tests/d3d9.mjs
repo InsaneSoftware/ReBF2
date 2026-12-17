@@ -507,6 +507,12 @@ assert.equal(call(full,2),0)
 put(pp,0);put(pp+4,0)
 emitted(1,16,pp)
 assert.deepEqual([get(pp),get(pp+4)],[800,600])
+// The menu can leave a texture bound when BF2 posts WM_QUIT.
+const beforeQuit=video.objects.get(atlas).refs
+assert.equal(call(device,65,0,atlas),0)
+assert.equal(video.objects.get(atlas).refs,beforeQuit+1)
+video.objects.get(device).releaseBindings()
+assert.equal(video.objects.get(atlas).refs,beforeQuit)
 for(const ptr of [tile,dest,atlas])assert.equal(call(ptr,2),0)
 for(const p of [surface,swap,device,root])assert.equal(call(p,2),0)
 assert.throws(()=>call(device,1),/invalid COM receiver/)

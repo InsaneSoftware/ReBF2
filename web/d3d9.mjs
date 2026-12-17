@@ -716,6 +716,12 @@ export function graphics({imports,alloc,get,put,view,guest,handles,wideStr,relea
             default:return false
             }
         }
+        function releaseBindings(){
+            for(const ptr of bound.values())if(ptr)drop(ptr)
+            bound.clear()
+            for(const entry of current.values())if(entry.ref)drop(entry.ref)
+            current.clear()
+        }
         function reset(p){
             if(!p||scene||recording)return invalid
             const request=Array.from({length:14},(_,i)=>get(p+i*4))
@@ -724,10 +730,7 @@ export function graphics({imports,alloc,get,put,view,guest,handles,wideStr,relea
             const w=request[0]||nextWin.width,h=request[1]||nextWin.clientHeight||nextWin.height
             if(!w||!h||w>8192||h>8192||request[4]||
                 ![21,22].includes(request[2])||request[9]&&request[10]!==75)return invalid
-            for(const ptr of bound.values())if(ptr)drop(ptr)
-            bound.clear()
-            for(const entry of current.values())if(entry.ref)drop(entry.ref)
-            current.clear()
+            releaseBindings()
             streamZeroValid=false
             uniqueStages=true
             constants.clear()
@@ -980,7 +983,8 @@ export function graphics({imports,alloc,get,put,view,guest,handles,wideStr,relea
             windowed:pp[8],behavior_flags:flags,enable_auto_depth_stencil:pp[9],
             auto_depth_stencil_format:pp[10],multisample_type:pp[4],multisample_quality:pp[5]})
         objects.get(parent).refs++
-        objects.get(id).dispose=()=>{if(!--objects.get(parent).refs)objects.delete(parent)}
+        objects.get(id).releaseBindings=releaseBindings
+        objects.get(id).dispose=()=>drop(parent)
         words(params,width,height);put(out,id)
         events.push({op:'DeviceCreated',id,width,height})
         return 0
