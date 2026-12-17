@@ -4,7 +4,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 log=${1:?pass a Worker JSON log and a capture prefix}
 prefix=${2:?pass a local capture prefix}
-for test in asset_cache audio codec d3d9 files fpclass gpu_draw_state input menu_input offline oman_control ranges scene_capture strings threads timing trace; do
+for test in asset_cache audio codec d3d9 files fpclass gpu_draw_state input menu_input offline oman_control ranges scene_capture strings terrain_height threads timing trace; do
     node "tests/$test.mjs"
 done
 python3 tests/chain.py

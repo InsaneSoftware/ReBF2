@@ -167,9 +167,46 @@ export function commandEncoder(send,encodeState,dispatch,upload){
     }
 }
 
+// BF2 VS 1.1 terrain. ZFillLightmap and LowDiffuse subtract the morph
+// delta in a MAD. FullDetail scales and translates first, then subtracts.
+// One rounding difference can fail LESSEQUAL on a previously drawn tile.
+// Use the same multiply-add for both forms, retaining the Y translation.
+// Match D9WG's morph table and register flow, never a transient pipeline ID.
+export function terrainHeight(source){
+    if(!source.startsWith('// translated from vertex shader model 1.1')||
+        !source.includes('dot((d9c.f[clamp(a0.x + 4, 0, d9_float_constant_max)]).xyz, (vin2).xyz)'))return source
+
+    const direct=/\(\(vin1\)\.xxxx\) \* \(\(d9c\.f\[(\d+)\]\)\.xxxx\) \+ \(-\(\((r\d+)\)\.wwww\)\)/
+    if(direct.test(source))return source.replace(direct,'fma(vin1.xxxx, d9c.f[$1].xxxx, -$2.wwww)')
+
+    const scale=/let (_v\d+) = \(\(vin1\)\.xxzw\) \* \(\(d9c\.f\[(\d+)\]\)\.xxzy\) \+ \(\(d9c\.f\[\2\]\)\.xzzw\);\s+(r\d+)\.y = \1\.y;/
+    const match=scale.exec(source)
+    if(!match)return source
+    const [,,index,position]=match
+    const start=match.index+match[0].length
+    const tail=source.slice(start)
+    const subtract=/let (_v\d+) = \(\((r\d+)\)\.yyyy\) \+ \(-\(\((r\d+)\)\.wwww\)\);\s+\2\.y = \1\.y;/
+    const delta=subtract.exec(tail)
+    if(!delta||delta[2]!==position||tail.slice(0,delta.index).includes(position+'.y ='))return source
+    const scaleY='d9c.f['+index+']'
+    return source.slice(0,start)+tail.replace(subtract,
+        'let $1 = fma(vin1.xxxx, '+scaleY+'.xxxx, '+scaleY+'.zzzz - $3.wwww);\n    $2.y = $1.y;')
+}
+
 export async function initialize(canvas,capture){
     for(const script of scripts)await import('./gpu/'+script+'.js')
-    const executor=new globalThis.D3D9WebGPUExecutor(canvas,{useShaderWorker:false})
+    class BF2Executor extends globalThis.D3D9WebGPUExecutor {
+        // Specialize once per translated vertex program, before GPU compilation.
+        terrainSources=new Map()
+        moduleFor(source,label){
+            if(label.startsWith('d3d9 vs')){
+                if(!this.terrainSources.has(source))this.terrainSources.set(source,terrainHeight(source))
+                source=this.terrainSources.get(source)
+            }
+            return super.moduleFor(source,label)
+        }
+    }
+    const executor=new BF2Executor(canvas,{useShaderWorker:false})
     await executor.initialize()
     const {device}=executor, errors=[]
     device.addEventListener('uncapturederror',e=>errors.push(e.error.message))
