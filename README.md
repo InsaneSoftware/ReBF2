@@ -10,7 +10,6 @@ To play locally, you also need Node.js, Chrome with WebGPU enabled, and the foll
 
 - Your Battlefield 2 1.50 game assets. Set `BF2_GAME` to the folder containing `mods/bf2`.
 - Matching initialization data in `generated/client/data/`, including `memory/layout.json` and the module memory images. See the [snapshot export notes](docs/development.md#仅在更新翻译时).
-- A compatible [v64](https://github.com/speedyHKjournalist/v64) checkout at `../v86` with the D3D9 WebGPU backend in `src/browser/glbridge/`.
 
 These runtime files are separate from the source checkout. From the repository root, run:
 
@@ -18,8 +17,6 @@ These runtime files are separate from the source checkout. From the repository r
 export BF2_GAME="/path/to/Battlefield 2"
 ./play.sh
 ```
-
-The launcher opens Chrome on a local server. Select **LocalPlayer**, then **Singleplayer**. If Chrome is outside the default macOS installation path, set `CHROME` to its executable.
 
 ## How to Build
 
@@ -33,5 +30,19 @@ source /path/to/emsdk/emsdk_env.sh
 ```
 
 The build writes `bf2fx.wasm`, `codec.wasm`, and `vertex.wasm` to `build/web/`. To limit parallel compilation, run `JOBS=2 ./build.sh wasm`.
+
+## Project Structure
+
+| Path | Purpose |
+| --- | --- |
+| [generated/client/src/](generated/client/src/) | Recompiled C/C++ sources, dependencies, and checksums |
+| [runtime/](runtime/) | Execution engine and native helpers compiled to WASM |
+| [web/](web/) | Browser runtime for rendering, input, audio, and networking |
+| [profiles/](profiles/) | Version-specific address mappings for Battlefield 2 1.50 |
+| [tools/](tools/) | Source generation, build scripts, and local server |
+| [tests/](tests/) | Regression and reproducibility checks |
+| [docs/](docs/) | Development notes and project plans |
+| [reports/](reports/) | Test results and performance measurements |
+| [.github/workflows/](.github/workflows/) | Automated WASM builds and artifact verification |
 
 See the [development notes](docs/development.md) for the recompilation process, tests, and profiling commands.
