@@ -3,7 +3,7 @@ import {workerSampler} from './worker_sampler.mjs'
 import {startupRanges,scriptRanges} from '../web/asset_cache.mjs'
 import {output} from '../web/audio.mjs'
 import {omanControl} from './oman_control.mjs'
-import {menuInput,canvasPointer} from './menu_input.mjs'
+import {menuInput,canvasPointer,captureMouse} from './menu_input.mjs'
 import {gzipSync} from 'node:zlib'
 import {rawTrace} from './trace.mjs'
 import {Readable} from 'node:stream'
@@ -187,6 +187,7 @@ const server=createServer(async(req,res)=>{
             view.addEventListener('mousedown',unlock)
             view.addEventListener('keydown',unlock)
             const pointer=(${canvasPointer.toString()})(view)
+            if(${interactive}) (${captureMouse.toString()})(view,event=>w.postMessage(event))
             view.tabIndex=0
             view.focus()
             for(const type of ['keydown','keyup','mousedown','mouseup','mousemove','wheel','focus','blur']){

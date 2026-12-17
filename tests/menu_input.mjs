@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {menuInput,canvasPointer} from '../tools/menu_input.mjs'
+import {menuInput,canvasPointer,captureMouse} from '../tools/menu_input.mjs'
 globalThis.KeyboardEvent=globalThis.FocusEvent=globalThis.MouseEvent=class extends Event{
     constructor(name,opts){super(name);this.code=opts?.code;this.movementX=opts?.movementX}
 }
@@ -23,3 +23,40 @@ assert.deepEqual(pointer({...move,isTrusted:false}),{x:400,y:300,dx:1,dy:-1})
 canvas.width=1920;canvas.height=1080
 assert.deepEqual(pointer({clientX:810,clientY:470}),{x:960,y:540})
 assert.deepEqual(pointer({clientX:1610,clientY:920}),{x:1919,y:1079})
+
+const doc=canvas.ownerDocument=new EventTarget()
+doc.defaultView=new EventTarget()
+const handlers={},released=[]
+let requests=0
+canvas.addEventListener=(type,fn)=>handlers[type]=fn
+canvas.requestPointerLock=async()=>{
+    if(++requests===1)throw Error('denied')
+    doc.pointerLockElement=canvas
+    doc.dispatchEvent(new Event('pointerlockchange'))
+}
+doc.exitPointerLock=()=>{
+    doc.pointerLockElement=null
+    doc.dispatchEvent(new Event('pointerlockchange'))
+}
+captureMouse(canvas,e=>released.push(e))
+const down={button:0,isTrusted:true}
+await handlers.mousedown({...down,isTrusted:false})
+assert.equal(requests,0)
+await handlers.mousedown(down)
+handlers.mouseup(down)
+pointer({...down,clientX:810,clientY:470})
+await handlers.mousedown(down)
+assert.equal(requests,2)
+const left={...move,movementX:-1000,movementY:0}
+for(let i=0;i<4;i++){
+    const event=pointer(left)
+    assert.equal(event.x,0)
+    assert.equal(event.dx,-1200)
+}
+assert.equal(pointer({...left,movementX:100}).x,120)
+doc.exitPointerLock()
+assert.deepEqual(released,[{type:'mouseup',button:0}])
+await handlers.mousedown(down)
+doc.defaultView.dispatchEvent(new Event('blur'))
+assert.equal(doc.pointerLockElement,null)
+assert.equal(released.length,1)

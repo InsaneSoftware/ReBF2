@@ -56,9 +56,9 @@ export function menuInput(canvas,targets){
 // OffscreenCanvas owns the drawing size. CSS stretches its placeholder to
 // the viewport, so Win32 positions and DirectInput deltas need the same scale.
 export function canvasPointer(canvas){
-    let rx=0,ry=0
+    let rx=0,ry=0,last
     return e=>{
-        if(e.type==='blur'||e.type==='focus'){rx=ry=0}
+        if(e.type==='blur'||e.type==='focus'){rx=ry=0;last=null}
         if(!Number.isFinite(e.clientX)||!Number.isFinite(e.clientY))return {}
         const rect=canvas.getBoundingClientRect()
         if(!rect.width||!rect.height)return {}
@@ -77,6 +77,40 @@ export function canvasPointer(canvas){
             rx-=point.dx
             ry-=point.dy
         }
+        // clientX/Y freeze during lock. Integrate bounded Win32 positions
+        // separately from the unbounded relative DirectInput deltas.
+        if(e.isTrusted&&canvas.ownerDocument?.pointerLockElement===canvas&&last){
+            point.x=Math.min(canvas.width-1,Math.max(0,last.x+(point.dx||0)))
+            point.y=Math.min(canvas.height-1,Math.max(0,last.y+(point.dy||0)))
+        }
+        last=point
         return point
     }
+}
+
+// Pointer lock needs a genuine user gesture. Keep ordinary input working
+// when the browser denies capture or Esc releases it.
+export function captureMouse(canvas,release){
+    const doc=canvas.ownerDocument
+    let locked=false
+    const held=new Set()
+    canvas.addEventListener('mousedown',async e=>{
+        if(!e.isTrusted)return
+        held.add(e.button)
+        if(e.button!==0||doc.pointerLockElement||!canvas.requestPointerLock)return
+        try{await canvas.requestPointerLock()}catch{/* Retry on the next click. */}
+    })
+    canvas.addEventListener('mouseup',e=>held.delete(e.button))
+    doc.addEventListener('pointerlockchange',()=>{
+        const active=doc.pointerLockElement===canvas
+        if(locked&&!active){
+            for(const button of held)release({type:'mouseup',button})
+            held.clear()
+        }
+        locked=active
+    })
+    doc.defaultView.addEventListener('blur',()=>{
+        held.clear()
+        if(doc.pointerLockElement===canvas)doc.exitPointerLock()
+    })
 }
