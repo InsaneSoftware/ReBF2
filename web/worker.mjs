@@ -267,7 +267,7 @@ try {
         await yieldInput()
         return false
     }:null
-    const cachedEffects=useEffects?effectCache():null
+    const cachedEffects=useEffects?effectCache(play?count=>postMessage({shaderWrites:count}):null):null
     const store=await profiles(room?.internet?'internet-bravo':'offline')
     const list=await (await fetch("./index")).json()
     if(account){

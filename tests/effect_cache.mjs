@@ -108,3 +108,45 @@ try{
     globalThis.fetch=original
     rmSync(dir,{recursive:true,force:true})
 }
+
+// Keep writing more than the old 1024-entry limit without an idle window.
+// Trigger scheduled callbacks on a deterministic clock instead of sleeping.
+const clock=globalThis.performance,schedule=globalThis.setTimeout,cancel=globalThis.clearTimeout
+try{
+    let now=1,saved
+    const timers=new Map(),reports=[]
+    globalThis.performance={now:()=>now}
+    globalThis.setTimeout=(fn,ms)=>{
+        const id=Symbol()
+        timers.set(id,{fn,due:now+ms})
+        return id
+    }
+    globalThis.clearTimeout=id=>timers.delete(id)
+    globalThis.fetch=async(url,opts)=>{
+        if(!opts)return new Response(null,{status:204})
+        saved=opts.body
+        return new Response(null,{status:204})
+    }
+    const cache=await effectCache(count=>reports.push(count))
+    for(let i=0;i<1600;i++){
+        now=1+i*10
+        for(const [id,{fn,due}] of timers)if(due<=now){
+            timers.delete(id)
+            await fn()
+        }
+        cache.save(path.replace('test.cfx',i+'.cfx'),bytes)
+    }
+    assert.equal(unpack(new Uint8Array(await saved.arrayBuffer())).size,1500)
+    assert.equal(reports[0],301)
+    assert(reports.length>1&&reports.length<=27)
+    await cache.flush()
+    assert.equal(timers.size,0)
+    assert.deepEqual(unpack(new Uint8Array(await saved.arrayBuffer())),cache.entries)
+    assert.equal(cache.stats.errors,0)
+    assert.throws(()=>pack(new Map(Array.from({length:8193},(_,i)=>[i,bytes]))),/shader table/)
+}finally{
+    globalThis.fetch=original
+    globalThis.performance=clock
+    globalThis.setTimeout=schedule
+    globalThis.clearTimeout=cancel
+}

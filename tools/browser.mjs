@@ -150,7 +150,7 @@ const server=createServer(async(req,res)=>{
     }
     if(effects&&path==='effects')return serveEffects(effects,req,res)
     if(!path){
-        res.setHeader('Content-Type','text/html')
+        res.setHeader('Content-Type','text/html; charset=utf-8')
         if(profileTest)return res.end(`<script>
             function phase(name){
                 const w=new Worker('profile-worker.mjs',{type:'module'})
@@ -170,8 +170,11 @@ const server=createServer(async(req,res)=>{
         html,body{margin:0;width:100%;height:100%;overflow:hidden;background:black}
         #view{display:block;width:100%;height:100%;object-fit:fill;outline:none}
         #out{position:fixed;top:0;left:0;max-width:100%;max-height:100%;white-space:pre-wrap;overflow:auto;color:white;background:#000b;margin:0}
-        #out:empty{display:none}
-        </style>`:''}<canvas id="view"></canvas><pre id="out">Loading Worker</pre><script>
+        #out:empty,#shaderStatus:empty{display:none}
+        #shaderStatus{position:fixed;bottom:0;left:50%;transform:translateX(-50%);pointer-events:none;
+            font:bold 2vh/4vh sans-serif;color:#ffca26;background:#111e;padding:0 1em;white-space:nowrap}
+        </style>`:''}<canvas id="view"></canvas><pre id="out">Loading Worker</pre><div id="shaderStatus"></div><script>
+        let shaderTimer
         const w=new Worker('worker.mjs',{type:'module'})
         const localRoom=${JSON.stringify(room)}
         const joining=localRoom?null:JSON.parse(sessionStorage.getItem('joining'))
@@ -291,7 +294,12 @@ const server=createServer(async(req,res)=>{
         }
         w.onmessage=({data})=>{
             if(joining&&(data.joinError||data.error))return returnToList(data.joinError||data.error)
-            if(data.internet)openInternet()
+            if(data.shaderWrites){
+                shaderStatus.textContent='Compiling shaders · '+data.shaderWrites+' files written'
+                clearTimeout(shaderTimer)
+                shaderTimer=setTimeout(()=>shaderStatus.textContent='',2500)
+            }
+            else if(data.internet)openInternet()
             else if('relative' in data)setRelative?.(data.relative)
             else if(data.sound)sound(data.sound)
             else if(data.inputReady)connectInput()
