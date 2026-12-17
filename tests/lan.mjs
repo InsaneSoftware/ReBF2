@@ -72,3 +72,18 @@ assert.equal(b.call('closesocket',b.fd),0)
 b.lan.receive(29900,29900,Uint8Array.of(1))
 assert.equal(b.read(1),-1)
 assert.equal(b.get(52),10038)
+
+const remote=endpoint(2)
+let released
+remote.lan.internet=true
+remote.lan.release=port=>released=port
+remote.lan.send=()=>false
+assert.equal(remote.send(0xffffffff,[1]),-1)
+assert.equal(remote.get(52),10051)
+assert.equal(remote.send(remote.lan.peer,[1]),-1)
+assert.equal(remote.get(52),10035)
+remote.lan.send=(src,dest,data)=>{remote.lan.receive(dest,src,data);return true}
+assert.equal(remote.send(remote.lan.peer,[7]),1)
+assert.deepEqual([...remote.read(4)],[7])
+assert.equal(remote.call('closesocket',remote.fd),0)
+assert.equal(released,29900)

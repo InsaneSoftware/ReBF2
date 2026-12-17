@@ -8,7 +8,8 @@ import {load} from './boot.mjs'
 import {initialize} from './gpu.mjs'
 self.onmessage=async ({data:{canvas,room,netTrace,threadedGPU,useEffects,prefetch=true,play,benchmark,profileClock,sampleWorker,splitLoading,profileCPU,profileTime,costProfile,sceneCapture,continueAfterCapture,smoke,replayMode,d3dx,frameLimit,account,beforeReload,oman,control,longRun,audioEnabled}})=>{
 try {
-    const lan=room?await (await import('./lan.mjs')).connectRoom(room):null
+    const lan=room?.internet?await (await import('./wisp.mjs')).connectWisp(room.internet,room.relay,
+        reason=>postMessage({joinError:reason})):room?await (await import('./lan.mjs')).connectRoom(room):null
     const profile=profileCPU||profileTime?{time:!!profileTime,cost:!!costProfile,reads:0,bytes:0,readMs:0}:undefined
     const started=performance.now()
     const times=timing(started)

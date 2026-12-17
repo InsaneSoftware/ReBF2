@@ -95,7 +95,7 @@ export function offline({lan,trace,guest,view,get,put,str,handles,alloc,teb,next
                 if(size<16||view.getUint16(address,true)!==2){value=-1;put(teb+52,10047);break}
                 const addr=get(address+4)
                 const local=addr===loop||lan&&addr===lan.addr
-                if(!local&&(!lan||![lan.peer,0xffffffff,0xff00560a].includes(addr))){
+                if(!local&&(!lan||addr!==lan.peer&&(lan.internet||![0xffffffff,0xff00560a].includes(addr)))){
                     value=-1;put(teb+52,10051);break
                 }
                 if(c>65507){value=-1;put(teb+52,10040);break}
@@ -103,7 +103,7 @@ export function offline({lan,trace,guest,view,get,put,str,handles,alloc,teb,next
                 sock.port||=49152+(a%16384)
                 const bytes=guest.slice(b,b+c)
                 if(local)deliver(sock.port,port,bytes,addr)
-                else lan.send(sock.port,port,bytes)
+                else if(lan.send(sock.port,port,bytes)===false){put(teb+52,10035);value=-1;break}
                 value=c
             }else{
                 if(!sock.queue.length){put(teb+52,10035);value=-1;break}
@@ -125,7 +125,10 @@ export function offline({lan,trace,guest,view,get,put,str,handles,alloc,teb,next
             value=next();handles.set(value,{udp:true,queue:[],port:0});break
         case 'closesocket':
             n=1
-            if(handles.get(a)?.udp)handles.delete(a)
+            if(handles.get(a)?.udp){
+                lan?.release?.(handles.get(a).port)
+                handles.delete(a)
+            }
             else{put(teb+52,10038);value=-1}
             break
         case 'bind':{

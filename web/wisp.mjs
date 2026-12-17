@@ -84,7 +84,7 @@ export function connectWisp(target,url,onFailure,Socket=WebSocket){
             if(!ready)reject(Error(reason))
             else if(reason)onFailure?.(reason)
         }
-        const lan={addr:0x0200560a,peer:0x0100560a,send:io.send,release:io.release,close:()=>end()}
+        const lan={internet:true,addr:0x0200560a,peer:0x0100560a,send:io.send,release:io.release,close:()=>end()}
         io.receive=(...args)=>lan.receive?.(...args)
         io.error=code=>end('Relay closed UDP stream ('+code+')')
         socket.onclose=()=>end('Relay disconnected')
