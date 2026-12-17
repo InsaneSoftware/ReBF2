@@ -8,7 +8,7 @@ import {spawn} from 'node:child_process'
 import {randomUUID} from 'node:crypto'
 import {tmpdir} from 'node:os'
 import fs from 'node:fs'
-export async function connect(out){
+export async function connect(out,latestOnly=false){
     const prefix='/'+randomUUID()+'/',stats={frames:[],batches:0,writes:0}
     const dir=out+'/live'
     fs.mkdirSync(dir)
@@ -57,7 +57,7 @@ export async function connect(out){
             }else if(name==='frame'){
                 const width=Number(req.headers.width),height=Number(req.headers.height)
                 if(!data.length||data.length!==width*height*4)throw Error('frame size')
-                fs.writeFileSync(dir+'/'+String(stats.frames.length).padStart(6,'0')+'.rgba',data)
+                fs.writeFileSync(dir+'/'+(latestOnly?'latest':String(stats.frames.length).padStart(6,'0'))+'.rgba',data)
                 stats.frames.push({width,height,batch:stats.batches})
             }else return res.writeHead(404).end()
             res.end()
@@ -65,10 +65,12 @@ export async function connect(out){
     })
     server.listen(0,'127.0.0.1')
     await once(server,'listening')
+    const profile=fs.mkdtempSync(tmpdir()+'/bf2-live-')
     const chrome=spawn(process.env.CHROME||'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
         ['--headless=new','--no-first-run','--disable-background-networking',
-        '--user-data-dir='+fs.mkdtempSync(tmpdir()+'/bf2-live-'),'http://127.0.0.1:'+server.address().port+prefix],
+        '--user-data-dir='+profile,'http://127.0.0.1:'+server.address().port+prefix],
         {stdio:'ignore'})
+    chrome.once('exit',()=>fs.rmSync(profile,{force:true,recursive:true,maxRetries:3}))
     chrome.once('exit',()=>fail(Error('live Chrome exited')))
     const timer=setTimeout(()=>fail(Error('initialization timeout')),40000)
     function close(){chrome.kill();waiting?.end();server.close();server.closeAllConnections()}

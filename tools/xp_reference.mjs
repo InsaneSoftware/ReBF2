@@ -1,3 +1,5 @@
+import {addressCommand,attachLink} from './xp_link.mjs'
+import {execFileSync} from 'node:child_process'
 import {storeBatch} from './trace.mjs'
 // Dedicated offline v64 run. Both block devices discard all guest writes.
 // Only game-owned D9WG streams and bounded diagnostics leave the VM.
@@ -38,14 +40,25 @@ for(const name of ['BF2.exe','d3d9.dll','v86gl.sys','PROBE.CMD','mods/bf2/Client
     if(lock.files[name]&&files[name]!==lock.files[name])throw Error('disk input: '+name)
 }
 if(process.argv.includes('--check')){console.log(files);process.exit(0)}
-const out=fs.mkdtempSync(dir+'/run-')
+const pair=process.send&&process.argv.includes('--game')
+const out=pair?process.argv.at(-1):fs.mkdtempSync(dir+'/run-')
+const seat=out.endsWith('/0')?1:2
+if(pair){
+    fs.mkdirSync(out)
+    const [offset,size]=JSON.parse(fs.readFileSync(dir+'/oman.json'))['LAUNCH.EXE']
+    fs.writeFileSync(out+'/launch.c','#define '+(seat===1?'MP_HOST':'MP_PEER')+' 1\n'+fs.readFileSync('tools/xp_launch.c','utf8'))
+    execFileSync('sh',['tools/xp_build.sh',out+'/launch.c',out+'/launch.exe'])
+    const exe=fs.readFileSync(out+'/launch.exe')
+    if(exe.length>size)throw Error('launcher exceeds image entry')
+    game.set(offset,exe,()=>{})
+}
 console.log(out)
 const stream=fs.openSync(out+'/graphics.bin','wx')
 const scene=process.argv.includes("--scene")
 const logs={files,stored:0,commands:{},owners:[],batches:0,bytes:0,presents:0}
 const save=()=>fs.writeFileSync(out+'/run.json',JSON.stringify({...logs,reads:[...readSet]},null,2))
 process.chdir(root)
-const live=await connect(out)
+const live=await connect(out,pair)
 let receive,queue=Promise.resolve(),failure
 const bridge=createV86GLDevice({remote:true,listen(fn){receive=fn},post(msg){
     if(msg.type!=='batch'&&msg.type!=='released')return
@@ -56,7 +69,7 @@ const bridge=createV86GLDevice({remote:true,listen(fn){receive=fn},post(msg){
         head.writeUInt32LE(bytes.length,8)
         logs.bytes+=12+bytes.length
         if(logs.stored>2*1024**3)throw Error('capture size limit')
-        logs.stored+=storeBatch(stream,head,bytes,scene)
+        if(!pair)logs.stored+=storeBatch(stream,head,bytes,scene)
         if(msg.type==='released')return live.release(msg.ownerToken)
         logs.batches++
         if(!logs.owners.includes(msg.ownerToken))logs.owners.push(msg.ownerToken)
@@ -79,24 +92,31 @@ receive({type:'available',value:true})
 const {V86}=await import('../../v86/src/main.js')
 const vm=new V86({bios:{url:root+'/bios/seabios.bin'},vga_bios:{url:root+'/bios/vgabios.bin'},
     hda:system,hdb:game,memory_size:1024<<20,vram_size:16<<20,graphics_adapter:'bochs_vga',
-    acpi:false,net_device:{type:'none'},virtio_devices:[bridge],autostart:true,
+    acpi:false,net_device:{type:pair?'ne2k':'none'},virtio_devices:[bridge],autostart:true,
     disable_speaker:true,boot_order:0x213,log_level:0})
+const link=pair&&attachLink(vm)
 async function type(codes){
     for(const event of probe_keyboard_events(codes)){await vm.keyboard_send_scancodes(event);await wait(80)}
 }
 const screen=name=>xpScreen(vm,out,name)
 try{
     await new Promise(resolve=>vm.add_listener('emulator-loaded',resolve))
-    await wait(145000)
+    if(pair){
+        // Device discovery can take longer than desktop startup under load.
+        for(let i=0;i<100&&link.sent()<3;i++)await wait(5000)
+        if(link.sent()<3)throw Error('XP adapter did not transmit')
+        await wait(30000)
+    }else await wait(145000)
     let launched=false
-    for(let k=0;k<4&&!launched;k++){
+    for(let k=0;k<(pair?8:4)&&!launched;k++){
         for(let i=0;i<3;i++){await type([1,129]);await wait(1200)}
         await type([224,91,19,147,224,219]);await wait(5000)
         if(!probe_run_dialog_visible(screen('run'+k))){await wait(10000);continue}
         await type([29,30,158,157])
-        await type(probe_run_scancodes('cmd /c for %d in (d e f g h i j k) do @if exist %d:\\probe.cmd %d:\\probe.cmd'))
+        const setup=pair?addressCommand(seat)+' & ':''
+        await type(probe_run_scancodes('cmd /c '+setup+'for %d in (d e f g h i j k) do @if exist %d:\\probe.cmd %d:\\probe.cmd'))
         await type([28,156])
-        for(let i=0;i<12;i++){
+        for(let i=0;i<(pair?60:12);i++){
             await wait(3000)
             if(game.overlay.size||logs.batches){
                 const marker=await read_fat32_file(game,'START.TXT')
@@ -104,6 +124,7 @@ try{
             }
         }
         if(!launched)screen('no-start'+k)
+        if(pair)break // Avoid starting a second copy during slow device setup.
     }
     if(!launched)throw Error('XP did not launch PROBE.CMD')
     async function clickAt(tx,ty){
@@ -116,6 +137,8 @@ try{
             input.moves.push(move)
             vm.bus.send('mouse-delta',move)
             await wait(420)
+            if(pair&&logs.cursor[0]===x&&logs.cursor[1]===y&&step>=3)
+                throw Error('No D3D cursor feedback for this screen')
         }
         input.end=logs.cursor
         if(Math.abs(logs.cursor[0]-tx)>10||Math.abs(logs.cursor[1]-ty)>8)throw Error('cursor missed button')
@@ -124,25 +147,35 @@ try{
         return input
     }
     let clicked=false
-    for(let i=0;i<(scene?600:90);i++){
+    for(let i=0;i<(pair?300:scene?600:90);i++){
         await wait(3000)
         if(failure)throw failure
         const data=await read_fat32_file(game,'START.TXT')
         logs.status=Buffer.from(data||[]).toString('ascii').trim()
         logs.modules=Buffer.from(await read_fat32_file(game,'MODULES.TXT')||[]).toString('ascii').trim()
-        if(i%5===0){screen('xp'+i);save();console.log(i,logs.status.slice(-25),logs.modules,logs.batches,logs.presents)}
+        if(i%5===0){screen(pair?'current':'xp'+i);save();console.log(i,logs.status.slice(-25),logs.modules,logs.batches,logs.presents)}
+        if(pair&&fs.existsSync(out+'/stop'))break
+        if(pair&&fs.existsSync(out+'/click.json')){
+            const [x,y]=JSON.parse(fs.readFileSync(out+'/click.json'))
+            fs.unlinkSync(out+'/click.json')
+            if(Number.isInteger(x)&&Number.isInteger(y)&&x>=0&&x<800&&y>=0&&y<600){
+                // Deployment may use a software cursor. Leave the server running.
+                try{(logs.clicks??=[]).push(await clickAt(x,y))}
+                catch(error){logs.clickError=error.message;console.warn(error.message)}
+            }
+        }
         if(process.argv.includes('--account')&&!clicked&&logs.presents>=90){
             clicked=true
             logs.input=await clickAt(400,214)
         }
-        if(scene&&clicked&&!logs.join&&logs.commands.CREATE_TEXTURE_2D>=630&&
+        if((pair||scene&&clicked)&&!logs.join&&logs.commands.CREATE_TEXTURE_2D>=630&&
             logs.presents>=850&&[...readSet].some(name=>/gulf_of_oman\/archive\.md5$/i.test(name))){
             logs.join=await clickAt(744,584)
             save()
         }
         if(scene&&logs.commands.DRAW_INDEXED_PRIMITIVE&&!logs.firstIndexed)logs.firstIndexed=logs.presents
         if(scene&&logs.firstIndexed&&logs.presents>logs.firstIndexed+40)break
-        if(logs.status.includes('exit ')||logs.presents>=Number(process.env.BF2_PRESENTS||180))break
+        if(logs.status.includes('exit ')||logs.presents>=Number(process.env.BF2_PRESENTS||(pair?18000:180)))break
     }
 }finally{
     await vm.stop()
@@ -152,7 +185,7 @@ try{
     logs.error=failure?.message
     save()
     await live.close()
-    const dumps=await list_fat32_directory(game,'d3d9_dump')||[]
+    const dumps=pair?[]:await list_fat32_directory(game,'d3d9_dump')||[]
     for(const item of dumps){
         if(!/^[\w.-]+\.d9sh$/i.test(item.name))continue
         const data=await read_fat32_file(game,'d3d9_dump/'+item.name)
@@ -163,4 +196,5 @@ try{
     for(const fd of [system.fd,game.fd,stream])fs.closeSync(fd)
 }
 
+if(pair)link.close()
 if(!logs.presents)throw Error('no BF2 Present observed')

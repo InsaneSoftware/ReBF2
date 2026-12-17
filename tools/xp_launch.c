@@ -5,6 +5,21 @@
 #include <shlobj.h>
 #include <stdio.h>
 #include <string.h>
+#if defined(MP_HOST) || defined(MP_PEER)
+#define PROFILE_DIR "1"
+#else
+#define PROFILE_DIR "0001"
+#endif
+#ifdef MP_HOST
+#define PLAYER "Alpha"
+#define ARGS " +hostServer 1 +playerName Alpha +loadLevel Gulf_of_Oman +gameMode gpm_cq +maxPlayers 16"
+#elif defined(MP_PEER)
+#define PLAYER "Bravo"
+#define ARGS " +joinServer 10.86.0.1 +port 16567 +playerName Bravo"
+#else
+#define PLAYER "LocalPlayer"
+#define ARGS " +hostServer 1 +playerName LocalPlayer +loadLevel Gulf_of_Oman +gameMode sp1 +maxPlayers 16"
+#endif
 static FILE *logfile;
 static void profile(void) {
     char path[MAX_PATH+80];
@@ -13,20 +28,32 @@ static void profile(void) {
     CreateDirectoryA(path,NULL);
     strcat(path,"\\Profiles");
     CreateDirectoryA(path,NULL);
-    strcat(path,"\\0001");
+    strcat(path,"\\" PROFILE_DIR);
     CreateDirectoryA(path,NULL);
+#if defined(MP_HOST) || defined(MP_PEER)
+    char *tail=path+strlen(path);
+    const char *names[]={"General","ServerSettings","Audio","Video","Haptic","MapList"};
+    for(unsigned i=0;i<sizeof(names)/sizeof(*names);i++){
+        sprintf(tail,"\\%s.con",names[i]);
+        FILE *config=fopen(path,"a");
+        if(config)fclose(config);
+    }
+    strcpy(tail,"\\Controls.con");
+    CopyFileA("mods\\bf2\\Settings\\Controls.con",path,TRUE);
+    *tail=0;
+#endif
     strcat(path,"\\Profile.con");
     fprintf(logfile,"profile existed %d\n",GetFileAttributesA(path)!=INVALID_FILE_ATTRIBUTES);
     FILE *file=fopen(path,"w");
     if(!file)return;
-    fputs("LocalProfile.setName \"LocalPlayer\"\nLocalProfile.setNick \"LocalPlayer\"\n"
+    fputs("LocalProfile.setName \"" PLAYER "\"\nLocalProfile.setNick \"" PLAYER "\"\n"
         "LocalProfile.setGamespyNick \"\"\nLocalProfile.setEmail \"\"\nLocalProfile.setPassword \"\"\n"
         "LocalProfile.setTotalPlayedTime 0\nLocalProfile.setNumTimesLoggedIn 1\n",file);
     fclose(file);
-    strcpy(path+strlen(path)-strlen("0001\\Profile.con"),"Global.con");
+    strcpy(path+strlen(path)-strlen(PROFILE_DIR "\\Profile.con"),"Global.con");
     file=fopen(path,"w");
     if(!file)return;
-    fputs("GlobalSettings.setDefaultUser \"0001\"\n",file);
+    fputs("GlobalSettings.setDefaultUser \"" PROFILE_DIR "\"\n",file);
     fclose(file);
     fprintf(logfile,"profile created\n");
 }
@@ -59,7 +86,7 @@ int run(void) {
     char command[512] = "BF2.exe +modPath mods/bf2 +fullscreen 1 +szx 800 +szy 600 +restart 1";
     if(GetFileAttributesA("OMAN.TXT")!=INVALID_FILE_ATTRIBUTES){
         profile();
-        strcat(command," +hostServer 1 +playerName LocalPlayer +loadLevel Gulf_of_Oman +gameMode sp1 +maxPlayers 16");
+        strcat(command,ARGS);
     }
     const char *wanted[]={"BF2.exe","dinput8.dll","d3d9.dll","RendDX9.dll","SwiffPlayer.dll","d3dx9_25.dll"};
     unsigned found=0;
