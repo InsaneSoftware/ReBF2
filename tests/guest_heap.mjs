@@ -92,3 +92,69 @@ if(process.argv.includes('--bench')){
     }
     console.log('median ms',runs.map(v=>v.sort((a,b)=>a-b)[5]))
 }
+
+// A second level can hit the 848 MiB ceiling despite released buffers.
+// Exercise the pressure path with the same two arenas as the full client.
+for(const save of [false,true]){
+    const MiB=1<<20,vm=guestHeap(limit,save)
+    const low=vm.alloc(80*MiB)
+    const a=vm.alloc(MiB),b=vm.alloc(MiB),c=vm.alloc(MiB)
+    assert.equal(a,0x10000000)
+    const guard=vm.alloc(16),big=vm.alloc(5*MiB)
+    const last=vm.alloc(limit-vm.top)
+    vm.release(big)
+    assert.equal(vm.alloc(2*MiB),big)
+    assert.equal(vm.alloc(3*MiB),big+2*MiB)
+    vm.release(c);vm.release(a);vm.release(b)
+    assert.equal(vm.alloc(2*MiB),a)
+    assert.equal(vm.alloc(MiB),c)
+    assert.equal(vm.live.get(guard),16)
+    assert.throws(()=>vm.release(b),/invalid free/)
+    vm.release(low)
+    assert.throws(()=>vm.alloc(81*MiB),/heap exhausted/)
+    assert.equal(vm.alloc(80*MiB),low)
+    vm.release(last)
+    assert.equal(vm.alloc(32),last)
+    assert.equal(vm.alloc(16),last+32)
+}
+
+const tiny=guestHeap(0x10001000)
+tiny.alloc(80*1024*1024)
+const first=tiny.alloc(16),second=tiny.alloc(32)
+tiny.alloc(4096-48)
+tiny.release(second);tiny.release(first)
+assert.equal(tiny.alloc(48),first)
+assert.throws(()=>tiny.alloc(16),/heap exhausted/)
+
+// Repeatedly fragment the upper arena. Compare against an independent
+// occupancy bitmap, including legitimate failures with no contiguous span.
+const start=0x10000000,units=2048,occupied=new Uint8Array(units)
+const pool=guestHeap(start+units*16),blocks=[]
+pool.alloc(80*1024*1024)
+for(let i=0;i<10000;i++){
+    if(blocks.length&&random()%100<47){
+        const [[p,count]]=blocks.splice(random()%blocks.length,1)
+        pool.release(start+p*16)
+        occupied.fill(0,p,p+count)
+        continue
+    }
+    const count=1+random()%160
+    let ptr
+    try{ptr=pool.alloc(count*16)}
+    catch(e){
+        assert.match(e.message,/heap exhausted/)
+        let span=0
+        for(const used of occupied){
+            span=used?0:span+1
+            assert(span<count)
+        }
+        continue
+    }
+    const p=(ptr-start)/16
+    assert(Number.isInteger(p)&&p>=0&&p+count<=units)
+    assert(!occupied.subarray(p,p+count).some(Boolean))
+    occupied.fill(1,p,p+count)
+    blocks.push([p,count])
+}
+for(const [p] of blocks)pool.release(start+p*16)
+assert.equal(pool.alloc(units*16),start)

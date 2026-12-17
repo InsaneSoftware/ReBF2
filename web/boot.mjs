@@ -105,6 +105,9 @@ export function guestHeap(capacity,save=false){
         const n=save?live.get(a):live.take(a)
         if(!n)throw Error('invalid free '+hex(a))
         if(save)live.delete(a)
+        recycle(a,n)
+    }
+    function recycle(a,n){
         let list=n<=4080?small[n>>>4]:bins.get(n)
         if(!list){
             list=[]
@@ -112,6 +115,37 @@ export function guestHeap(capacity,save=false){
             if(n<=4080)small[n>>>4]=list
         }
         list.push(a)
+    }
+    // Only enter this path when the bump allocator cannot satisfy a request.
+    // Disconnect releases blocks in a different size mix from the next map.
+    function splitFree(n){
+        let size=Infinity,choice
+        for(const [length,list] of bins){
+            if(list.length&&length>=n&&length<size){size=length;choice=list}
+        }
+        if(!choice)return 0
+        const a=choice.pop()
+        if(size>n)recycle(a+n,size-n)
+        live.set(a,n)
+        return a
+    }
+    function coalesce(){
+        // Merge only adjacent free ranges. Neither live guest pointers nor
+        // the reserved address gap between the two arenas can move.
+        const starts=new Map(),ends=new Map()
+        for(const [size,list] of bins)for(const a of list){
+            const b=a+size,lo=ends.get(a)??a,hi=starts.get(b)??b
+            ends.delete(a)
+            starts.delete(b)
+            starts.set(lo,hi)
+            ends.set(hi,lo)
+        }
+        bins.clear()
+        small.fill(undefined)
+        for(const [lo,hi] of starts){
+            if(hi===heap)heap=lo
+            else recycle(lo,hi-lo)
+        }
     }
     function alloc(n){
         // Bound the integer fast path before rounding, including calloc
@@ -125,7 +159,17 @@ export function guestHeap(capacity,save=false){
         }
         // Preserve the original stack, synthetic DLLs, TEB and import page.
         if(heap<0x10000000&&n>0xe000000-heap)heap=0x10000000
-        if(n>capacity-heap)throw Error('heap exhausted '+n)
+        if(n>capacity-heap){
+            if(!Number.isSafeInteger(n)||n>capacity)throw Error('heap exhausted '+n)
+            const block=splitFree(n)
+            if(block)return block
+            coalesce()
+            if(n>capacity-heap){
+                const merged=splitFree(n)
+                if(merged)return merged
+                throw Error('heap exhausted '+n)
+            }
+        }
         const a=heap
         heap+=n
         live.set(a,n)
