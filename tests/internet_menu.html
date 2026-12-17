@@ -1,0 +1,30 @@
+<!doctype html>
+<style>body{margin:0}canvas{width:100vw;height:100vh;display:block}</style>
+<canvas tabindex="0"></canvas>
+<script type="module">
+import {internetMenu} from '../web/internet_menu.mjs'
+const view=document.querySelector('canvas')
+let clicks=0
+view.addEventListener('mousedown',()=>clicks++)
+window.fetch=async()=>Response.json({hasMore:false,servers:[1,2].map(n=>({
+    ip:'192.0.2.'+n,port:16567,name:'Server '+n
+}))})
+const open=internetMenu(view,()=>{},false)
+open()
+await new Promise(resolve=>setTimeout(resolve,50))
+const panel=document.querySelector('#internet')
+const row=panel.querySelector('tbody tr:nth-child(2)')
+row.click()
+function click(x,y){
+    const clientX=innerWidth*x/800,clientY=innerHeight*y/600
+    const target=document.elementFromPoint(clientX,clientY)
+    for(const type of ['mousedown','mouseup','click'])
+        target.dispatchEvent(new MouseEvent(type,{clientX,clientY,bubbles:true,cancelable:true}))
+}
+for(const x of [670,730,793])for(const y of [575,585,597])click(x,y)
+if(clicks||panel.hidden||!row.classList.contains('selected')||!panel.querySelector('.actions button:disabled'))
+    throw Error('Join Local received the click or selection was lost')
+click(200,47)
+if(!panel.hidden||clicks!==1)throw Error('Native Join Local tab is blocked')
+document.title='PASS'
+</script>

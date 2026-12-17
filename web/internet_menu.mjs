@@ -5,13 +5,13 @@ export function internetMenu(view,forward,persist){
     panel.id='internet'
     panel.hidden=true
     panel.innerHTML=`<style>
-    #internet{position:absolute;left:0;top:10.5%;width:100%;height:84.5%;background:#5c5c5c;color:#eee;
+    #internet{position:absolute;left:0;top:10.5%;width:100%;bottom:0;background:#5c5c5c;color:#eee;
       font:clamp(11px,min(1.42vw,2.05vh),21px) 'Arial Narrow',Arial,sans-serif;letter-spacing:.03em;box-sizing:border-box;padding:0 .65% .5%;z-index:1}
-    #internet:not([hidden]){display:grid;grid-template-rows:7% minmax(0,1fr) 6%;gap:.32vh}
+    #internet:not([hidden]){display:grid;grid-template-rows:6.6% minmax(0,1fr) 5.6% 5.6%;gap:.32vh}
     #internet button{color:#ffc930;border:1px solid #89722b;background:#3c3b38;cursor:pointer;font:inherit;
       letter-spacing:.07em;text-transform:uppercase;font-weight:bold}
     #internet button:hover,#internet button:focus-visible,#internet button.active{background:#5b5038;border-color:#ffc82c}
-    #internet nav{position:absolute;top:-5.55%;left:.625%;width:15.75%;height:5.1%;display:grid}
+    #internet nav{position:absolute;top:-5.24%;left:.625%;width:15.75%;height:4.84%;display:grid}
     #internet nav::after{content:'JOIN LOCAL';position:absolute;left:105.56%;width:100%;height:100%;display:grid;
       place-items:center;background:#494744;color:#ffc930;border:1px solid #89722b;box-sizing:border-box;
       pointer-events:none;font-weight:bold;letter-spacing:.07em}
@@ -44,6 +44,9 @@ export function internetMenu(view,forward,persist){
     #internet button:disabled{opacity:.6;cursor:default}
     #internet p{color:#ddd;padding:1em}
     #internet footer{font-size:.95em}
+    #internet .actions{background:#151515;justify-content:space-between;text-align:center}
+    #internet .actions button{min-width:16%;white-space:nowrap}
+    #internet .actions button:disabled{pointer-events:none;color:#ccc;opacity:.7}
     </style>
     <nav><button class="active">Join Internet</button></nav>
     <header>INTERNET SERVERS
@@ -54,7 +57,10 @@ export function internetMenu(view,forward,persist){
     <thead><tr><th></th><th><button data-sort="name">Server name</button></th><th><button data-sort="online">Players</button></th>
     <th><button data-sort="map">Map name</button></th><th><button data-sort="mode">Mode</button></th></tr></thead>
     <tbody></tbody></table><p hidden></p></main><aside></aside></article>
-    <footer><output></output><button data-update>Update Server List</button><button data-close>Back</button></footer>`
+    <footer><output></output><button data-update>Update Server List</button></footer>
+    <footer class="actions"><button data-close>Back</button>
+        <span>Browsing only · Joining Internet servers is not supported yet</span>
+        <button disabled>Join Server</button></footer>`
     view.after(panel)
     const find=key=>panel.querySelector(key)
     const body=find('tbody'),status=find('output'),details=find('aside'),search=find('input')
@@ -199,7 +205,13 @@ export function internetMenu(view,forward,persist){
     update.onclick=refresh
     find('nav button').onclick=()=>search.focus()
     panel.addEventListener('mousemove',forward)
-    view.addEventListener('mousedown',()=>{if(!panel.hidden)close()},true)
+    // Only the native navigation above the directory should receive clicks.
+    // The canvas underneath still owns Join Local's selection and actions.
+    view.addEventListener('mousedown',e=>{
+        if(panel.hidden)return
+        if(e.clientY<panel.getBoundingClientRect().top)close()
+        else {e.preventDefault();e.stopImmediatePropagation()}
+    },true)
     document.addEventListener('keydown',e=>{
         if(!panel.hidden&&e.code==='Escape'){e.preventDefault();e.stopPropagation();close()}
     },true)
