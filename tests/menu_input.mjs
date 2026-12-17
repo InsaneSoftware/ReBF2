@@ -26,6 +26,7 @@ assert.deepEqual(pointer({clientX:1610,clientY:920}),{x:1919,y:1079})
 
 const doc=canvas.ownerDocument=new EventTarget()
 doc.defaultView=new EventTarget()
+doc.hasFocus=()=>true
 const handlers={},released=[]
 let requests=0
 canvas.addEventListener=(type,fn)=>handlers[type]=fn
@@ -38,12 +39,15 @@ doc.exitPointerLock=()=>{
     doc.pointerLockElement=null
     doc.dispatchEvent(new Event('pointerlockchange'))
 }
-captureMouse(canvas,e=>released.push(e))
+const setRelative=captureMouse(canvas,e=>released.push(e))
 const down={button:0,isTrusted:true}
 await handlers.mousedown({...down,isTrusted:false})
 assert.equal(requests,0)
 await handlers.mousedown(down)
 handlers.mouseup(down)
+assert.equal(requests,0) // login and main menu
+await setRelative(true)
+assert.equal(requests,1) // browser denies automatic request
 pointer({...down,clientX:810,clientY:470})
 await handlers.mousedown(down)
 assert.equal(requests,2)
@@ -55,8 +59,34 @@ for(let i=0;i<4;i++){
 }
 assert.equal(pointer({...left,movementX:100}).x,120)
 doc.exitPointerLock()
-assert.deepEqual(released,[{type:'mouseup',button:0}])
+assert.deepEqual(released,[{type:'mouseup',button:0},{type:'pointerEscape'}])
+setRelative(false)
+await handlers.mousedown(down)
+assert.equal(requests,2)
+await setRelative(true)
+assert.equal(doc.pointerLockElement,canvas)
+handlers.keydown({code:'Escape'})
+assert.equal(doc.pointerLockElement,null)
+assert.equal(released.length,2) // real Esc must not be duplicated
+setRelative(false)
+await setRelative(true)
+assert.equal(requests,4)
 await handlers.mousedown(down)
 doc.defaultView.dispatchEvent(new Event('blur'))
 assert.equal(doc.pointerLockElement,null)
-assert.equal(released.length,1)
+assert.equal(released.length,2)
+setRelative(false)
+await handlers.mousedown(down)
+assert.equal(requests,4)
+let finish
+canvas.requestPointerLock=()=>new Promise(resolve=>{finish=()=>{
+    doc.pointerLockElement=canvas
+    doc.dispatchEvent(new Event('pointerlockchange'))
+    resolve()
+}})
+const late=setRelative(true)
+setRelative(false)
+finish()
+await late
+assert.equal(doc.pointerLockElement,null)
+assert.equal(released.length,2)

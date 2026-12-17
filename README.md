@@ -62,6 +62,9 @@ node tools/check_frame_profile.mjs build/thread-time.json
 浏览器另需 `generated/client/data` 的模块布局和初始化内存镜像、web 运行时、
 同级 v86 的图形后端、Chrome、Node 及 BF2_GAME 指向的游戏资源目录。
 资源目录可不含 EXE 和 DLL。用 `./play.sh` 打开独立 Chrome 窗口。选择 LocalPlayer 登录，点击画面解锁声音。
+登录、选图和加载期间保留系统鼠标。进入部署界面后游戏会请求锁定鼠标，按 Esc 打开菜单并释放鼠标。
+返回对局时会再次请求锁定。如果 Chrome 拒绝自动锁定，左键点击游戏画面即可重试。
+
 本地启动脚本默认请求 Chrome 提前编译 Wasm。若要降低编译期间的内存压力或恢复浏览器自身的策略，
 用 `BF2_WASM_MODE=default ./play.sh`。此设置只影响启动脚本创建的独立进程。
 `./play.sh` 默认把游戏在虚拟文档目录生成的 BF2 着色器文件（.cfx）缓存在

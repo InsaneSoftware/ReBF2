@@ -88,29 +88,59 @@ export function canvasPointer(canvas){
     }
 }
 
-// Pointer lock needs a genuine user gesture. Keep ordinary input working
-// when the browser denies capture or Esc releases it.
-export function captureMouse(canvas,release){
+// Only request capture after BF2 switches from its Win32 menu cursor to
+// relative controls. A real click retries if user activation has expired.
+export function captureMouse(canvas,send){
     const doc=canvas.ownerDocument
-    let locked=false
+    let relative=false,locked=false,pending=false,paused=false
     const held=new Set()
-    canvas.addEventListener('mousedown',async e=>{
-        if(!e.isTrusted)return
-        held.add(e.button)
-        if(e.button!==0||doc.pointerLockElement||!canvas.requestPointerLock)return
+    function unlock(){
+        if(doc.pointerLockElement===canvas)doc.exitPointerLock()
+    }
+    function releaseButtons(){
+        for(const button of held)send({type:'mouseup',button})
+        held.clear()
+    }
+    async function request(){
+        if(!relative||paused||pending||doc.pointerLockElement||!canvas.requestPointerLock||!doc.hasFocus())return
+        pending=true
         try{await canvas.requestPointerLock()}catch{/* Retry on the next click. */}
+        finally{pending=false}
+    }
+    canvas.addEventListener('mousedown',e=>{
+        if(!e.isTrusted||!relative)return
+        held.add(e.button)
+        if(e.button===0){paused=false;return request()}
     })
     canvas.addEventListener('mouseup',e=>held.delete(e.button))
+    canvas.addEventListener('keydown',e=>{
+        if(e.code==='Escape'&&relative&&!e.repeat){
+            paused=true
+            unlock()
+        }
+    })
     doc.addEventListener('pointerlockchange',()=>{
         const active=doc.pointerLockElement===canvas
+        if(active&&(!relative||paused||!doc.hasFocus())){unlock();return}
         if(locked&&!active){
-            for(const button of held)release({type:'mouseup',button})
-            held.clear()
+            releaseButtons()
+            if(relative&&!paused&&doc.hasFocus()){
+                paused=true
+                send({type:'pointerEscape'})
+            }
         }
         locked=active
     })
     doc.defaultView.addEventListener('blur',()=>{
         held.clear()
-        if(doc.pointerLockElement===canvas)doc.exitPointerLock()
+        paused=true
+        unlock()
     })
+    return enabled=>{
+        relative=enabled
+        paused=false
+        if(enabled)return request()
+        releaseButtons()
+        unlock()
+    }
 }

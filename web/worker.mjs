@@ -91,7 +91,7 @@ try {
     // a localhost round trip or nested timer clamping.
     const yieldInput=()=>globalThis.scheduler?.yield?.()??new Promise(done=>setTimeout(done,0))
     let presented=0,sceneFrames=0,benchAt=0,benchResult
-    let selectionFrame
+    let selectionFrame,relativeMode=false,escapeFrames=0
     // A recognizable CPU sample after the last measured Present bounds
     // the offset between profiler timestamps and the worker clock.
     function cpuEndMarker(start){
@@ -239,6 +239,14 @@ try {
         presented=ex.stats.presents
         if(presented===2)warmObjects()
         if(presented===1)postMessage({frame:{number:presented}})
+        const relative=vm.wantsPointerLock()
+        if(relative!==relativeMode){
+            relativeMode=relative
+            postMessage({relative})
+        }
+        if(escapeFrames&&--escapeFrames===0){
+            vm.receive({type:'keyup',code:'Escape',key:'Escape',keyCode:27})
+        }
         await yieldInput()
         return false
     }:null
@@ -310,7 +318,18 @@ try {
     let audioRate=0
     self.onmessage=({data})=>{
         if(data.type==='audioReady')audioRate=data.sampleRate
-        else vm.receive(data)
+        else if(data.type==='pointerEscape'){
+            // Chrome can consume Esc when unlocking. BF2 can skip an input poll across a Present.
+            if(play&&vm.wantsPointerLock()&&!escapeFrames){
+                vm.receive({type:'keydown',code:'Escape',key:'Escape',keyCode:27})
+                escapeFrames=3
+            }
+        }else{
+            // Some browsers deliver only the physical keyup after unlocking.
+            if(escapeFrames&&data.code==='Escape')return
+            if(data.type==='blur')escapeFrames=0
+            vm.receive(data)
+        }
     }
     seed=undefined
     startup.readyMs=performance.now()-started

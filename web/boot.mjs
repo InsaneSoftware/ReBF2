@@ -348,7 +348,7 @@ export async function load(read,assets,options={}){
         r[4]=sp-16;r[8]=base+m.entry
     }
     const classes=new Map()
-    let focus=0,cursor=0,cursorCount=0
+    let focus=0,cursor=0,cursorCount=0,cursorVisible=true
     const handles=new Map(),locale=alloc(128),ctype=alloc(514)+2
     let seed=1,active=alloc(4),serial=0x200
     for(let i=0;i<128;i++)view.setUint16(ctype+i*2,(i>=65&&i<=90?1:0)|(i>=97&&i<=122?2:0)|(i>=48&&i<=57?4:0)|(i===32||i>=9&&i<=13?8:0)|(i<32||i===127?32:0)|(i===32?64:0)|(/[0-9A-Fa-f]/.test(String.fromCharCode(i))?128:0)|(/[!-/:-@[-`{-~]/.test(String.fromCharCode(i))?16:0),true)
@@ -1005,7 +1005,7 @@ export async function load(read,assets,options={}){
         }
         case 'DefWindowProcA':n=4;break
         case 'SetCursor':n=1;value=cursor;cursor=a;break
-        case 'ShowCursor':n=1;cursorCount+=a?1:-1;value=cursorCount;break
+        case 'ShowCursor':n=1;cursorVisible=!!a;cursorCount+=a?1:-1;value=cursorCount;break
         case 'GetAsyncKeyState':case 'GetKeyState':n=1;value=events.key(a,s==='GetAsyncKeyState');break
         case 'GetKeyboardState':guest.set(events.keys,a);n=1;value=1;break
         case 'MessageBoxA':throw Error('MessageBox '+str(b).slice(0,3000))
@@ -1860,6 +1860,8 @@ export async function load(read,assets,options={}){
         return {reuses:w.dispatch_reuses()-(start?.reuses??0),misses:w.dispatch_misses()-(start?.misses??0)}
     }
     return {receive,resume,execute,records,calls,measure,profileFrame,frameCap,clockReads,dispatchStats,
+        // BF2 hides and clears the Win32 cursor when switching to relative input.
+        wantsPointerLock:()=>!cursorVisible&&!cursor,
         caseStats:()=>w.folded_bytes&&w.hashed_bytes?{folded:w.folded_bytes(),hashed:w.hashed_bytes(),nodes:w.compared_nodes?.()??0}:null,
         batchedCharacters:()=>w.batched_characters?.()??0,steps:()=>w.count(),heapBytes:()=>pool.used(),imports:imports.size,elapsed:()=>Math.round(performance.now()-start)}
 }

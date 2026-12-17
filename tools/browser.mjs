@@ -168,6 +168,7 @@ const server=createServer(async(req,res)=>{
             out.textContent=JSON.stringify(data)
             fetch('result',{method:'POST',body:out.textContent})
         }
+        let setRelative
         function connectInput(){
             out.textContent=''
             let context
@@ -187,7 +188,7 @@ const server=createServer(async(req,res)=>{
             view.addEventListener('mousedown',unlock)
             view.addEventListener('keydown',unlock)
             const pointer=(${canvasPointer.toString()})(view)
-            if(${interactive}) (${captureMouse.toString()})(view,event=>w.postMessage(event))
+            if(${interactive})setRelative=(${captureMouse.toString()})(view,event=>w.postMessage(event))
             view.tabIndex=0
             view.focus()
             for(const type of ['keydown','keyup','mousedown','mouseup','mousemove','wheel','focus','blur']){
@@ -202,7 +203,14 @@ const server=createServer(async(req,res)=>{
             }
             view.addEventListener('contextmenu',e=>e.preventDefault())
         }
-        w.onmessage=e=>e.data.sound?sound(e.data.sound):e.data.inputReady?connectInput():e.data.frame?frame(e.data.frame):done(e.data);w.onerror=e=>done({error:e.message})</script>`)
+        w.onmessage=({data})=>{
+            if('relative' in data)setRelative?.(data.relative)
+            else if(data.sound)sound(data.sound)
+            else if(data.inputReady)connectInput()
+            else if(data.frame)frame(data.frame)
+            else done(data)
+        }
+        w.onerror=e=>done({error:e.message})</script>`)
     }else if(path==='first-present'&&req.method==='POST'){
         firstFrameMs??=performance.now()-launchTime
         res.end()
