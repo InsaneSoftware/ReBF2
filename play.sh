@@ -1,9 +1,10 @@
 #!/bin/sh
 set -eu
 cd "$(dirname "$0")"
-for file in build/web/bf2fx.wasm build/web/codec.wasm generated/client/data/memory/layout.json; do
+web=${BF2_WEB_ROOT:-build/web}
+for file in "$web/bf2fx.wasm" "$web/codec.wasm"; do
     if [ ! -s "$file" ]; then
-        echo "Missing $file. See README.md for local data and ./build.sh wasm." >&2
+        echo "Missing $file. Download the current ReBF2-wasm artifact or run ./build.sh wasm." >&2
         exit 1
     fi
 done

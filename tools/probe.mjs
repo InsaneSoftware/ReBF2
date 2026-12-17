@@ -7,11 +7,8 @@ const checkpoint=process.env.BF2_D3DX==='1'?'build/fx-root.v8':'build/root.v8', 
 import {load} from '../web/boot.mjs'
 const d3dx=process.env.BF2_D3DX==='1'
 function resource(path){
-    if(path.endsWith('.wasm'))return readFile('build/web/'+path)
-    for(const name of ['d3dx','d3dx24','stl']){
-        if(path.startsWith(name+'/'))return readFile('build/'+name+'/snapshot/'+path.slice(name.length+1))
-    }
-    return readFile('generated/bf2-150/'+path)
+    if(!path.endsWith('.wasm'))throw Error('unexpected runtime file: '+path)
+    return readFile('build/web/'+path)
 }
 const vm=await load(resource,assets(),{d3dx,...(mode==='save'?{save:state=>writeFileSync(checkpoint,serialize(state))}:{})})
 if(mode==="resume")await vm.resume(deserialize(await readFile(checkpoint)))

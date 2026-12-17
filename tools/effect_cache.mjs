@@ -3,11 +3,10 @@ import {openSync,closeSync,fstatSync,readFileSync,writeFileSync,renameSync,statS
 import {limit,unpack} from '../web/effects.mjs'
 
 const hash=(key,data)=>createHash('sha256').update(key).update(data).digest()
-export function cacheKey(catalogue,module,dataRoot){
+export function cacheKey(catalogue,module){
     const info=statSync(module)
     const key=createHash('sha256').update('bf2-150-cfx-v1')
         .update(JSON.stringify([catalogue.list,catalogue.modified,info.size,info.mtimeMs]))
-    if(dataRoot)key.update(readFileSync(dataRoot+'/manifest.json'))
     const i=catalogue.list.findIndex(f=>f.path.toLowerCase()==='mods/bf2/shaders_client.zip')
     if(i<0)throw Error('missing shader archive')
     for(let p=0;p<catalogue.list[i].size;p+=4194304)

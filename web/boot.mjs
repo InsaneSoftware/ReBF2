@@ -316,25 +316,17 @@ export async function load(read,assets,options={}){
     const w=instance.exports
     if(costs&&!w.take_cost_samples)throw Error('profile-cost requires a BF2_COST_PROFILE build')
     const dec=new TextDecoder()
-    const roots=['','stl/']
-    if(options.d3dx)roots.push('d3dx/')
-    if(w.fx24?.())roots.push('d3dx24/')
-    const groups=await Promise.all(roots.map(async prefix=>{
-        const layout=JSON.parse(dec.decode(await read(prefix+'memory/layout.json')))
-        return Promise.all(Object.entries(layout).map(async ([name,m])=>
-            [name,m,await read(prefix+'memory/'+name+'.bin')]))
-    }))
-    const images=groups.flat()
-    const modules=Object.fromEntries(images)
+    if(!w.initialize_sections||!w.module_table||!w.module_count)
+        throw Error('Wasm lacks embedded BF2 initializers. Rebuild with ./build.sh wasm.')
+    const modules=moduleTable(w)
+    w.initialize_sections()
     const guest=new Uint8Array(w.memory.buffer,w.guest(),w.capacity?.()??0x10000000)
     const strtok=tokenizer(guest)
     const view=new DataView(guest.buffer,guest.byteOffset,guest.length)
     const get=a=>view.getUint32(a,true), put=(a,v)=>view.setUint32(a,v,true)
     const r=new Uint32Array(w.memory.buffer,w.regs(),9)
     const symbols=new Map(),imports=new Map(),lookup=new Map()
-    for(const [name,m,data] of images){
-        if(data.length!==m.size||m.base+m.size>0x9000000)throw Error(name)
-        guest.set(data,m.base)
+    for(const [name,m] of Object.entries(modules)){
         lookup.set(name.toLowerCase(),m.base)
         for(const [offset,s,ord] of m.exports){
             for(const key of [s,ord])if(key!=null)symbols.set(name.toLowerCase()+'!'+key,m.base+offset)
