@@ -4,14 +4,29 @@ A static recompilation of Battlefield 2 to WASM.
 
 ## How to Run
 
-Download [ReBF2-wasm.zip](https://github.com/MapleRecompile/ReBF2/releases/latest/download/ReBF2-wasm.zip) from [Releases](https://github.com/MapleRecompile/ReBF2/releases) and extract it into `build/web/` in the matching checkout, or [build locally](#how-to-build).
+1. Install Node.js 22 or newer and Chrome with WebGPU support.
+2. Download [ReBF2-wasm.zip](https://github.com/MapleRecompile/ReBF2/releases/latest/download/ReBF2-wasm.zip) from [Releases](https://github.com/MapleRecompile/ReBF2/releases) and extract the whole archive into an empty folder.
+3. Copy the following items from your Battlefield 2 1.50 installation into the `bf2/` folder next to `play.sh`. Keep the original directories and leave resource ZIPs compressed.
 
-You need Node.js, Chrome with WebGPU, and your Battlefield 2 1.50 assets. Set `BF2_GAME` to the directory containing `mods/bf2`. The WASM client includes its initial memory and module tables. No separate memory snapshots, game EXE, or DLLs are needed.
+```text
+play.sh
+bf2/
+├── mods/
+│   └── bf2/          (entire folder, including Levels and Settings)
+├── python/           (from the installation root)
+├── pylib-2.3.4.zip
+└── hud_config.txt
+```
+
+Keep both `*_client.zip` and `*_server.zip` for singleplayer. No EXE, DLL, separate memory snapshots, or source checkout are required.
+
+From the extracted folder, run:
 
 ```sh
-export BF2_GAME="/path/to/Battlefield 2"
 ./play.sh
 ```
+
+To use an existing installation instead of copying files, run `BF2_GAME="/path/to/Battlefield 2" ./play.sh`.
 
 ## How to Build
 
@@ -23,6 +38,8 @@ cd ReBF2
 source /path/to/emsdk/emsdk_env.sh
 ./build.sh wasm
 ```
+
+To build the player ZIP, run `python3 tools/package_web.py` after compilation.
 
 The build writes `bf2fx.wasm`, `codec.wasm`, and `vertex.wasm` to `build/web/`. To limit parallel compilation, run `JOBS=2 ./build.sh wasm`.
 

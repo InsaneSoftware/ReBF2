@@ -41,20 +41,20 @@ jobs:
         run: |
           source "$RUNNER_TEMP/emsdk/emsdk_env.sh"
           JOBS=3 ./build.sh wasm 2>&1 | tee build.log
-      - name: Check and fingerprint build outputs
+      - name: Assemble the player ZIP
         id: package
-        working-directory: build/web
+        working-directory: build
         run: |
-          sha256sum bf2fx.wasm codec.wasm vertex.wasm > SHA256SUMS
-          echo "checksums=$(sha256sum SHA256SUMS | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+          python ../tools/package_web.py
+          sha256sum ReBF2-wasm.zip > ReBF2-wasm.zip.sha256
+          echo "checksums=$(sha256sum ReBF2-wasm.zip | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: ReBF2-wasm
           path: |
-            build/web/bf2fx.wasm
-            build/web/codec.wasm
-            build/web/vertex.wasm
-            build/web/SHA256SUMS
+            build/ReBF2-wasm.zip
+            build/ReBF2-wasm.zip.sha256
+          compression-level: 0
           if-no-files-found: error
           retention-days: 3
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
@@ -74,7 +74,6 @@ jobs:
         with:
           persist-credentials: false
           sparse-checkout: |
-            web
             tests
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
@@ -87,7 +86,18 @@ jobs:
         env:
           EXPECTED: ${{ needs.build.outputs.checksums }}
         run: |
-          echo "$EXPECTED  SHA256SUMS" | sha256sum --check
+          echo "$EXPECTED  ReBF2-wasm.zip" | sha256sum --check
+          sha256sum --check ReBF2-wasm.zip.sha256
+          unzip -q ReBF2-wasm.zip -d "$RUNNER_TEMP/ReBF2 test"
+          cd "$RUNNER_TEMP/ReBF2 test"
+          test -x play.sh
+          test -d bf2
+          test ! -d generated
+          test -z "$(ls -A bf2)"
+          node --input-type=module -e 'import {scripts} from "./web/gpu.mjs"; for(const s of scripts) await import("./web/gpu/"+s+".js")'
+          if ./play.sh >missing.log 2>&1; then exit 1; fi
+          grep -F "mods/bf2/Shaders_client.zip" missing.log
+          cd build/web
           sha256sum --check SHA256SUMS
           node <<'JS'
           const fs = require('node:fs')
@@ -106,7 +116,11 @@ jobs:
           }
           JS
       - name: Verify embedded memory and startup without game files
-        run: node tests/initializers.mjs .
+        run: |
+          cp -r tests "$RUNNER_TEMP/ReBF2 test/"
+          cd "$RUNNER_TEMP/ReBF2 test"
+          node tests/initializers.mjs
+          node tests/codec.mjs
 
   release:
     needs: [build, verify]
@@ -122,14 +136,12 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: ReBF2-wasm
-      - name: Package verified modules
+      - name: Check the tested ZIP
         env:
           EXPECTED: ${{ needs.build.outputs.checksums }}
         run: |
-          echo "$EXPECTED  SHA256SUMS" | sha256sum --check
-          sha256sum --check SHA256SUMS
-          zip -q ReBF2-wasm.zip bf2fx.wasm codec.wasm vertex.wasm SHA256SUMS
-          sha256sum ReBF2-wasm.zip > ReBF2-wasm.zip.sha256
+          echo "$EXPECTED  ReBF2-wasm.zip" | sha256sum --check
+          sha256sum --check ReBF2-wasm.zip.sha256
       - name: Publish a versioned download on GitHub Releases
         env:
           GH_TOKEN: ${{ github.token }}
@@ -143,4 +155,4 @@ jobs:
           gh release create "$tag" ReBF2-wasm.zip ReBF2-wasm.zip.sha256 \
             --target "$GITHUB_SHA" --latest \
             --title "ReBF2 Web build $GITHUB_RUN_NUMBER.$GITHUB_RUN_ATTEMPT" \
-            --notes "Extract **ReBF2-wasm.zip** into **build/web/** in [this checkout]($GITHUB_SERVER_URL/$GH_REPO/tree/$GITHUB_SHA). Game assets are required separately."
+            --notes "Extract **ReBF2-wasm.zip** into an empty folder. Copy your Battlefield 2 1.50 assets into **bf2/** next to **play.sh**, then run **./play.sh**. [Setup guide]($GITHUB_SERVER_URL/$GH_REPO/blob/$GITHUB_SHA/README.md#how-to-run)."
