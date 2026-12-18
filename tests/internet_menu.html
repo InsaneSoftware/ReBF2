@@ -1,4 +1,5 @@
 <!doctype html>
+<link rel="stylesheet" href="../tools/r2/launch.css">
 <style>body{margin:0}canvas{width:100vw;height:100vh;display:block}</style>
 <canvas tabindex="0"></canvas>
 <script>onerror=msg=>document.title=String(msg);onunhandledrejection=e=>document.title=String(e.reason)</script>
@@ -7,8 +8,9 @@ import {internetMenu} from '../web/internet_menu.mjs'
 const view=document.querySelector('canvas')
 let clicks=0
 view.addEventListener('mousedown',()=>clicks++)
-window.fetch=async()=>Response.json({hasMore:false,servers:[1,2].map(n=>({
-    ip:'8.8.8.'+n,port:16567,queryPort:29900,gameVariant:'bf2',name:'Server '+n
+window.fetch=async()=>Response.json({hasMore:false,servers:Array.from({length:60},(_,i)=>i+1).map(n=>({
+    ip:'8.8.8.'+n,port:16567,queryPort:29900,gameVariant:'bf2',name:'Server '+n,
+    numPlayers:42,maxPlayers:64,mapName:'Wake Island 2007',gameType:'gpm_cq',mapSize:64,gameVersion:'1.5.3153-802.0'
 }))})
 let choice
 const open=internetMenu(view,()=>{},false,x=>choice=x)
@@ -17,6 +19,16 @@ await new Promise(resolve=>setTimeout(resolve,50))
 const panel=document.querySelector('#internet')
 const row=panel.querySelector('tbody tr:nth-child(2)')
 row.click()
+const rect=selector=>panel.querySelector(selector).getBoundingClientRect()
+if(Math.abs(rect('table').width-panel.querySelector('main').clientWidth)>1||
+    rect('table').top>rect('main').top+2||rect('main').bottom>rect('footer').top||
+    rect('nav button').bottom>rect('header').top||rect('nav button').top<innerHeight*.05)
+    throw Error('Server list or tabs displaced by launcher CSS')
+for(const el of panel.querySelectorAll('header button,footer button,th button,td:nth-child(3)')){
+    const box=el.getBoundingClientRect()
+    if(el.scrollWidth>el.clientWidth+1||box.right>innerWidth||box.left<0||
+        (el.closest('footer,header')&&box.bottom>innerHeight))throw Error('Clipped '+el.textContent)
+}
 function click(x,y){
     const clientX=innerWidth*x/800,clientY=innerHeight*y/600
     const target=document.elementFromPoint(clientX,clientY)

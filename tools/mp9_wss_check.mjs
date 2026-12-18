@@ -40,8 +40,8 @@ function call(method, params = {}, sessionId) {
     })
 }
 const origin = createServer((req, res) => {
-    if(['/web/wisp.mjs','/web/directory.mjs','/web/internet_menu.mjs','/tests/internet_menu.html'].includes(req.url)){
-        res.setHeader('Content-Type',req.url.endsWith('.html')?'text/html':'text/javascript')
+    if(['/tools/r2/launch.css','/web/wisp.mjs','/web/directory.mjs','/web/internet_menu.mjs','/tests/internet_menu.html'].includes(req.url)){
+        res.setHeader('Content-Type',req.url.endsWith('.html')?'text/html':req.url.endsWith('.css')?'text/css':'text/javascript')
         return res.end(readFileSync(new URL('..'+req.url,import.meta.url)))
     }
     if(req.url==='/wisp.mjs'){
@@ -61,12 +61,14 @@ try {
     await call('Page.enable', {}, sessionId)
     await call('Page.navigate', {url:'http://127.0.0.1:' + origin.address().port + '/'}, sessionId)
     if (process.argv[2] === '--menu') {
-        await call('Emulation.setDeviceMetricsOverride',{width:800,height:600,deviceScaleFactor:1,mobile:false},sessionId)
-        await call('Page.navigate',{url:'http://127.0.0.1:'+origin.address().port+'/tests/internet_menu.html'},sessionId)
-        const {result}=await call('Runtime.evaluate',{awaitPromise:true,expression:
-            "new Promise(resolve=>setTimeout(()=>resolve(document.title),800))"},sessionId)
-        console.log('Menu:',result.value)
-        if(result.value!=='PASS')process.exitCode=1
+        for(const [width,height] of [[800,600],[1910,992],[1280,720],[667,375],[390,844]]){
+            await call('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:false},sessionId)
+            await call('Page.navigate',{url:'http://127.0.0.1:'+origin.address().port+'/tests/internet_menu.html'},sessionId)
+            const {result}=await call('Runtime.evaluate',{awaitPromise:true,expression:
+                "new Promise(resolve=>setTimeout(()=>resolve(document.title),800))"},sessionId)
+            console.log('Menu:',width,height,result.value)
+            if(result.value!=='PASS')process.exitCode=1
+        }
     } else if (process.argv[2] === '--openbf2-status') {
         const {statusCheck} = await import('./mp9_status.mjs')
         const {result,exceptionDetails} = await call('Runtime.evaluate',{

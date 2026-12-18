@@ -8,34 +8,35 @@ export function internetMenu(view,forward,persist,join,restore,request=fetch){
     panel.hidden=true
     panel.innerHTML=`<style>
     #internet{position:absolute;left:0;top:10.5%;width:100%;bottom:0;background:#5c5c5c;color:#eee;
-      font:clamp(11px,min(1.42vw,2.05vh),21px) 'Arial Narrow',Arial,sans-serif;letter-spacing:.03em;box-sizing:border-box;padding:0 .65% .5%;z-index:1}
-    #internet:not([hidden]){display:grid;grid-template-rows:6.6% minmax(0,1fr) 5.6% 5.6%;gap:.32vh}
-    #internet button{color:#ffc930;border:1px solid #89722b;background:#3c3b38;cursor:pointer;font:inherit;
+      font:clamp(11px,min(1.38vw,1.95vh),20px) 'Arial Narrow',Arial,sans-serif;letter-spacing:.03em;box-sizing:border-box;padding:0 .65% .5%;z-index:1}
+    #internet:not([hidden]){display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:max(34px,6.6%) minmax(0,1fr) repeat(2,max(30px,5.6%));gap:.45vh}
+    #internet *{box-sizing:border-box}
+    #internet button{margin:0;padding:0;border-radius:0;white-space:nowrap;color:#ffc930;border:1px solid #89722b;background:#3c3b38;cursor:pointer;font:inherit;
       letter-spacing:.07em;text-transform:uppercase;font-weight:bold}
     #internet button:hover,#internet button:focus-visible,#internet button.active{background:#5b5038;border-color:#ffc82c}
-    #internet nav{position:absolute;top:-5.24%;left:.625%;width:15.75%;height:4.84%;display:grid}
+    #internet nav{position:absolute;top:-5.24%;left:.625%;width:15.75%;height:4.84%;display:grid;align-items:stretch;font:inherit}
     #internet nav::after{content:'JOIN LOCAL';position:absolute;left:105.56%;width:100%;height:100%;display:grid;
       place-items:center;background:#494744;color:#ffc930;border:1px solid #89722b;box-sizing:border-box;
       pointer-events:none;font-weight:bold;letter-spacing:.07em}
-    #internet header,#internet footer{display:flex;align-items:center;gap:1%;padding:0 .6%;background:#373737}
+    #internet header,#internet footer{display:flex;width:100%;min-height:0;margin:0;align-items:center;gap:1%;padding:0 .6%;background:#373737}
     #internet header{letter-spacing:.1em;font-weight:bold}
-    #internet footer button{height:90%;padding:0 2%}
-    #internet output{flex:1;color:#ddd}
-    #internet main{overflow:auto;background:#252525;border:1px solid #8a7528;scrollbar-color:#c3a046 #333}
+    #internet footer button{height:80%;padding:0 2%}
+    #internet output{flex:1;min-width:0;max-height:100%;overflow:auto;overflow-wrap:anywhere;color:#ddd}
+    #internet main{display:block;width:100%;max-width:none;margin:0;padding:0;min-width:0;overflow:auto;background:#252525;border:1px solid #8a7528;scrollbar-color:#c3a046 #333}
     #internet table{width:100%;border-collapse:collapse;table-layout:fixed;text-align:left;font-size:inherit}
-    #internet th,#internet td{padding:.45vh .7vw;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-    #internet th{position:sticky;top:0;background:#171717;color:white;font-size:.92em;letter-spacing:.07em}
+    #internet th,#internet td{padding:.52vh .55vw;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    #internet th{position:sticky;top:0;background:#171717;color:white;font-size:.88em;letter-spacing:.04em;padding-block:.7em}
     #internet tbody tr:nth-child(even){background:#303030}
     #internet tbody tr:hover{background:#65542c}
-    #internet article{display:grid;grid-template-columns:74% 26%;min-height:0}
+    #internet article{display:grid;grid-template-columns:minmax(0,1fr) 27%;gap:.55vw;min-height:0}
     #internet aside{overflow:auto;background:#252525;border:1px solid #89722b;scrollbar-color:#c3a046 #333}
     #internet h3{font-size:1em;letter-spacing:.1em;background:#505050;margin:0;padding:.5em}
     #internet aside div{display:flex;justify-content:space-between;gap:.6em;padding:.36em .55em;overflow-wrap:anywhere}
     #internet aside div:nth-child(even){background:#303030}
     #internet aside b{text-align:right;color:#f1ca68;font-weight:normal}
     #internet aside strong{display:block;padding:.65em .55em;color:#ffc930;overflow-wrap:anywhere}
-    #internet .actions input{width:35%;background:#252525;color:white;border:1px solid #89722b;font:inherit}
-    #internet header input{flex:1;min-width:0;color:white;border:1px solid #947b36;background:#202020;font:inherit;padding:.33em .55em}
+    #internet .actions input{flex:1;min-width:0;height:80%;padding:0 .6em;background:#252525;color:white;border:1px solid #89722b;font:inherit}
+    #internet header input{flex:1;min-width:0;color:white;border:1px solid #947b36;background:#202020;font:inherit;font-weight:normal;height:80%;padding:0 .55em}
     #internet header button{height:80%;padding:0 .8em}
     #internet header input:focus{outline:1px solid #ffcc40}
     #internet th button{border:0;background:transparent;color:white;padding:0;width:100%;text-align:left}
@@ -50,20 +51,37 @@ export function internetMenu(view,forward,persist,join,restore,request=fetch){
     #internet .actions{background:#151515;justify-content:space-between;text-align:center}
     #internet .actions button{min-width:16%;white-space:nowrap}
     #internet .actions button:disabled{pointer-events:none;color:#ccc;opacity:.7}
+    #internet .actions label{margin-left:1em;white-space:nowrap}
+    #internet [data-join]:enabled{border-color:#ffc930;background:#58491f}
+    #internet [data-join]:enabled:hover{background:#725c27}
+    #internet th button{letter-spacing:.035em}
+    #internet td:nth-child(3){font-variant-numeric:tabular-nums}
+    @media(max-width:740px){
+        #internet header span{display:none}
+        #internet article{grid-template-columns:minmax(0,1fr) 30%}
+        #internet th{font-size:.8em}
+        #internet .actions label{margin-left:0}
+    }
+    @media(max-width:540px){
+        #internet article{grid-template-columns:100%;grid-template-rows:60% minmax(0,1fr)}
+        #internet .actions label{display:none}
+        #internet footer button{padding:0 .5em}
+        #internet nav,#internet nav::after{font-size:clamp(6px,1.7vw,10px);letter-spacing:0}
+    }
     </style>
     <nav><button class="active">Join Internet</button></nav>
-    <header>INTERNET SERVERS
+    <header><span>INTERNET SERVERS</span>
         <input type="search" aria-label="Search servers" maxlength="160" placeholder="Search server, map, mode, player or IP">
         <button data-clear>Clear</button><button data-only aria-pressed="false">★ Web favorites</button>
     </header>
-    <article><main><table><colgroup><col style="width:4%"><col style="width:39%"><col style="width:14%"><col style="width:24%"><col></colgroup>
+    <article><main><table><colgroup><col style="width:4%"><col style="width:38%"><col style="width:16%"><col style="width:24%"><col></colgroup>
     <thead><tr><th></th><th><button data-sort="name">Server name</button></th><th><button data-sort="online">Players</button></th>
     <th><button data-sort="map">Map name</button></th><th><button data-sort="mode">Mode</button></th></tr></thead>
     <tbody></tbody></table><p hidden></p></main><aside></aside></article>
     <footer><output></output><button data-update>Update Server List</button></footer>
     <footer class="actions"><button data-close>Back</button>
         <label for="wisp-relay">Wisp v1</label>
-        <input id="wisp-relay" placeholder="wss://…/" spellcheck="false" maxlength="512" autocomplete="off">
+        <input id="wisp-relay" placeholder="wss://…/" aria-label="Wisp v1 relay" spellcheck="false" maxlength="512" autocomplete="off">
         <button data-join disabled>Join Server</button></footer>`
     view.after(panel)
     const find=key=>panel.querySelector(key)
