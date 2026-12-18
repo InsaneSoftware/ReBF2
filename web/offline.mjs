@@ -54,6 +54,7 @@ export function offline({lan,attachLan,trace,guest,view,get,put,str,handles,allo
             break
         }
         case 'select':{
+            if(b)lan?.poll?.()
             n=5
             for(const set of [b,c,d])if(set){
                 let count=0
@@ -113,6 +114,7 @@ export function offline({lan,attachLan,trace,guest,view,get,put,str,handles,allo
                 else if(lan.send(sock.port,port,bytes,addr)===false){put(teb+52,10035);value=-1;break}
                 value=c
             }else{
+                if(!sock.queue.length)lan?.poll?.()
                 if(!sock.queue.length){put(teb+52,10035);value=-1;break}
                 if(address&&(!size||get(size)<16)){value=-1;put(teb+52,10014);break}
                 const packet=d&2?sock.queue[0]:sock.queue.shift()

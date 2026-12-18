@@ -19,3 +19,14 @@ Keep the signal package outside the web root. Run `node signal.mjs` with Node 22
 Serve ReBF2-site.zip contents from the website root. This build uses the configured R2 resources. Host selects Publish room and privately shares the room number and PIN. Visitors select the room or enter its number and PIN, then follow step 4. Listing matches the apparent source IP, which can differ even on the same LAN. Manual pairing still works without this service.
 
 The service stores offers and answers in memory for up to 45 seconds. The host renews a two-minute lease. Game traffic travels directly between host and visitors. Restarting the service clears listings. Stop it and remove the proxy handle to disable directory access.
+
+## Diagnosing uneven movement
+
+While both players are moving, compare the two perspectives. On each machine, press Esc to release the mouse, then F7 → Network stats. Click again for a fresh snapshot. A dash means unavailable. No IP addresses or packet contents are included.
+
+- RTT measures the browser's selected WebRTC path when reported.
+- Receive gap p95 measures spacing between incoming fragments, including the sender's update cadence and browser scheduling.
+- Worker wait p95 measures time from the browser's data callback until the game Worker drains the shared inbox. Winsock and game simulation may introduce further delay.
+- Inbox drops counts fragments rejected by a full shared inbox since pairing. It does not measure network loss.
+
+Percentiles cover up to 256 recent samples per peer. On pages without cross-origin isolation the MessagePort fallback has no shared inbox measurements.

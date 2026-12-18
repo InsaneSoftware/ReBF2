@@ -107,6 +107,15 @@ export function localMenu(view,worker){
             detach:seat=>worker.postMessage({type:'rtcHost',seat}),update
         })
     }
+    function networkStats(room){
+        const output=add('div','')
+        button('Network stats',async()=>{
+            const rows=await room.stats()
+            output.replaceChildren()
+            for(const row of rows)add('p',row,output)
+            if(!rows.length)output.textContent='No connected visitors.'
+        },footer)
+    }
     let lastAnswer=''
     function create(){
         if(guest)return guestInfo()
@@ -143,6 +152,7 @@ export function localMenu(view,worker){
             }
             hide()
         },footer)
+        networkStats(host)
         update('')
     }
     function join(){
@@ -198,6 +208,7 @@ export function localMenu(view,worker){
         add('p','Sign in with the paired profile, then Multiplayer → Join Local → Update Server List. Select the server and click Join Server. Leave the room to switch profiles.')
         button('Continue',hide,footer)
         button('Leave room',leave,footer)
+        networkStats(guest)
     }
     async function resume(){
         const saved=sessionStorage.getItem(storageKey)

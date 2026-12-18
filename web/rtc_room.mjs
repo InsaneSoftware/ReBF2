@@ -74,6 +74,8 @@ export function roomHost({attach,detach,update,request=signal}){
         }
     }
     return {
+        stats:()=>Promise.all([...seats].filter(([,entry])=>entry.live).map(async([seat,entry])=>
+            'Player '+seat+' · '+await entry.peer.stats())),
         accept,count,get room(){return room},
         async publish(){
             if(room||stopped||publishing)return
@@ -128,7 +130,7 @@ export function visitor({connected,failed,request=signal}){
         }catch(e){if(!closed){close();failed(e.message)}}
     }
     return {
-        close,answer,
+        close,answer,stats:async()=>['Host · '+await peer.stats()],
         offer:()=>peer.describe(),
         async join(room){
             id=room.id
