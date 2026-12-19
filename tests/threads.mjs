@@ -137,3 +137,19 @@ assert.throws(()=>threads.schedule(),/no runnable/)
     assert.equal(get(teb+0x3ffc),0xbeef0063)
     assert.equal(r[0],258)
 }
+
+// A non-presenting loader must admit a real event-loop task, not just microtasks.
+{
+    const {networkTurns}=await import('../web/threads.mjs')
+    let ms=0,received=false
+    const turn=networkTurns(()=>ms)
+    setTimeout(()=>{received=true},0)
+    ms=15
+    assert.equal(turn(),undefined)
+    ms=16
+    await turn()
+    assert.equal(received,true)
+    assert.equal(turn(),undefined)
+    ms=32
+    assert.ok(turn() instanceof Promise)
+}

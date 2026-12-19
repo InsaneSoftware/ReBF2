@@ -3,7 +3,7 @@ import {isFrameLimiter} from './timing.mjs'
 import {audio,functions as audioFunctions} from './audio.mjs'
 import {copyBounded,findByte,compareBytes,tokenizer,ctype1,formatter,decimalToken} from './strings.mjs'
 import {codec} from './codec.mjs'
-import {scheduler} from './threads.mjs'
+import {scheduler,networkTurns} from './threads.mjs'
 import {internetJoinArgs} from './directory.mjs'
 import {offline} from './offline.mjs'
 import {bindingPoll,directInput,messages,virtualKey,asciiKey} from './input.mjs'
@@ -1811,12 +1811,14 @@ export async function load(read,assets,options={}){
         let checkpoint=1000000
         try{
             const limit=options.d3dx?(options.longRun?120000000000:12000000000):400000000
+            const networkTurn=networkTurns()
+            let networkCheck=w.count()+50000
             const batch=!globalThis.BF2_TRACE&&!options.save&&w.run_quantum
             while(w.count()<limit){
                 if(frameThreads)runStart=w.count()
                 const startRun=timed&&performance.now()
                 const status=histogram&&!timed?runSlice():batch?
-                    batch(10000,threads.id,threads.count>1?Math.min(limit,quantum):limit):
+                    batch(10000,threads.id,Math.min(limit,threads.count>1?quantum:limit,options.lan?networkCheck:limit)):
                     w.run(10000,threads.id)
                 if(timed){
                     const ms=performance.now()-startRun
@@ -1891,6 +1893,11 @@ export async function load(read,assets,options={}){
                     threads.finish(r[0])
                 }
                 else if(status)throw Error('guest fault '+status)
+                if(options.lan&&w.count()>=networkCheck){
+                    networkCheck=w.count()+50000
+                    const turn=networkTurn()
+                    if(turn)await turn
+                }
                 if(threads.blocked||threads.count>1&&w.count()>=quantum&&!attaching.length&&!continuations.length){
                     if(attaching.length||continuations.length)throw Error('blocked guest callback')
                     const begin=histogram&&performance.now()
