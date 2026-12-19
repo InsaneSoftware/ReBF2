@@ -127,21 +127,66 @@ export function desktopMenu(view,worker){
 // Never put the value on the room object (it goes through sessionStorage).
 export function askInstallationValue(){
     const dialog=document.createElement('dialog')
-    dialog.style.cssText='max-width:min(420px,85vw);background:#252525;color:#eee;border:1px solid #ab913c;font:16px/1.45 Arial;padding:24px'
-    dialog.innerHTML=`<style>
-    dialog[data-install]::backdrop{background:#111}
-    dialog[data-install] button{border:1px solid #89722b;background:#393939;color:#ffcb3c;padding:10px 16px;font-weight:bold;cursor:pointer}
-    </style><label style="color:#ffcb3c;font-weight:bold">BATTLEFIELD 2 · CD KEY
-    <input type="password" maxlength="255" autocomplete="off" spellcheck="false" autofocus
-      style="display:block;box-sizing:border-box;width:100%;margin-top:14px;padding:10px;background:#111;color:white;border:1px solid #89722b"></label>
-    <p>Optional for Internet play. Use your own BF2 installation’s ergc value. ReBF2 won’t save it. The game handles server verification.</p>
-    <div style="display:flex;justify-content:space-between"><button>Skip</button><button>Continue</button></div>`
     dialog.dataset.install=''
-    const field=dialog.querySelector('input'),[skip,apply]=dialog.querySelectorAll('button')
+    const attrs='type="text" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"'
+    dialog.innerHTML=`<style>
+    dialog[data-install]{box-sizing:border-box;width:min(540px,96vw);padding:clamp(10px,3vw,24px);background:#252525;color:#eee;border:1px solid #ab913c;font:16px/1.45 Arial}
+    dialog[data-install]::backdrop{background:#111}
+    dialog[data-install] strong{color:#ffcb3c;letter-spacing:.05em}
+    dialog[data-install] section:not([hidden]){display:flex;gap:1%;align-items:center}
+    dialog[data-install] input[type=text]{box-sizing:border-box;min-width:0;width:100%;padding:10px 0;text-align:center;font:bold clamp(13px,3.7vw,21px) monospace;background:#111;color:white;border:1px solid #89722b}
+    dialog[data-install] input:focus{outline:2px solid #ffcb3c}
+    dialog[data-install] button{border:1px solid #89722b;background:#393939;color:#ffcb3c;padding:10px 16px;font-weight:bold;cursor:pointer}
+    </style><strong>BATTLEFIELD 2 · CD KEY</strong>
+    <p data-help></p>
+    <section>${Array.from({length:5},(_,i)=>`<input ${attrs} maxlength="4" aria-label="Group ${i+1} of 5">`).join('<span aria-hidden="true">-</span>')}</section>
+    <input hidden ${attrs} aria-label="Original ergc value" data-original>
+    <p><label><input type="checkbox"> Use an existing ergc value instead</label></p>
+    <p>Visible on screen. ReBF2 won’t save this value.</p>
+    <div style="display:flex;justify-content:space-between"><button>Skip</button><button>Continue</button></div>`
+    const groups=dialog.querySelector('section'),fields=[...groups.querySelectorAll('input')]
+    const original=dialog.querySelector('[data-original]'),raw=dialog.querySelector('[type=checkbox]')
+    const help=dialog.querySelector('[data-help]'),[skip,apply]=dialog.querySelectorAll('button')
+    raw.onchange=()=>{
+        groups.hidden=raw.checked
+        original.hidden=!raw.checked
+        help.textContent=raw.checked?'Use your installation value exactly as stored.':'Enter four characters per box or paste the full key. Hyphens are optional.'
+        const first=raw.checked?original:fields[0]
+        first.focus()
+    }
+    for(const [i,field] of fields.entries()){
+        field.oninput=()=>{
+            field.setCustomValidity('')
+            const value=field.value.replace(/[^a-z0-9]/gi,'').toUpperCase()
+            if(field.value!==value)field.value=value
+            if(value.length===4&&fields[i+1]){fields[i+1].focus();fields[i+1].select()}
+        }
+        field.onkeydown=e=>{
+            if(e.key==='Backspace'&&!field.value&&i){
+                e.preventDefault()
+                fields[i-1].focus()
+                fields[i-1].setSelectionRange(4,4)
+            }
+        }
+        field.onpaste=e=>{
+            const text=e.clipboardData.getData('text').trim()
+            if(/^[a-z0-9]{1,4}$/i.test(text))return
+            e.preventDefault()
+            if(!/^[a-z0-9]{4}(?:-?[a-z0-9]{4}){4}$/i.test(text)){
+                field.setCustomValidity('Paste four characters or the full 20-character key.')
+                field.reportValidity()
+                return
+            }
+            const key=text.replaceAll('-','').toUpperCase()
+            fields.forEach((f,j)=>{f.value=key.slice(j*4,j*4+4);f.setCustomValidity('')})
+            fields[4].focus()
+        }
+    }
+    original.oninput=()=>original.setCustomValidity('')
     document.body.append(dialog)
     return new Promise(resolve=>{
         function finish(value){
-            field.value=''
+            for(const f of [...fields,original])f.value=''
             dialog.close()
             dialog.remove()
             resolve(value?new TextEncoder().encode(value):null)
@@ -149,10 +194,24 @@ export function askInstallationValue(){
         skip.onclick=()=>finish('')
         dialog.oncancel=e=>{e.preventDefault();finish('')}
         apply.onclick=()=>{
-            field.setCustomValidity(/^[!-~]*$/.test(field.value)?'':'Use a single value without spaces.')
-            if(field.reportValidity())finish(field.value)
+            if(raw.checked){
+                original.setCustomValidity(/^[!-~]{0,255}$/.test(original.value)?'':'Use up to 255 characters without spaces.')
+                if(original.reportValidity())finish(original.value)
+                return
+            }
+            const key=fields.map(f=>f.value).join('')
+            const incomplete=fields.find(f=>!/^[a-z0-9]{4}$/i.test(f.value))
+            if(key&&incomplete){
+                incomplete.setCustomValidity('Enter four letters or digits.')
+                incomplete.reportValidity()
+                return
+            }
+            finish(key.toUpperCase())
         }
-        field.onkeydown=e=>{if(e.key==='Enter')apply.click()}
+        dialog.onkeydown=e=>{
+            if(e.key==='Enter'&&e.target.type==='text'){e.preventDefault();apply.click()}
+        }
         dialog.showModal()
+        raw.onchange()
     })
 }
