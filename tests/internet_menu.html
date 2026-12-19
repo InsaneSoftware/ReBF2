@@ -49,18 +49,15 @@ if(!panel.hidden||clicks!==1)throw Error('Native Join Local tab is blocked')
 session.abort()
 if(panel.isConnected)throw Error('Old server list survived a game restart')
 const {askInstallationValue}=await import('../web/desktop.mjs')
-for(const mode of ['type','paste','compact','raw']){
+for(const mode of ['type','paste','compact']){
     const result=askInstallationValue()
     const fields=[...document.querySelectorAll('dialog section input[type=text]')]
     const apply=document.querySelector('dialog button:last-child')
     const grouped=Array(5).fill('abcd').join('-')
     if(fields.length!==5||fields.some(f=>f.maxLength!==4||f.clientWidth<36)||document.activeElement!==fields[0])
         throw Error('Group layout or focus')
-    const original=document.querySelector('dialog [data-original]')
-    if(mode==='raw'){
-        document.querySelector('dialog input[type=checkbox]').click()
-        original.value=grouped
-    }else if(mode==='type'){
+    if(document.querySelectorAll('dialog input').length!==5)throw Error('Unexpected installation fields')
+    if(mode==='type'){
         fields[0].value='a'
         apply.click()
         if(!fields[0].isConnected||fields[0].checkValidity())throw Error('Incomplete serial accepted')
@@ -81,7 +78,7 @@ for(const mode of ['type','paste','compact','raw']){
         fields[2].dispatchEvent(new ClipboardEvent('paste',{clipboardData,cancelable:true}))
     }
     apply.click()
-    if(new TextDecoder().decode(await result)!==(mode==='raw'?grouped:'ABCD'.repeat(5))||fields.some(f=>f.value)||original.value||document.querySelector('dialog'))
+    if(new TextDecoder().decode(await result)!=='ABCD'.repeat(5)||fields.some(f=>f.value)||document.querySelector('dialog'))
         throw Error('Installation prompt failed')
 }
 const skip=askInstallationValue()

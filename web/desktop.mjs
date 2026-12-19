@@ -137,27 +137,17 @@ export function askInstallationValue(){
     dialog[data-install]{box-sizing:border-box;width:min(540px,96vw);padding:clamp(10px,3vw,24px);background:#252525;color:#eee;border:1px solid #ab913c;font:16px/1.45 Arial}
     dialog[data-install]::backdrop{background:#111}
     dialog[data-install] strong{color:#ffcb3c;letter-spacing:.05em}
-    dialog[data-install] section:not([hidden]){display:flex;gap:1%;align-items:center}
+    dialog[data-install] section{display:flex;gap:1%;align-items:center}
     dialog[data-install] input[type=text]{box-sizing:border-box;min-width:0;width:100%;padding:10px 0;text-align:center;font:bold clamp(13px,3.7vw,21px) monospace;background:#111;color:white;border:1px solid #89722b}
     dialog[data-install] input:focus{outline:2px solid #ffcb3c}
     dialog[data-install] button{border:1px solid #89722b;background:#393939;color:#ffcb3c;padding:10px 16px;font-weight:bold;cursor:pointer}
     </style><strong>BATTLEFIELD 2 · CD KEY</strong>
-    <p data-help></p>
+    <p>Enter four characters per box or paste the full key. Hyphens are optional.</p>
     <section>${Array.from({length:5},(_,i)=>`<input ${attrs} maxlength="4" aria-label="Group ${i+1} of 5">`).join('<span aria-hidden="true">-</span>')}</section>
-    <input hidden ${attrs} aria-label="Original ergc value" data-original>
-    <p><label><input type="checkbox"> Use an existing ergc value instead</label></p>
     <p>Visible on screen. ReBF2 won’t save this value.</p>
     <div style="display:flex;justify-content:space-between"><button>Skip</button><button>Continue</button></div>`
-    const groups=dialog.querySelector('section'),fields=[...groups.querySelectorAll('input')]
-    const original=dialog.querySelector('[data-original]'),raw=dialog.querySelector('[type=checkbox]')
-    const help=dialog.querySelector('[data-help]'),[skip,apply]=dialog.querySelectorAll('button')
-    raw.onchange=()=>{
-        groups.hidden=raw.checked
-        original.hidden=!raw.checked
-        help.textContent=raw.checked?'Use your installation value exactly as stored.':'Enter four characters per box or paste the full key. Hyphens are optional.'
-        const first=raw.checked?original:fields[0]
-        first.focus()
-    }
+    const fields=[...dialog.querySelectorAll('section input')]
+    const [skip,apply]=dialog.querySelectorAll('button')
     for(const [i,field] of fields.entries()){
         field.oninput=()=>{
             field.setCustomValidity('')
@@ -186,11 +176,10 @@ export function askInstallationValue(){
             fields[4].focus()
         }
     }
-    original.oninput=()=>original.setCustomValidity('')
     document.body.append(dialog)
     return new Promise(resolve=>{
         function finish(value){
-            for(const f of [...fields,original])f.value=''
+            for(const f of fields)f.value=''
             dialog.close()
             dialog.remove()
             resolve(value?new TextEncoder().encode(value):null)
@@ -198,11 +187,6 @@ export function askInstallationValue(){
         skip.onclick=()=>finish('')
         dialog.oncancel=e=>{e.preventDefault();finish('')}
         apply.onclick=()=>{
-            if(raw.checked){
-                original.setCustomValidity(/^[!-~]{0,255}$/.test(original.value)?'':'Use up to 255 characters without spaces.')
-                if(original.reportValidity())finish(original.value)
-                return
-            }
             const key=fields.map(f=>f.value).join('')
             const incomplete=fields.find(f=>!/^[a-z0-9]{4}$/i.test(f.value))
             if(key&&incomplete){
@@ -216,6 +200,6 @@ export function askInstallationValue(){
             if(e.key==='Enter'&&e.target.type==='text'){e.preventDefault();apply.click()}
         }
         dialog.showModal()
-        raw.onchange()
+        fields[0].focus()
     })
 }
