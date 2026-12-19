@@ -8,10 +8,13 @@ import {hostLan,rtcLan} from './rtc.mjs'
 import {internetTab} from './internet_tab.mjs'
 import {load} from './boot.mjs'
 import {initialize} from './gpu.mjs'
-self.onmessage=async ({data:{canvas,room,packed,missingPreviews,mapTest,netTrace,threadedGPU,useEffects,prefetch=true,play,benchmark,profileClock,sampleWorker,splitLoading,profileCPU,profileTime,costProfile,sceneCapture,continueAfterCapture,smoke,replayMode,d3dx,frameLimit,account,beforeReload,oman,control,longRun,audioEnabled}})=>{
+self.onmessage=async ({data:{canvas,room,desktop,packed,missingPreviews,mapTest,netTrace,threadedGPU,useEffects,prefetch=true,play,benchmark,profileClock,sampleWorker,splitLoading,profileCPU,profileTime,costProfile,sceneCapture,continueAfterCapture,smoke,replayMode,d3dx,frameLimit,account,beforeReload,oman,control,longRun,audioEnabled}})=>{
 try {
     let attachLan
-    const lan=await transport(room,{rtc:rtcLan,legacy:async r=>(await import('./lan.mjs')).connectRoom(r)})
+    const bridgeError=({error})=>{if(error)postMessage({bridgeError:error})}
+    const connect=desktop?async req=>(await import('./desktop.mjs')).connectDesktop(req,bridgeError):null
+    const lan=await transport(room,{desktop:room?.localId?connect:null,rtc:rtcLan,legacy:async r=>(await import('./lan.mjs')).connectRoom(r)})
+    if(room?.localId)room.seat=lan.seat
     const profile=profileCPU||profileTime?{time:!!profileTime,cost:!!costProfile,reads:0,bytes:0,readMs:0}:undefined
     const started=performance.now()
     const times=timing(started)
@@ -275,7 +278,7 @@ try {
         return false
     }:null
     const cachedEffects=useEffects?effectCache(play?count=>postMessage({shaderWrites:count}):null,remote?.derived):null
-    const store=await profiles(room?.internet?'internet-bravo':room?.rtc?'rtc-'+room.seat:'offline')
+    const store=await profiles(room?.internet?'internet-bravo':room?.localId?'lan-'+room.seat:room?.rtc?'rtc-'+room.seat:'offline')
     const list=pack?.list??await (await fetch("./index")).json()
     const previews=pack?await remote.previews(pack):null
     if(pack){
@@ -289,7 +292,7 @@ try {
         const bytes=new Uint8Array(await res.arrayBuffer())
         if(!res.ok||!bytes.length||bytes.length!==list[i].size)throw Error('invalid BF2 control bindings')
         await localAccount(store,bytes,room?.seat)
-        if(!pack&&play&&(!room||room.rtc||room.internet&&room.fromMenu))await keepOptions(store)
+        if(!pack&&play&&(!room||room.localId||room.rtc||room.internet&&room.fromMenu))await keepOptions(store)
     }
     async function settings(){
         const result={}
@@ -366,8 +369,16 @@ try {
         return new Uint8Array(await response.arrayBuffer())
     },{list,read,effects},runtimeOptions)
     let audioRate=0
+    let hosting=false
     self.onmessage=({data})=>{
-        if(data.type==='rtcHost'&&!room){
+        if(data.type==='desktopHost'&&connect&&!room){
+            if(hosting)return
+            hosting=true
+            connect({mode:'host'}).then(channel=>{
+                runtimeOptions.lan=channel
+                attachLan(channel)
+            }).catch(e=>{hosting=false;bridgeError({error:e.message})})
+        }else if(data.type==='rtcHost'&&!room){
             if(!runtimeOptions.lan){
                 runtimeOptions.lan=hostLan()
                 attachLan(runtimeOptions.lan)

@@ -5,6 +5,7 @@ export function connectDesktop(request,onEvent=()=>{},Socket=WebSocket,url=new U
     return new Promise((resolve,reject)=>{
         const socket=new Socket(url)
         socket.binaryType='arraybuffer'
+        const seats=new Set([0xfe00560a])
         let ready=false,closed=false
         const timer=setTimeout(()=>fail('Connection timed out'),14000)
         function fail(message){
@@ -34,10 +35,13 @@ export function connectDesktop(request,onEvent=()=>{},Socket=WebSocket,url=new U
             if(typeof data==='string'){
                 const msg=JSON.parse(data)
                 if(msg.error)return fail(msg.error)
+                if(msg.attached)return seats.add(address(msg.attached))
+                if(msg.left)return seats.delete(address(msg.left))
                 if(!msg.ready)return onEvent(msg)
                 clearTimeout(timer)
                 ready=true
                 lan.seat=msg.seat||2
+                if(request.mode==='host')lan.hasPeer=addr=>seats.has(addr)
                 lan.addr=address(lan.seat)
                 lan.peer=msg.peer??address(1)
                 lan.internet=request.mode==='internet'
@@ -48,4 +52,73 @@ export function connectDesktop(request,onEvent=()=>{},Socket=WebSocket,url=new U
             }
         }
     })
+}
+
+export function desktopMenu(view,worker){
+    const panel=document.createElement('dialog')
+    panel.id='lan-rooms'
+    panel.innerHTML=`<style>
+    #lan-rooms {width:min(720px,90vw);color:#eee;border:1px solid #ab913c;background:#252525;font:16px Arial,sans-serif}
+    #lan-rooms::backdrop {background:#0008}
+    #lan-rooms h2 {margin:0 0 1em;color:#ffcb3c;letter-spacing:.08em;font-size:18px}
+    #lan-rooms button {padding:.65em 1em;background:#393939;border:1px solid #89722b;color:#ffcb3c;font:inherit;cursor:pointer}
+    #lan-rooms button:hover,#lan-rooms button[aria-pressed=true]{background:#725c27}
+    #lan-rooms section {max-height:50vh;overflow:auto}
+    #lan-rooms section button{display:block;width:100%;text-align:left;overflow-wrap:anywhere}
+    #lan-rooms output{display:block;margin:1em 0}
+    #lan-rooms footer{display:flex;justify-content:space-between}
+    #lan-rooms button:disabled{opacity:.45}
+    </style><h2>LOCAL SERVERS</h2><section></section><output role="status"></output>
+    <footer><button>Back</button><button disabled>Join Server</button></footer>`
+    document.body.append(panel)
+    const [back,join]=panel.querySelectorAll('button')
+    const list=panel.querySelector('section'),status=panel.querySelector('output')
+    let scan,selected,generation=0
+    function stop(){
+        generation++
+        scan?.close();scan=null
+        panel.close();view.focus()
+    }
+    back.onclick=stop
+    panel.oncancel=e=>{e.preventDefault();stop()}
+    panel.onkeydown=e=>e.stopPropagation()
+    panel.onkeyup=e=>e.stopPropagation()
+    function update({rooms,error}){
+        if(error){status.textContent=error;join.disabled=true;return}
+        list.replaceChildren()
+        if(!rooms.some(r=>r.id===selected))selected=null
+        join.disabled=!selected
+        status.textContent=rooms.length?'Select a local server.':'Looking for local servers…'
+        for(const room of rooms){
+            const b=document.createElement('button')
+            b.textContent=[room.name,room.map,room.mode,room.players+'/'+room.limit].join('  ·  ')
+            b.setAttribute('aria-pressed',String(room.id===selected))
+            b.onclick=()=>{selected=room.id;update({rooms})}
+            list.append(b)
+        }
+    }
+    join.onclick=()=>{
+        if(!selected)return
+        sessionStorage.setItem('desktop-room',selected)
+        stop();location.reload()
+    }
+    return {
+        resume(){
+            const localId=sessionStorage.getItem('desktop-room')
+            sessionStorage.removeItem('desktop-room')
+            return localId?{localId,join:true}:null
+        },
+        async open(kind){
+            if(kind==='create'){worker.postMessage({type:'desktopHost'});return}
+            if(kind!=='join'||panel.open)return
+            const token=++generation
+            panel.showModal()
+            update({rooms:[]})
+            try{
+                const channel=await connectDesktop({mode:'list'},msg=>{if(token===generation)update(msg)})
+                if(token!==generation)channel.close()
+                else scan=channel
+            }catch(e){if(token===generation)update({error:e.message})}
+        },stop
+    }
 }

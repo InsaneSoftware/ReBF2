@@ -1,3 +1,4 @@
+import {localRooms} from './local_rooms.mjs'
 import {installBridge} from './udp_bridge.mjs'
 import {playFailure} from './play_failure.mjs'
 import {mapPreviews} from './map_previews.mjs'
@@ -196,6 +197,7 @@ const server=createServer(async(req,res)=>{
         const previous=sessionStorage.getItem('startup')
         if(joining)out.textContent='Connecting to '+joining.internet.name+' · F8 to return to list'
         window.addEventListener('keydown',e=>{
+            if(visitor&&e.code==='F8'){e.preventDefault();location.reload()}
             if(joining&&e.code==='F8'){e.preventDefault();returnToList('Connection cancelled')}
         })
         const audioOut=(${output.toString()})()
@@ -225,11 +227,12 @@ const server=createServer(async(req,res)=>{
                 })
             }
         }
-        const local=${interactive}&&!localRoom&&!joining?(await import('./rtc_menu.mjs')).localMenu(view,w):null
+        const local=${interactive}&&!localRoom&&!joining?(await import('./desktop.mjs')).desktopMenu(view,w):null
         const visitor=await local?.resume()
+        if(visitor)out.textContent='Joining local server · F8 to leave'
         const candidate=(${candidate.toString()})
         const canvas=view.transferControlToOffscreen()
-        w.postMessage({canvas,mapTest:${!!mapTest},missingPreviews:${JSON.stringify(previews?.missing||[])},room:localRoom||visitor||joining,netTrace:${process.argv.includes('--net-trace')},useEffects:${!!effects},prefetch:${process.env.BF2_PREFETCH!=='0'},threadedGPU:${threadedGPU},play:${interactive},benchmark:${benchmark},profileClock:${profileClock},sampleWorker:${sampleWorker},splitLoading:${process.argv.includes('--split-loading')},profileCPU:${process.argv.includes('--profile-cpu')},profileTime:${costProfile||process.argv.includes('--profile-time')},costProfile:${costProfile},sceneCapture:${sceneCapture},continueAfterCapture:${spawnTest},audioEnabled:${offlineAudio||process.argv.includes('--audio')},longRun:${interactive||control},control:${control},oman:${process.argv.includes('--oman')},beforeReload:${reloadTest}&&!previous,account:${!!omanTest||process.argv.includes('--account')},frameLimit:${frameLimit},d3dx:${process.env.BF2_D3DX==='1'},replayMode:${replay},smoke:${process.argv.includes('--gpu-test')}},visitor?[canvas,visitor.port]:[canvas])
+        w.postMessage({canvas,mapTest:${!!mapTest},missingPreviews:${JSON.stringify(previews?.missing||[])},desktop:${interactive},room:localRoom||visitor||joining,netTrace:${process.argv.includes('--net-trace')},useEffects:${!!effects},prefetch:${process.env.BF2_PREFETCH!=='0'},threadedGPU:${threadedGPU},play:${interactive},benchmark:${benchmark},profileClock:${profileClock},sampleWorker:${sampleWorker},splitLoading:${process.argv.includes('--split-loading')},profileCPU:${process.argv.includes('--profile-cpu')},profileTime:${costProfile||process.argv.includes('--profile-time')},costProfile:${costProfile},sceneCapture:${sceneCapture},continueAfterCapture:${spawnTest},audioEnabled:${offlineAudio||process.argv.includes('--audio')},longRun:${interactive||control},control:${control},oman:${process.argv.includes('--oman')},beforeReload:${reloadTest}&&!previous,account:${!!omanTest||process.argv.includes('--account')},frameLimit:${frameLimit},d3dx:${process.env.BF2_D3DX==='1'},replayMode:${replay},smoke:${process.argv.includes('--gpu-test')}},[canvas])
         const targets=previous?${JSON.stringify(afterClicks)}:${JSON.stringify(clicks)}
         const script=(${menuInput.toString()})(view,targets)
         function frame(data){
@@ -299,13 +302,17 @@ const server=createServer(async(req,res)=>{
             view.addEventListener('contextmenu',e=>e.preventDefault())
         }
         w.onmessage=({data})=>{
+            if(data.bridgeError||visitor&&data.error){
+                out.textContent=(data.bridgeError||data.error)+(visitor?' · F8 to leave':'')
+                return
+            }
             if(joining&&data.error)return returnToList(data.error)
             if(data.shaderWrites){
                 shaderStatus.textContent='Compiling shaders · '+data.shaderWrites+' files written'
                 clearTimeout(shaderTimer)
                 shaderTimer=setTimeout(()=>shaderStatus.textContent='',2500)
             }
-            else if(data.localTab)local?.open(data.localTab)
+            else if(data.localTab)setTimeout(()=>local?.open(data.localTab),100)
             else if(data.internet)openInternet()
             else if('relative' in data)setRelative?.(data.relative)
             else if(data.sound)sound(data.sound)
@@ -485,7 +492,7 @@ const server=createServer(async(req,res)=>{
     }
 })
 if(interactive){
-    const stopBridge=installBridge(server,prefix,()=>{throw Error('Unknown bridge mode')})
+    const stopBridge=installBridge(server,prefix,localRooms())
     server.once('close',stopBridge)
 }
 server.listen(0,'127.0.0.1')
