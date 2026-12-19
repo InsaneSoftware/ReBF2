@@ -1,5 +1,5 @@
 // In-memory IPv4 datagrams. No access to host DNS or network devices.
-export function offline({lan,attachLan,trace,guest,view,get,put,str,handles,alloc,teb,next}){
+export function offline({lan,block,attachLan,trace,guest,view,get,put,str,handles,alloc,teb,next}){
     const loop=0x0100007f
     const ipv4=name=>{
         const octets=name.split('.')
@@ -56,19 +56,35 @@ export function offline({lan,attachLan,trace,guest,view,get,put,str,handles,allo
         case 'select':{
             if(b)lan?.poll?.()
             n=5
+            const timeout=arg(4)
+            const ms=timeout?get(timeout)*1000+get(timeout+4)/1000:0
+            const readers=block&&lan&&b&&ms?[]:null
             for(const set of [b,c,d])if(set){
                 let count=0
                 for(let i=0;i<get(set);i++){
                     const fd=get(set+4+i*4),sock=handles.get(fd)
                     if(!sock?.udp){value=-1;put(teb+52,10038);break}
+                    if(set===b&&readers)readers.push(fd)
                     if(set===c||set===b&&sock.queue.length)put(set+4+4*count++,fd)
                 }
                 if(value===-1)break
                 put(set,count);value+=count
             }
-            if(!value&&arg(4)){
-                const ms=get(arg(4))*1000+get(arg(4)+4)/1000
-                if(ms)delay=ms
+            if(!value&&ms){
+                if(readers?.length){
+                    // select writes the ready subset back to the guest. Keep the
+                    // original descriptors while this thread yields to the worker.
+                    block(()=>{
+                        let count=0
+                        for(const fd of readers){
+                            const sock=handles.get(fd)
+                            if(sock?.queue?.length)put(b+4+4*count++,fd)
+                        }
+                        if(!count)return
+                        put(b,count)
+                        return count
+                    },ms,0)
+                }else delay=ms
             }
             break
         }

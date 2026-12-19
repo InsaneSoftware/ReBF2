@@ -1,13 +1,14 @@
+import {scheduler} from '../web/threads.mjs'
 import assert from 'node:assert/strict'
 import {offline} from '../web/offline.mjs'
 import {link} from '../web/lan.mjs'
 const wire=[]
-function endpoint(seat){
+function endpoint(seat,block){
     const lan=link(seat,b=>wire.push(b))
     const guest=new Uint8Array(131072),view=new DataView(guest.buffer)
     const get=p=>view.getUint32(p,true),put=(p,v)=>view.setUint32(p,v,true)
     let serial=1
-    const dispatch=offline({lan,guest,view,get,put,teb:0,handles:new Map(),next:()=>serial++})
+    const dispatch=offline({block,lan,guest,view,get,put,teb:0,handles:new Map(),next:()=>serial++})
     const call=(s,...args)=>dispatch(s,i=>args[i]).value
     const fd=call('socket',2,2,17)
     put(100,2);view.setUint16(102,29900)
@@ -87,3 +88,33 @@ assert.equal(remote.send(remote.lan.peer,[7]),1)
 assert.deepEqual([...remote.read(4)],[7])
 assert.equal(remote.call('closesocket',remote.fd),0)
 assert.equal(released,29900)
+
+// A datagram arriving before the deadline wakes the waiting guest thread.
+let clock=0
+const cpu=new Uint8Array(512),regs=new Uint32Array(cpu.buffer)
+regs[4]=0xeffff00
+const client=endpoint(2,(...args)=>threads.block(...args))
+const threads=scheduler({cpu,blank:cpu.slice(),teb:4096,guest:client.guest,
+    get:client.get,put:client.put,now:()=>clock})
+function waitForRead(){
+    client.put(200,1);client.put(204,client.fd);client.put(220,3)
+    const pending=client.dispatch('select',i=>[0,200,0,0,220][i])
+    assert.equal(pending.delay,null)
+    assert.equal(threads.schedule(),false)
+    assert.equal(client.get(200),0)
+}
+waitForRead()
+clock+=50
+client.lan.receive(29900,29900,Uint8Array.of(8))
+assert.equal(threads.schedule(),true)
+assert.equal(regs[0],1)
+assert.equal(client.get(200),1)
+assert.equal(client.get(204),client.fd)
+assert.deepEqual([...client.read(1)],[8])
+waitForRead()
+clock+=2999
+assert.equal(threads.schedule(),false)
+clock++
+assert.equal(threads.schedule(),true)
+assert.equal(regs[0],0)
+assert.equal(client.get(200),0)
