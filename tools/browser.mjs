@@ -1,3 +1,4 @@
+import {installBridge} from './udp_bridge.mjs'
 import {playFailure} from './play_failure.mjs'
 import {mapPreviews} from './map_previews.mjs'
 import {favorites} from './directory_favorites.mjs'
@@ -475,7 +476,7 @@ const server=createServer(async(req,res)=>{
         if(range&&process.env.BF2_LOG_RANGES==='1')console.error('asset-range',...range.slice(1))
         if(range){try{return res.end(catalogue.read(...range.slice(1).map(Number)))}catch{return res.writeHead(416).end()}}
         const gpu=scripts.find(name=>path==='gpu/'+name+'.js')
-        const file=profileTest&&path==='profile-worker.mjs'?'tests/profile-worker.mjs':gpu?'web/gpu/'+gpu+'.js':['rtc_menu.mjs','rtc_room.mjs','rtc.mjs','internet_tab.mjs','internet_menu.mjs','directory.mjs','map_previews.mjs','lan.mjs','transport.mjs','effects.mjs','render_queue.mjs','render_worker.mjs','asset_cache.mjs','archive_pages.mjs','archive_prefetch.mjs','archive_worker.mjs','scene_capture.mjs','timing.mjs','audio.mjs','strings.mjs','codec.mjs','threads.mjs','offline.mjs','profiles.mjs','input.mjs','replay.mjs','gpu.mjs','d3d9.mjs',"files.mjs",'boot.mjs','worker.mjs'].includes(path)?'web/'+path:
+        const file=profileTest&&path==='profile-worker.mjs'?'tests/profile-worker.mjs':gpu?'web/gpu/'+gpu+'.js':['rtc_menu.mjs','rtc_room.mjs','rtc.mjs','internet_tab.mjs','internet_menu.mjs','directory.mjs','map_previews.mjs','lan.mjs','transport.mjs','desktop.mjs','effects.mjs','render_queue.mjs','render_worker.mjs','asset_cache.mjs','archive_pages.mjs','archive_prefetch.mjs','archive_worker.mjs','scene_capture.mjs','timing.mjs','audio.mjs','strings.mjs','codec.mjs','threads.mjs','offline.mjs','profiles.mjs','input.mjs','replay.mjs','gpu.mjs','d3d9.mjs',"files.mjs",'boot.mjs','worker.mjs'].includes(path)?'web/'+path:
           ['codec.wasm','vertex.wasm','bf2.wasm','bf2fx.wasm'].includes(path)?webRoot+'/'+path:null;
         if(!file){res.writeHead(404).end();return}
         res.setHeader('Content-Type',path.endsWith('js')?'text/javascript':path.endsWith('.wasm')?'application/wasm':'application/octet-stream')
@@ -483,6 +484,10 @@ const server=createServer(async(req,res)=>{
         createReadStream(file).on('error',()=>res.writeHead(404).end()).pipe(res)
     }
 })
+if(interactive){
+    const stopBridge=installBridge(server,prefix,()=>{throw Error('Unknown bridge mode')})
+    server.once('close',stopBridge)
+}
 server.listen(0,'127.0.0.1')
 await once(server,'listening')
 const timeout=setTimeout(()=>{chrome.kill();server.close();process.exitCode=1},timeoutMs)

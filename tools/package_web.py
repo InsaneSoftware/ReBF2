@@ -4,10 +4,11 @@ from pathlib import Path
 from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
 root = Path(__file__).resolve().parents[1]
-tools = ('assets browser directory_favorites draw_capture effect_cache map_previews '
+tools = ('udp_bridge assets browser directory_favorites draw_capture effect_cache map_previews '
          'menu_input oman_control play_failure trace worker_sampler').split()
 files = [Path('play.sh'), Path('play.bat'), Path('README.md'), Path('docs/lan.md')]
 files.extend(Path('tools', name+'.mjs') for name in tools)
+files.extend(path.relative_to(root) for path in sorted((root/"tools/vendor/ws").rglob("*")) if path.is_file())
 for pattern in ('web/*.mjs', 'web/gpu/*.js', 'licenses/*.txt'):
     files.extend(sorted(path.relative_to(root) for path in root.glob(pattern)))
 files.extend(Path('build/web', name) for name in
