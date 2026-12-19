@@ -188,5 +188,5 @@ jobs:
           tag="build-$GITHUB_RUN_NUMBER-$GITHUB_RUN_ATTEMPT"
           gh release create "$tag" ReBF2-wasm.zip ReBF2-wasm.zip.sha256 \
             --target "$GITHUB_SHA" --latest \
-            --title "ReBF2 Web build $GITHUB_RUN_NUMBER.$GITHUB_RUN_ATTEMPT" \
+            --title "ReBF2 — Build $(TZ=Asia/Shanghai date +%Y.%m.%d)" \
             --notes "Copy your Battlefield 2 1.50 assets into **bf2/**. Run **play.bat** on Windows or **./play.sh** on macOS and Linux. [Setup guide]($GITHUB_SERVER_URL/$GH_REPO/blob/$GITHUB_SHA/README.md#how-to-run)."
