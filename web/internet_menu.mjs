@@ -1,6 +1,6 @@
 import {directory,results,favoriteIds,internetJoinArgs} from './directory.mjs'
 
-export function internetMenu(view,forward,persist,join,restore,request=fetch){
+export function internetMenu(view,forward,persist,join,restore,request=fetch,signal){
     const panel=document.createElement('section')
     panel.id='internet'
     panel.hidden=true
@@ -246,6 +246,7 @@ export function internetMenu(view,forward,persist,join,restore,request=fetch){
     },true)
     document.addEventListener('keydown',e=>{
         if(!panel.hidden&&e.code==='Escape'){e.preventDefault();e.stopPropagation();close()}
-    },true)
+    },{capture:true,signal})
+    signal?.addEventListener('abort',()=>{close();panel.remove()},{once:true})
     return ()=>{panel.hidden=false;search.focus({preventScroll:true});refresh()}
 }

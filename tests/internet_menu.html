@@ -13,7 +13,8 @@ window.fetch=async()=>Response.json({hasMore:false,servers:Array.from({length:60
     numPlayers:42,maxPlayers:64,mapName:'Wake Island 2007',gameType:'gpm_cq',mapSize:64,gameVersion:'1.5.3153-802.0'
 }))})
 let choice,joins=0
-const open=internetMenu(view,()=>{},false,x=>{choice=x;joins++})
+const session=new AbortController()
+const open=internetMenu(view,()=>{},false,x=>{choice=x;joins++},null,fetch,session.signal)
 open()
 await new Promise(resolve=>setTimeout(resolve,50))
 const panel=document.querySelector('#internet')
@@ -45,6 +46,8 @@ if(choice?.internet.name!==row.cells[1].textContent||choice.internet.port!==1656
     throw Error('Wrong native join target')
 click(200,47)
 if(!panel.hidden||clicks!==1)throw Error('Native Join Local tab is blocked')
+session.abort()
+if(panel.isConnected)throw Error('Old server list survived a game restart')
 const {askInstallationValue}=await import('../web/desktop.mjs')
 for(const mode of ['type','paste','compact','raw']){
     const result=askInstallationValue()

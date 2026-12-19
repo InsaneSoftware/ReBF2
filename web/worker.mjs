@@ -8,13 +8,14 @@ import {hostLan,rtcLan} from './rtc.mjs'
 import {internetTab} from './internet_tab.mjs'
 import {load} from './boot.mjs'
 import {initialize} from './gpu.mjs'
-self.onmessage=async ({data:{canvas,room,desktop,installationValue,packed,missingPreviews,mapTest,netTrace,threadedGPU,useEffects,prefetch=true,play,benchmark,profileClock,sampleWorker,splitLoading,profileCPU,profileTime,costProfile,sceneCapture,continueAfterCapture,smoke,replayMode,d3dx,frameLimit,account,beforeReload,oman,control,longRun,audioEnabled}})=>{
+self.onmessage=async ({data:{canvas,room,desktop,engineModule,installationValue,packed,missingPreviews,mapTest,netTrace,threadedGPU,useEffects,prefetch=true,play,benchmark,profileClock,sampleWorker,splitLoading,profileCPU,profileTime,costProfile,sceneCapture,continueAfterCapture,smoke,replayMode,d3dx,frameLimit,account,beforeReload,oman,control,longRun,audioEnabled}})=>{
 try {
     let attachLan
-    const bridgeError=({error})=>{if(error)postMessage({bridgeError:error})}
-    const connect=desktop?async req=>(await import('./desktop.mjs')).connectDesktop(req,bridgeError):null
-    const lan=await transport(room,{desktop:connect,rtc:rtcLan,legacy:async r=>(await import('./lan.mjs')).connectRoom(r)})
-    if(room?.localId)room.seat=lan.seat
+    function bridgeEvent({error,firstReply}){
+        if(error)postMessage({bridgeError:error})
+        if(firstReply)postMessage({firstReply:true})
+    }
+    const connect=desktop?async req=>(await import('./desktop.mjs')).connectDesktop(req,bridgeEvent):null
     const profile=profileCPU||profileTime?{time:!!profileTime,cost:!!costProfile,reads:0,bytes:0,readMs:0}:undefined
     const started=performance.now()
     const times=timing(started)
@@ -35,6 +36,7 @@ try {
     }
     async function compile(){
         if(smoke||replayMode||!WebAssembly.compileStreaming)return
+        if(desktop&&engineModule instanceof WebAssembly.Module)return engineModule
         let response=await fetch(moduleURL(d3dx?'bf2fx.wasm':'bf2.wasm'))
         if(!response.ok)throw Error('Wasm HTTP '+response.status)
         if(remote)response=remote.trackEngine(response)
@@ -45,12 +47,16 @@ try {
         return module
     }
     let capture
-    const [gpu,compiled,pack]=await Promise.all([
+    const [gpu,compiled,pack,lan]=await Promise.all([
         threadedGPU&&!sceneCapture&&!smoke&&!replayMode?
             import('./render_queue.mjs').then(m=>m.threaded(canvas,profile,moduleURL('vertex.wasm'))):
         initialize(canvas,sceneCapture?{record(name,data){capture?.record(name,data)}}:null),
-        compile(),opening
+        compile(),opening,
+        transport(room,{desktop:connect,rtc:rtcLan,legacy:async r=>(await import('./lan.mjs')).connectRoom(r)})
     ])
+    if(room?.localId)room.seat=lan.seat
+    if(desktop&&play&&compiled&&!engineModule&&!room)postMessage({engineModule:compiled})
+    if(desktop&&room?.internet)postMessage({joinStage:'Starting Battlefield 2'})
     if(sceneCapture){
         const module=await import('./scene_capture.mjs')
         capture=module.sceneCapture(data=>{
@@ -377,7 +383,7 @@ try {
             connect({mode:'host'}).then(channel=>{
                 runtimeOptions.lan=channel
                 attachLan(channel)
-            }).catch(e=>{hosting=false;bridgeError({error:e.message})})
+            }).catch(e=>{hosting=false;bridgeEvent({error:e.message})})
         }else if(data.type==='rtcHost'&&!room){
             if(!runtimeOptions.lan){
                 runtimeOptions.lan=hostLan()

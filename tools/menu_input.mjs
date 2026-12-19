@@ -90,7 +90,7 @@ export function canvasPointer(canvas){
 
 // Only request capture after BF2 switches from its Win32 menu cursor to
 // relative controls. A real click retries if user activation has expired.
-export function captureMouse(canvas,send){
+export function captureMouse(canvas,send,signal){
     const doc=canvas.ownerDocument
     let relative=false,locked=false,pending=false,paused=false
     const held=new Set()
@@ -130,12 +130,12 @@ export function captureMouse(canvas,send){
             }
         }
         locked=active
-    })
+    },{signal})
     doc.defaultView.addEventListener('blur',()=>{
         held.clear()
         paused=true
         unlock()
-    })
+    },{signal})
     return enabled=>{
         relative=enabled
         paused=false

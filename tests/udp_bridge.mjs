@@ -19,7 +19,8 @@ const socket=o=>class extends ws{constructor(path){super(path,{origin:o})}}
 try{
     for(const [site,path] of [[origin+'x',url],[origin,url+'x']])
         await assert.rejects(connectDesktop({},undefined,socket(site),path))
-    const lan=await connectDesktop({mode:'internet'},undefined,socket(origin),url)
+    const events=[]
+    const lan=await connectDesktop({mode:'internet',target:{port:16567}},e=>events.push(e),socket(origin),url)
     lan.send(49152,16567,new Uint8Array(3),124)
     lan.send(49152,16568,new Uint8Array(3),123)
     for(const n of [78,8192,7]){
@@ -31,6 +32,7 @@ try{
         assert.deepEqual(await reply.promise,[16567,49152,data,123])
         clearTimeout(timeout)
     }
+    assert.deepEqual(events,[{firstReply:true}])
     assert.equal(remote.length,3)
     assert.equal(new Set(remote).size,1)
     lan.release(49152)

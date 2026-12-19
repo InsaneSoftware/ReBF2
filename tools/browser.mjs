@@ -175,33 +175,59 @@ const server=createServer(async(req,res)=>{
         #view{display:block;width:100%;height:100%;object-fit:fill;outline:none}
         #out{position:fixed;top:0;left:0;max-width:100%;max-height:100%;white-space:pre-wrap;overflow:auto;color:white;background:#000b;margin:0}
         #out:empty,#shaderStatus:empty{display:none}
+        #out.joining{inset:0;display:grid;place-content:center;text-align:center;background:#202020;color:#ffca26;
+            font:bold clamp(16px,2vh,26px)/1.7 sans-serif;pointer-events:none;overflow-wrap:anywhere}
+        #out.joining.live{inset:auto 0 0 auto;padding:.4em 1em;background:#111e;font-size:15px}
         #shaderStatus{position:fixed;bottom:0;left:50%;transform:translateX(-50%);pointer-events:none;
             font:bold 2vh/4vh sans-serif;color:#ffca26;background:#111e;padding:0 1em;white-space:nowrap}
         </style>`:''}<canvas id="view"></canvas><pre id="out">Loading Worker</pre><div id="shaderStatus"></div><script>
         ;(async()=>{
-        const view=document.getElementById('view'),out=document.getElementById('out')
-        let shaderTimer
-        const w=new Worker('worker.mjs',{type:'module'})
+        const out=document.getElementById('out')
         const localRoom=${JSON.stringify(room)}
-        const joining=localRoom?null:JSON.parse(sessionStorage.getItem('joining'))
         const restore=JSON.parse(sessionStorage.getItem('returnToList'))
-        sessionStorage.removeItem('joining')
         sessionStorage.removeItem('returnToList')
+        const audioOut=(${output.toString()})()
+        let context
+        await launch(null,null)
+        // BF2 reads +joinServer at boot. Keep the compiled code, never the guest
+        // memory, canvas, or input handlers belonging to the previous session.
+        async function launch(joining,engineModule){
+        const view=document.getElementById('view')
+        const inputs=new AbortController()
+        const {signal}=inputs
+        let shaderTimer,joinTimer
+        const w=new Worker('worker.mjs',{type:'module'})
         function joinServer(row){
-            sessionStorage.setItem('joining',JSON.stringify(row))
-            location.reload()
+            if(signal.aborted)return
+            setRelative?.(false)
+            inputs.abort()
+            local?.stop()
+            w.onmessage=w.onerror=null
+            w.terminate()
+            audioOut.receive({op:'reset'})
+            clearTimeout(shaderTimer)
+            clearTimeout(joinTimer)
+            shaderStatus.textContent=''
+            view.replaceWith(view.cloneNode(false))
+            launch(row,engineModule).catch(error=>{
+                out.className=''
+                out.textContent=String(error)
+            })
+        }
+        function progress(stage){
+            out.className='joining'
+            out.textContent=stage+' · '+joining.internet.name+'\\nF8 to return to list'
         }
         function returnToList(reason){
             sessionStorage.setItem('returnToList',JSON.stringify({...joining,reason}))
             location.reload()
         }
         const previous=sessionStorage.getItem('startup')
-        if(joining)out.textContent='Connecting to '+joining.internet.name+' · F8 to return to list'
+        if(joining)progress('Preparing connection')
         window.addEventListener('keydown',e=>{
             if(visitor&&e.code==='F8'){e.preventDefault();location.reload()}
             if(joining&&e.code==='F8'){e.preventDefault();returnToList('Connection cancelled')}
-        })
-        const audioOut=(${output.toString()})()
+        },{signal})
         // Render a bounded sample from the first real source. Keep PCM local.
         const offline=${offlineAudio}?new OfflineAudioContext(2,480000,48000):null
         let rendered=null,origin=null
@@ -234,12 +260,18 @@ const server=createServer(async(req,res)=>{
         const candidate=(${candidate.toString()})
         const installationValue=joining?.internet&&${interactive}?
             await (await import('./desktop.mjs')).askInstallationValue():null
+        if(joining)progress('Checking server directory')
         const canvas=view.transferControlToOffscreen()
-        w.postMessage({canvas,installationValue,mapTest:${!!mapTest},missingPreviews:${JSON.stringify(previews?.missing||[])},desktop:${interactive},room:localRoom||visitor||joining,netTrace:${process.argv.includes('--net-trace')},useEffects:${!!effects},prefetch:${process.env.BF2_PREFETCH!=='0'},threadedGPU:${threadedGPU},play:${interactive},benchmark:${benchmark},profileClock:${profileClock},sampleWorker:${sampleWorker},splitLoading:${process.argv.includes('--split-loading')},profileCPU:${process.argv.includes('--profile-cpu')},profileTime:${costProfile||process.argv.includes('--profile-time')},costProfile:${costProfile},sceneCapture:${sceneCapture},continueAfterCapture:${spawnTest},audioEnabled:${offlineAudio||process.argv.includes('--audio')},longRun:${interactive||control},control:${control},oman:${process.argv.includes('--oman')},beforeReload:${reloadTest}&&!previous,account:${!!omanTest||process.argv.includes('--account')},frameLimit:${frameLimit},d3dx:${process.env.BF2_D3DX==='1'},replayMode:${replay},smoke:${process.argv.includes('--gpu-test')}},installationValue?[canvas,installationValue.buffer]:[canvas])
+        w.postMessage({canvas,engineModule,installationValue,mapTest:${!!mapTest},missingPreviews:${JSON.stringify(previews?.missing||[])},desktop:${interactive},room:localRoom||visitor||joining,netTrace:${process.argv.includes('--net-trace')},useEffects:${!!effects},prefetch:${process.env.BF2_PREFETCH!=='0'},threadedGPU:${threadedGPU},play:${interactive},benchmark:${benchmark},profileClock:${profileClock},sampleWorker:${sampleWorker},splitLoading:${process.argv.includes('--split-loading')},profileCPU:${process.argv.includes('--profile-cpu')},profileTime:${costProfile||process.argv.includes('--profile-time')},costProfile:${costProfile},sceneCapture:${sceneCapture},continueAfterCapture:${spawnTest},audioEnabled:${offlineAudio||process.argv.includes('--audio')},longRun:${interactive||control},control:${control},oman:${process.argv.includes('--oman')},beforeReload:${reloadTest}&&!previous,account:${!!omanTest||process.argv.includes('--account')},frameLimit:${frameLimit},d3dx:${process.env.BF2_D3DX==='1'},replayMode:${replay},smoke:${process.argv.includes('--gpu-test')}},installationValue?[canvas,installationValue.buffer]:[canvas])
         const targets=previous?${JSON.stringify(afterClicks)}:${JSON.stringify(clicks)}
         const script=(${menuInput.toString()})(view,targets)
         function frame(data){
             if(data.number===1&&!previous)fetch('./first-present',{method:'POST'})
+            if(joining&&data.number===1){
+                out.classList.add('live')
+                out.textContent='Connecting to '+joining.internet.name+' · F8 to return to list'
+                joinTimer=setTimeout(()=>{out.className='';out.textContent=''},12000)
+            }
             if(data.clicks)targets.push(...data.clicks)
             script.frame(data)
         }
@@ -257,20 +289,22 @@ const server=createServer(async(req,res)=>{
             if(failure){
                 setRelative?.(false)
                 w.terminate()
+                clearTimeout(joinTimer)
+                out.className=''
                 out.textContent='BF2 stopped. Reload this page to restart.\\n'+failure
             }
             fetch('result',{method:'POST',body:JSON.stringify(failure?{error:failure}:data)})
         }
         let setRelative,openInternet
         function connectInput(){
-            out.textContent=''
-            let context
+            if(joining)progress('Preparing first frame')
+            else out.textContent=''
             async function unlock(e){
                 if(!e.isTrusted)return
                 try{
                     context??=new AudioContext()
                     await context.resume()
-                    if(context.state==='running'){
+                    if(!signal.aborted&&context.state==='running'){
                         view.removeEventListener('mousedown',unlock)
                         view.removeEventListener('keydown',unlock)
                         audioOut.unlock(context)
@@ -278,18 +312,20 @@ const server=createServer(async(req,res)=>{
                     }
                 }catch(error){out.textContent='Audio '+String(error)}
             }
+            if(context?.state==='running')w.postMessage({type:'audioReady',sampleRate:context.sampleRate})
             view.addEventListener('mousedown',unlock)
             view.addEventListener('keydown',unlock)
             const pointer=(${canvasPointer.toString()})(view)
             openInternet=async()=>{
                 const {internetMenu}=await import('./internet_menu.mjs')
-                openInternet=internetMenu(view,e=>w.postMessage({type:'mousemove',...pointer(e)}),${interactive},localRoom?null:joinServer,restore)
+                if(signal.aborted)return
+                openInternet=internetMenu(view,e=>w.postMessage({type:'mousemove',...pointer(e)}),${interactive},localRoom?null:joinServer,joining?null:restore,fetch,signal)
                 openInternet()
             }
-            if(${interactive})setRelative=(${captureMouse.toString()})(view,event=>w.postMessage(event))
+            if(${interactive})setRelative=(${captureMouse.toString()})(view,event=>w.postMessage(event),signal)
             view.tabIndex=0
             view.focus()
-            if(restore)openInternet()
+            if(restore&&!joining)openInternet()
             for(const type of ['keydown','keyup','mousedown','mouseup','mousemove','wheel','focus','blur']){
                 const target=['focus','blur'].includes(type)?window:view
                 target.addEventListener(type,e=>{
@@ -300,11 +336,17 @@ const server=createServer(async(req,res)=>{
                     const tabCandidate=candidate(e,point,view,!!local&&!visitor)
                     w.postMessage({type,tabCandidate,code:e.code,key:e.key,keyCode:e.keyCode,button:e.button,...point,
                         wheel:type==='wheel'?-120*Math.sign(e.deltaY):0})
-                },{passive:false})
+                },{passive:false,signal})
             }
             view.addEventListener('contextmenu',e=>e.preventDefault())
         }
         w.onmessage=({data})=>{
+            if(data.engineModule){engineModule=data.engineModule;return}
+            if(data.joinStage)return progress(data.joinStage)
+            if(data.firstReply){
+                if(out.classList.contains('live'))out.textContent='Server responded · '+joining.internet.name+' · F8 to return to list'
+                return
+            }
             if(joining&&(data.bridgeError||data.error))return returnToList(data.bridgeError||data.error)
             if(data.bridgeError||visitor&&data.error){
                 out.textContent=(data.bridgeError||data.error)+(visitor?' · F8 to leave':'')
@@ -324,6 +366,7 @@ const server=createServer(async(req,res)=>{
             else done(data)
         }
         w.onerror=e=>done({error:e.message})
+        }
         })().catch(e=>document.getElementById('out').textContent=String(e))</script>`)
     }else if(path==='first-present'&&req.method==='POST'){
         firstFrameMs??=performance.now()-launchTime

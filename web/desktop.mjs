@@ -6,7 +6,7 @@ export function connectDesktop(request,onEvent=()=>{},Socket=WebSocket,url=new U
         const socket=new Socket(url)
         socket.binaryType='arraybuffer'
         const seats=new Set([0xfe00560a])
-        let ready=false,closed=false
+        let ready=false,closed=false,waitingForReply=request.mode==='internet'
         const timer=setTimeout(()=>fail('Connection timed out'),14000)
         function fail(message){
             if(closed)return
@@ -48,6 +48,10 @@ export function connectDesktop(request,onEvent=()=>{},Socket=WebSocket,url=new U
                 resolve(lan)
             }else{
                 const row=decode(new Uint8Array(data))
+                if(row&&waitingForReply&&row.ip===lan.peer&&row.src===request.target?.port){
+                    waitingForReply=false
+                    onEvent({firstReply:true})
+                }
                 if(row)lan.receive?.(row.src,row.dst,row.data,row.ip)
             }
         }

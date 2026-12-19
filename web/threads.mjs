@@ -114,7 +114,7 @@ export function scheduler({cpu,blank,guest,teb,get,put,stats,now=()=>performance
 
 // Switching guest stacks does not run WebSocket or MessagePort callbacks.
 // Check at bounded execution intervals even when loading never presents.
-export function networkTurns(now=()=>performance.now(),post=()=>new Promise(done=>setTimeout(done,0))){
+export function networkTurns(now=()=>performance.now(),post=()=>globalThis.scheduler?.yield?.()??new Promise(done=>setTimeout(done,0))){
     let deadline=now()+16
     return function checkpoint(){
         if(now()<deadline)return
