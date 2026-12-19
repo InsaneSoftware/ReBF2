@@ -41,7 +41,7 @@ export function statusProbe(events,ready){
                 query(0,[...key,255,255,255,1])
             }else if(data[0]===0){
                 const fields=data.toString().split('\0')
-                const field=name=>fields[fields.indexOf(name)+1]?.slice(0,60)
+                const field=name=>fields.includes(name)?fields[fields.indexOf(name)+1]?.slice(0,60):''
                 if(!fields.includes('hostname')||!fields.includes('mapname'))return
                 ready({name:field('hostname'),map:field('mapname'),mode:field('gametype'),
                     limit:Math.min(capacity,Number(field('maxplayers'))||capacity),players:Number(field('numplayers'))||0})
@@ -164,8 +164,15 @@ export function localRooms({port=discoveryPort,nets=networks(),bind='0.0.0.0'}={
         }
         function close(){
             if(closed)return
-            for(const p of peers.values())tell(p.remote,{op:'bye',key:p.key})
-            closed=true;clearInterval(timer);socket.close()
+            closed=true
+            clearInterval(timer)
+            // dgram.close() can discard pending sends, including the seat release.
+            let pending=peers.size
+            if(!pending)return socket.close()
+            for(const {remote,key} of peers.values()){
+                const bye=Buffer.from(JSON.stringify({v:'bf2-1',op:'bye',key}))
+                socket.send(bye,remote.port,remote.address,()=>{if(!--pending)socket.close()})
+            }
         }
         try{
             if(listing)socket.setBroadcast(true)

@@ -27,6 +27,8 @@ const timer=setTimeout(()=>{throw Error('Room test timed out')},16000)
 try{
     const a=await instance(),b=await instance()
     const host=await a('host')
+    await assert.rejects(b('host'),/EADDRINUSE/)
+    await assert.rejects(b('visit','not-listed'),/expired/)
     const found=Promise.withResolvers()
     const list=await b('list',null,({rooms})=>{if(rooms?.length)found.resolve(rooms[0])})
     host.receive=(src,dst,data,ip)=>{
@@ -52,6 +54,14 @@ try{
         }
         client.close()
     }
+    const gone=Promise.withResolvers()
+    // Leave time for the visitors' close frames to free both seats.
+    await new Promise(resolve=>setTimeout(resolve,200))
+    const retry=await b('visit',id,msg=>{if(msg.error)gone.resolve(msg.error)})
+    assert.equal(retry.seat,2)
+    host.release(16567)
+    assert.match(await gone.promise,/Room closed/)
+    retry.close()
     host.close()
     console.log('Discovery, two separate seats, game datagrams and reassembly passed')
 }finally{clearTimeout(timer);servers.forEach(f=>f())}

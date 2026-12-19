@@ -1,8 +1,17 @@
 # Local multiplayer
 
-Use the same ReBF2 build on each computer. Install the assets on each machine as described in the README and run `./play.sh`. Keep the host tab active. Use a LAN that allows devices to contact each other. Guest Wi-Fi isolation, firewalls and VPNs can prevent a direct connection. There is no TURN relay or discovery of native Windows servers.
+## Download edition (play.bat or play.sh)
 
-## Without a directory
+Use the same build and Battlefield 2 1.50 assets on both computers. Connect them to the same trusted private IPv4 LAN. Internet access is optional for local games.
+
+1. Start the launcher on each machine and sign in as LocalPlayer.
+2. Host selects Multiplayer → Create Local, adds a map to the rotation and starts the server. Try Dalian Plant, Conquest, 64 players. Keep the host running.
+3. Visitors open Multiplayer → Join Local. Leave the list open while the host loads. Select the room when it appears and click Join Server. The visitor page restarts and BF2 connects automatically.
+4. Click Join Game, select a team and spawn point, then Done. Check both names with Tab. Visitors can use F8 to leave and return to the launcher menu. Closing the host ends the session.
+
+The launcher uses local WebSocket and native UDP. Allow Node.js on private networks. The host needs UDP 47862 free. Only one host can listen per machine. A guest Wi-Fi network, blocked subnet broadcasts or a VPN can prevent discovery. Check these first if the list stays empty. The launcher does not discover original Windows servers. Use only trusted networks, as LAN packets are not encrypted.
+
+## Website edition (WebRTC without a directory)
 
 1. Host signs in as LocalPlayer, chooses Multiplayer → Create Local → Continue to map setup and starts a server. For the largest layout choose Conquest and a 64-player map such as Dalian Plant. Wait until the host finishes loading and enters the map.
 2. Visitor chooses Multiplayer → Join Local → Pair manually. The page restarts. Copy the offer and send it privately to the host.

@@ -27,7 +27,7 @@ On Windows, double-click `play.bat`. On macOS or Linux, run the following comman
 ./play.sh
 ```
 
-See [Local multiplayer](docs/lan.md) for Create Local and Join Local.
+For [local multiplayer](docs/lan.md), choose Create Local on one computer and Join Local on another on the same private network. No Internet connection or manual pairing is required.
 
 ## How to Build
 
