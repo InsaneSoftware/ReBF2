@@ -1,3 +1,4 @@
+import {publicServer} from './public_server.mjs'
 import {localRooms} from './local_rooms.mjs'
 import {installBridge} from './udp_bridge.mjs'
 import {playFailure} from './play_failure.mjs'
@@ -302,11 +303,11 @@ const server=createServer(async(req,res)=>{
             view.addEventListener('contextmenu',e=>e.preventDefault())
         }
         w.onmessage=({data})=>{
+            if(joining&&(data.bridgeError||data.error))return returnToList(data.bridgeError||data.error)
             if(data.bridgeError||visitor&&data.error){
                 out.textContent=(data.bridgeError||data.error)+(visitor?' · F8 to leave':'')
                 return
             }
-            if(joining&&data.error)return returnToList(data.error)
             if(data.shaderWrites){
                 shaderStatus.textContent='Compiling shaders · '+data.shaderWrites+' files written'
                 clearTimeout(shaderTimer)
@@ -492,7 +493,9 @@ const server=createServer(async(req,res)=>{
     }
 })
 if(interactive){
-    const stopBridge=installBridge(server,prefix,localRooms())
+    const rooms=localRooms()
+    const stopBridge=installBridge(server,prefix,(msg,events)=>
+        msg.mode==='internet'?publicServer(msg.target,events):rooms(msg,events))
     server.once('close',stopBridge)
 }
 server.listen(0,'127.0.0.1')

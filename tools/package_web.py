@@ -4,7 +4,7 @@ from pathlib import Path
 from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
 root = Path(__file__).resolve().parents[1]
-tools = ('local_rooms udp_bridge assets browser directory_favorites draw_capture effect_cache map_previews '
+tools = ('public_server local_rooms udp_bridge assets browser directory_favorites draw_capture effect_cache map_previews '
          'menu_input oman_control play_failure trace worker_sampler').split()
 files = [Path('play.sh'), Path('play.bat'), Path('README.md'), Path('docs/lan.md')]
 files.extend(Path('tools', name+'.mjs') for name in tools)

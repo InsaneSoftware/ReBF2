@@ -11,6 +11,12 @@ Use the same build and Battlefield 2 1.50 assets on both computers. Connect them
 
 The launcher uses local WebSocket and native UDP. Allow Node.js on private networks. The host needs UDP 47862 free. Only one host can listen per machine. A guest Wi-Fi network, blocked subnet broadcasts or a VPN can prevent discovery. Check these first if the list stays empty. The launcher does not discover original Windows servers. Use only trusted networks, as LAN packets are not encrypted.
 
+## Join Internet in the download edition
+
+Select a compatible server in Multiplayer → Join Internet. The launcher checks the selected address and ports against a fresh bflist.io list before opening native UDP sockets. No Wisp URL is needed. Online accounts, server passwords, custom mods and anti-cheat software are not supplied by the launcher.
+
+Use Disconnect to leave a match. Press F8 to cancel or return to the list with the same selection. If you leave abruptly the remote server can keep your name in the roster briefly. Wait for it to disappear before rejoining.
+
 ## Website edition (WebRTC without a directory)
 
 1. Host signs in as LocalPlayer, chooses Multiplayer → Create Local → Continue to map setup and starts a server. For the largest layout choose Conquest and a 64-player map such as Dalian Plant. Wait until the host finishes loading and enters the map.

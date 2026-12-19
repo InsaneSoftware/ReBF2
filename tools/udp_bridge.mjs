@@ -15,13 +15,15 @@ export function installBridge(server,prefix,open){
             const send=value=>{
                 if(client.readyState===1&&client.bufferedAmount<524288)client.send(value)
             }
+            const controller=new AbortController()
             const events={
+                signal:controller.signal,
                 notify:row=>send(JSON.stringify(row)),
                 receive:(src,dst,data,ip)=>send(encode(ip,src,dst,data)),
                 fail:message=>client.close(1011,String(message).slice(0,60))
             }
             client.on('error',()=>client.terminate())
-            client.once('close',()=>{clearTimeout(timer);session?.close()})
+            client.once('close',()=>{clearTimeout(timer);controller.abort();session?.close()})
             client.on('message',async (data,binary)=>{
                 try{
                     if(binary){
@@ -75,7 +77,7 @@ export function udpPeer({ip,ports,peer},events){
                 row.sent=err=>{if(err)events.fail("UDP send failed: "+err.code)}
                 socket.on('message',bytes=>events.receive(dst,src,bytes,peer))
                 socket.connect(port,ip,()=>{
-                    if(!sockets.has(key))return
+                    if(sockets.get(key)!==row)return
                     for(const bytes of row.queue)socket.send(bytes,row.sent)
                     row.queue=null
                 })

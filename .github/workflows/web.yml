@@ -121,6 +121,14 @@ jobs:
           cd "$RUNNER_TEMP/ReBF2 test"
           node tests/initializers.mjs
           node tests/codec.mjs
+      - name: Verify packaged multiplayer without external servers
+        run: |
+          cd "$RUNNER_TEMP/ReBF2 test"
+          node tests/transport.mjs
+          node tests/lan.mjs
+          node tests/udp_bridge.mjs
+          node tests/local_rooms.mjs
+          node tests/public_server.mjs
 
   verify-windows:
     needs: build

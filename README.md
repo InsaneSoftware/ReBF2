@@ -29,6 +29,8 @@ On Windows, double-click `play.bat`. On macOS or Linux, run the following comman
 
 For [local multiplayer](docs/lan.md), choose Create Local on one computer and Join Local on another on the same private network. No Internet connection or manual pairing is required.
 
+For Join Internet, choose a server from bflist.io. The launcher connects directly over UDP and the selected server sees your public IP. Press F8 to return to the list. Server account, mod and anti-cheat requirements still apply.
+
 ## How to Build
 
 The [C/C++ source snapshot](generated/client/src/) is included. Building requires Python 3.9+ and the Emscripten SDK (tested with 6.0.0). No game installation, EXE, DLL, or runtime memory images are required to compile.

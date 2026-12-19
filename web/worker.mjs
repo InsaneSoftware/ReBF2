@@ -13,7 +13,7 @@ try {
     let attachLan
     const bridgeError=({error})=>{if(error)postMessage({bridgeError:error})}
     const connect=desktop?async req=>(await import('./desktop.mjs')).connectDesktop(req,bridgeError):null
-    const lan=await transport(room,{desktop:room?.localId?connect:null,rtc:rtcLan,legacy:async r=>(await import('./lan.mjs')).connectRoom(r)})
+    const lan=await transport(room,{desktop:connect,rtc:rtcLan,legacy:async r=>(await import('./lan.mjs')).connectRoom(r)})
     if(room?.localId)room.seat=lan.seat
     const profile=profileCPU||profileTime?{time:!!profileTime,cost:!!costProfile,reads:0,bytes:0,readMs:0}:undefined
     const started=performance.now()
