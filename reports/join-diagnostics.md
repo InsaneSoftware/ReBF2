@@ -38,3 +38,9 @@
 本轮 Armor only、Heli 2v2、NsS 和 DoD 均实际显示 Your CD-key is not valid，前两次在调度修改前，后两次在修改后。此次信息只解释本轮尝试，不能从相同的短包长度推断上轮拒绝原因。调度修改后，Test McTestface（OpenBF2）无输入通过冷加载，到达 Gulf of Oman 64 的 Map loaded / Join Game。本次没有继续出生或完成对局。
 
 仅跟踪注册表路径及查询大小，未读取宿主注册表。原版启动会探测 Language，握手时另行查询 Battlefield 2 下的 ergc 以及 ergc 子键默认值。原来的 RegOpenKeyA 和 RegOpenKeyExA 全部返回找不到。现在只在下载版用户为本次 Internet 加入提供安装值且握手开始后，开放虚拟只读子键的默认值。输入框在导航后显示，避免存入恢复列表或会话存储。未实现密钥生成或格式转换。输入与虚拟注册表分别用非密钥测试字符串验证，尚无真实授权值端到端测试，无法确认拒绝的服务器会接受。
+
+## OpenBF2 回调缺失
+
+用户复测 Test McTestface 时本地桥记录到游戏端口发 5 包、收 3 包。运行时最后一块为 BF2.exe 0x5b044c，块内 0x5b0451 间接调用 MSVCP71 0xc27e9d 时找不到翻译，返回 guest fault 6。该目标写入流对象的宽度字段。原扫描遗漏了五个由代码段内 MOV 指令存入对象的流格式化回调。
+
+tests/stream_manipulators.mjs 不连接服务器，不使用密钥。它调用真实的格式化对象工厂，再从 0x5b044c 执行间接调用。旧包在 0xc27e9d 返回 6。修复后，直接构建物及 ZIP 内的 WASM 均通过五种回调的流状态、栈和返回地址检查。此测试不验证服务器授权或完整加入。

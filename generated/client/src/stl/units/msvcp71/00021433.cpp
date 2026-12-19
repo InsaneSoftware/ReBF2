@@ -40244,6 +40244,174 @@ void fn_00c27e23(X86 *RECOMP_CTX c) {
     }
     c->eip = rd32(c->r[4]); c->r[4] += 8u; recomp_return(c); return;  /* 00c27e27 RET 0x4 */
 }
+void fn_00c27e2a(X86 *RECOMP_CTX c) {
+    c->r[1] = rd32((c->r[4] + 0x8u));  /* 00c27e2a MOV ECX,dword ptr [ESP + 0x8] */
+    c->r[0] = rd32((c->r[4] + 0x4u));  /* 00c27e2e MOV EAX,dword ptr [ESP + 0x4] */
+    c->r[1] = ~c->r[1];  /* 00c27e32 NOT ECX */
+    {   /* 00c27e34 AND dword ptr [EAX + 0x10],ECX */
+        uint32_t ad_ = (c->r[0] + 0x10u);
+        uint32_t r_ = (rd32(ad_) & c->r[1]) & 0xffffffffu;
+        wr32(ad_, (uint32_t)(r_));
+        c->eflags_cf = 0;
+        c->eflags_of = 0;
+        c->eflags_zf = (r_ == 0);
+        c->eflags_sf = (r_ >> 31) & 1u;
+        c->eflags_pf = parity8(r_);
+    }
+    c->eip = rd32(c->r[4]); c->r[4] += 4u; recomp_return(c); return;  /* 00c27e37 RET */
+}
+void fn_00c27e38(X86 *RECOMP_CTX c) {
+    c->r[0] = rd32((c->r[4] + 0x8u));  /* 00c27e38 MOV EAX,dword ptr [ESP + 0x8] */
+    c->r[1] = rd32((c->r[4] + 0x4u));  /* 00c27e3c MOV ECX,dword ptr [ESP + 0x4] */
+    c->r[2] = c->r[0];  /* 00c27e40 MOV EDX,EAX */
+    c->r[2] = ~c->r[2];  /* 00c27e42 NOT EDX */
+    {   /* 00c27e44 AND EDX,dword ptr [ECX + 0x10] */
+        uint32_t r_ = (c->r[2] & rd32((c->r[1] + 0x10u))) & 0xffffffffu;
+        c->r[2] = r_;
+        c->eflags_cf = 0;
+        c->eflags_of = 0;
+        c->eflags_zf = (r_ == 0);
+        c->eflags_sf = (r_ >> 31) & 1u;
+        c->eflags_pf = parity8(r_);
+    }
+    {   /* 00c27e47 AND EAX,0xffff */
+        uint32_t r_ = (c->r[0] & 0xffffu) & 0xffffffffu;
+        c->r[0] = r_;
+        c->eflags_cf = 0;
+        c->eflags_of = 0;
+        c->eflags_zf = (r_ == 0);
+        c->eflags_sf = (r_ >> 31) & 1u;
+        c->eflags_pf = parity8(r_);
+    }
+    {   /* 00c27e4c OR EDX,EAX */
+        uint32_t r_ = (c->r[2] | c->r[0]) & 0xffffffffu;
+        c->r[2] = r_;
+        c->eflags_cf = 0;
+        c->eflags_of = 0;
+        c->eflags_zf = (r_ == 0);
+        c->eflags_sf = (r_ >> 31) & 1u;
+        c->eflags_pf = parity8(r_);
+    }
+    wr32((c->r[1] + 0x10u), (uint32_t)(c->r[2]));  /* 00c27e4e MOV dword ptr [ECX + 0x10],EDX */
+    c->eip = rd32(c->r[4]); c->r[4] += 4u; recomp_return(c); return;  /* 00c27e51 RET */
+}
+void fn_00c27e52(X86 *RECOMP_CTX c) {
+    {   /* 00c27e52 CMP dword ptr [ESP + 0x8],0x8 */
+        uint32_t ad_ = (c->r[4] + 0x8u);
+        uint32_t a_ = rd32(ad_), b_ = 0x8u;
+        uint64_t rf_ = (uint64_t)a_ - b_;
+        uint32_t r_ = (uint32_t)rf_ & 0xffffffffu;
+        c->eflags_cf = (uint32_t)((rf_ >> 32) & 1u);
+        c->eflags_of = (uint32_t)(((a_ ^ b_) & (a_ ^ r_)) >> 31) & 1u;
+        c->eflags_af = ((a_ ^ b_ ^ r_) >> 4) & 1u;
+        c->eflags_zf = (r_ == 0);
+        c->eflags_sf = (r_ >> 31) & 1u;
+        c->eflags_pf = parity8(r_);
+    }
+    if (!c->eflags_zf) { c->eip = 0xc27e57u; recomp_jump(c, 0xc27e60u); return; }  /* 00c27e57 JNE 0xc27e60 */
+    c->eip = 0xc27e57u; recomp_jump(c, 0xc27e59u); return;
+}
+void fn_00c27e59(X86 *RECOMP_CTX c) {
+    c->r[1] = 0x400u;  /* 00c27e59 MOV ECX,0x400 */
+    c->eip = 0xc27e5eu; recomp_jump(c, 0xc27e7eu); return;  /* 00c27e5e JMP 0xc27e7e */
+}
+void fn_00c27e60(X86 *RECOMP_CTX c) {
+    {   /* 00c27e60 CMP dword ptr [ESP + 0x8],0xa */
+        uint32_t ad_ = (c->r[4] + 0x8u);
+        uint32_t a_ = rd32(ad_), b_ = 0xau;
+        uint64_t rf_ = (uint64_t)a_ - b_;
+        uint32_t r_ = (uint32_t)rf_ & 0xffffffffu;
+        c->eflags_cf = (uint32_t)((rf_ >> 32) & 1u);
+        c->eflags_of = (uint32_t)(((a_ ^ b_) & (a_ ^ r_)) >> 31) & 1u;
+        c->eflags_af = ((a_ ^ b_ ^ r_) >> 4) & 1u;
+        c->eflags_zf = (r_ == 0);
+        c->eflags_sf = (r_ >> 31) & 1u;
+        c->eflags_pf = parity8(r_);
+    }
+    if (!c->eflags_zf) { c->eip = 0xc27e65u; recomp_jump(c, 0xc27e6eu); return; }  /* 00c27e65 JNE 0xc27e6e */
+    c->eip = 0xc27e65u; recomp_jump(c, 0xc27e67u); return;
+}
+void fn_00c27e67(X86 *RECOMP_CTX c) {
+    c->r[1] = 0x200u;  /* 00c27e67 MOV ECX,0x200 */
+    c->eip = 0xc27e6cu; recomp_jump(c, 0xc27e7eu); return;  /* 00c27e6c JMP 0xc27e7e */
+}
+void fn_00c27e6e(X86 *RECOMP_CTX c) {
+    {   /* 00c27e6e CMP dword ptr [ESP + 0x8],0x10 */
+        uint32_t ad_ = (c->r[4] + 0x8u);
+        uint32_t a_ = rd32(ad_), b_ = 0x10u;
+        uint64_t rf_ = (uint64_t)a_ - b_;
+        uint32_t r_ = (uint32_t)rf_ & 0xffffffffu;
+        c->eflags_cf = (uint32_t)((rf_ >> 32) & 1u);
+        c->eflags_of = (uint32_t)(((a_ ^ b_) & (a_ ^ r_)) >> 31) & 1u;
+        c->eflags_af = ((a_ ^ b_ ^ r_) >> 4) & 1u;
+        c->eflags_zf = (r_ == 0);
+        c->eflags_sf = (r_ >> 31) & 1u;
+        c->eflags_pf = parity8(r_);
+    }
+    if (!c->eflags_zf) { c->eip = 0xc27e73u; recomp_jump(c, 0xc27e7cu); return; }  /* 00c27e73 JNE 0xc27e7c */
+    c->eip = 0xc27e73u; recomp_jump(c, 0xc27e75u); return;
+}
+void fn_00c27e75(X86 *RECOMP_CTX c) {
+    c->r[1] = 0x800u;  /* 00c27e75 MOV ECX,0x800 */
+    c->eip = 0xc27e7au; recomp_jump(c, 0xc27e7eu); return;  /* 00c27e7a JMP 0xc27e7e */
+}
+void fn_00c27e7c(X86 *RECOMP_CTX c) {
+    {   /* 00c27e7c XOR ECX,ECX */
+        uint32_t r_ = (c->r[1] ^ c->r[1]) & 0xffffffffu;
+        c->r[1] = r_;
+        c->eflags_cf = 0;
+        c->eflags_of = 0;
+        c->eflags_zf = (r_ == 0);
+        c->eflags_sf = (r_ >> 31) & 1u;
+        c->eflags_pf = parity8(r_);
+    }
+    c->eip = 0xc27e7cu; recomp_jump(c, 0xc27e7eu); return;
+}
+void fn_00c27e7e(X86 *RECOMP_CTX c) {
+    c->r[0] = rd32((c->r[4] + 0x4u));  /* 00c27e7e MOV EAX,dword ptr [ESP + 0x4] */
+    c->r[2] = rd32((c->r[0] + 0x10u));  /* 00c27e82 MOV EDX,dword ptr [EAX + 0x10] */
+    {   /* 00c27e85 XOR EDX,ECX */
+        uint32_t r_ = (c->r[2] ^ c->r[1]) & 0xffffffffu;
+        c->r[2] = r_;
+        c->eflags_cf = 0;
+        c->eflags_of = 0;
+        c->eflags_zf = (r_ == 0);
+        c->eflags_sf = (r_ >> 31) & 1u;
+        c->eflags_pf = parity8(r_);
+    }
+    {   /* 00c27e87 AND EDX,0xe00 */
+        uint32_t r_ = (c->r[2] & 0xe00u) & 0xffffffffu;
+        c->r[2] = r_;
+        c->eflags_cf = 0;
+        c->eflags_of = 0;
+        c->eflags_zf = (r_ == 0);
+        c->eflags_sf = (r_ >> 31) & 1u;
+        c->eflags_pf = parity8(r_);
+    }
+    {   /* 00c27e8d XOR dword ptr [EAX + 0x10],EDX */
+        uint32_t ad_ = (c->r[0] + 0x10u);
+        uint32_t r_ = (rd32(ad_) ^ c->r[2]) & 0xffffffffu;
+        wr32(ad_, (uint32_t)(r_));
+        c->eflags_cf = 0;
+        c->eflags_of = 0;
+        c->eflags_zf = (r_ == 0);
+        c->eflags_sf = (r_ >> 31) & 1u;
+        c->eflags_pf = parity8(r_);
+    }
+    c->eip = rd32(c->r[4]); c->r[4] += 4u; recomp_return(c); return;  /* 00c27e90 RET */
+}
+void fn_00c27e91(X86 *RECOMP_CTX c) {
+    c->r[0] = rd32((c->r[4] + 0x8u));  /* 00c27e91 MOV EAX,dword ptr [ESP + 0x8] */
+    c->r[1] = rd32((c->r[4] + 0x4u));  /* 00c27e95 MOV ECX,dword ptr [ESP + 0x4] */
+    wr32((c->r[1] + 0x14u), (uint32_t)(c->r[0]));  /* 00c27e99 MOV dword ptr [ECX + 0x14],EAX */
+    c->eip = rd32(c->r[4]); c->r[4] += 4u; recomp_return(c); return;  /* 00c27e9c RET */
+}
+void fn_00c27e9d(X86 *RECOMP_CTX c) {
+    c->r[0] = rd32((c->r[4] + 0x8u));  /* 00c27e9d MOV EAX,dword ptr [ESP + 0x8] */
+    c->r[1] = rd32((c->r[4] + 0x4u));  /* 00c27ea1 MOV ECX,dword ptr [ESP + 0x4] */
+    wr32((c->r[1] + 0x18u), (uint32_t)(c->r[0]));  /* 00c27ea5 MOV dword ptr [ECX + 0x18],EAX */
+    c->eip = rd32(c->r[4]); c->r[4] += 4u; recomp_return(c); return;  /* 00c27ea8 RET */
+}
 void fn_00c27ea9(X86 *RECOMP_CTX c) {
     c->r[0] = rd32((c->r[4] + 0x4u));  /* 00c27ea9 MOV EAX,dword ptr [ESP + 0x4] */
     c->r[1] = rd32((c->r[4] + 0x8u));  /* 00c27ead MOV ECX,dword ptr [ESP + 0x8] */
@@ -66453,6 +66621,18 @@ case 0xc27e17: return fn_00c27e17;
 case 0xc27e1c: return fn_00c27e1c;
 case 0xc27e22: return fn_00c27e22;
 case 0xc27e23: return fn_00c27e23;
+case 0xc27e2a: return fn_00c27e2a;
+case 0xc27e38: return fn_00c27e38;
+case 0xc27e52: return fn_00c27e52;
+case 0xc27e59: return fn_00c27e59;
+case 0xc27e60: return fn_00c27e60;
+case 0xc27e67: return fn_00c27e67;
+case 0xc27e6e: return fn_00c27e6e;
+case 0xc27e75: return fn_00c27e75;
+case 0xc27e7c: return fn_00c27e7c;
+case 0xc27e7e: return fn_00c27e7e;
+case 0xc27e91: return fn_00c27e91;
+case 0xc27e9d: return fn_00c27e9d;
 case 0xc27ea9: return fn_00c27ea9;
 case 0xc27ebb: return fn_00c27ebb;
 case 0xc27ecd: return fn_00c27ecd;

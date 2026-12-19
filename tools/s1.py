@@ -32,6 +32,14 @@ def scan(name):
                 seeds.setdefault(target,'reloc-vtable')
         if image.is_exec(target) and not image.is_exec(source):
             seeds.setdefault(target,'reloc-data')
+    # MSVCP71 iomanip factories store relocated function pointers with
+    # MOV [EAX], imm32 inside .text. These are not vtable/data relocations.
+    if name=='msvcp71.dll':
+        for rva in (0x27eb1,0x27ec3,0x27ed5,0x27ee7,0x27ef9):
+            target=image.rd32(base+rva+2)
+            if image.data[rva:rva+2]!=b'\xc7\x00' or rva+2 not in engine.slots or not image.is_exec(target):
+                raise ValueError(hex(rva))
+            seeds.setdefault(target,'stream-manipulator')
     # These three relocated addresses point into repeating 16-byte data
     # records inside .text, with a pointer in the first field. No direct
     # branch targets them. Leave any future direct references visible.
