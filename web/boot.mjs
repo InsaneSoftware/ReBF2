@@ -336,7 +336,6 @@ export async function load(read,assets,options={}){
     }
     const pool=guestHeap(guest.length,!!options.save)
     const {alloc,release,live,bins}=pool,regions=new Map()
-    const protection=sessionProtection({guest,get,put,alloc,release,teb})
     function text(s){
         const bytes=new TextEncoder().encode(s+'\0'),a=alloc(bytes.length)
         guest.set(bytes,a);return a
@@ -389,6 +388,7 @@ export async function load(read,assets,options={}){
     }
     indexLibraryHandles()
     const teb=0xfe00000
+    const protection=sessionProtection({guest,get,put,alloc,release,teb})
     put(teb,0xffffffff);put(teb+4,0xf000000);put(teb+8,0xe800000);put(teb+24,teb)
     const dirs=new Set(['c:','d:','d:/bf2','c:/documents and settings','c:/documents and settings/player','c:/documents and settings/player/my documents'])
     function wideStr(ptr){
