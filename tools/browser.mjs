@@ -539,8 +539,17 @@ const server=createServer(async(req,res)=>{
 })
 if(interactive){
     const rooms=localRooms()
+    const diagnostics=process.env.BF2_JOIN_LOG==='1'
+    let attempt=0
+    async function join(target,events){
+        if(!diagnostics)return publicServer(target,events)
+        const id=++attempt
+        const log=(ms,...fields)=>console.error('[BF2 join '+id+' +'+ms+'ms]',...fields)
+        try{return await publicServer(target,events,undefined,log)}
+        catch(error){console.error('[BF2 join '+id+'] directory check failed');throw error}
+    }
     const stopBridge=installBridge(server,prefix,(msg,events)=>
-        msg.mode==='internet'?publicServer(msg.target,events):rooms(msg,events))
+        msg.mode==='internet'?join(msg.target,events):rooms(msg,events))
     server.once('close',stopBridge)
 }
 server.listen(0,'127.0.0.1')

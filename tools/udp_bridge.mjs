@@ -53,11 +53,12 @@ export function installBridge(server,prefix,open){
 
 // Only the server-side adapter supplies this fixed pair of endpoints.
 // Connected UDP sockets filter foreign sources and retain a stable source port.
-export function udpPeer({ip,ports,peer},events){
+export function udpPeer({ip,ports,peer},events,observe){
     const sockets=new Map()
     function release(src){
         for(const [key,row] of sockets)if(row.src===src){
             sockets.delete(key)
+            observe?.('release',row.port)
             row.socket.close()
         }
     }
@@ -65,25 +66,35 @@ export function udpPeer({ip,ports,peer},events){
         info:{peer},
         send({ip:dest,src,dst,data}){
             const port=ports.get(dst)
-            if(dest!==peer||!port)return
+            if(dest!==peer||!port){observe?.('filtered',dst);return}
             const key=src+':'+port
             let row=sockets.get(key)
             if(!row){
-                if(sockets.size>=16)return
+                if(sockets.size>=16){observe?.('capacity',port);return}
                 const socket=createSocket('udp4')
-                row={socket,src,queue:[]}
+                row={socket,src,port,queue:[]}
                 sockets.set(key,row)
-                socket.on('error',()=>events.fail('UDP endpoint unavailable'))
-                row.sent=err=>{if(err)events.fail("UDP send failed: "+err.code)}
-                socket.on('message',bytes=>events.receive(dst,src,bytes,peer))
+                socket.on('error',err=>{
+                    observe?.('socket-error',port,err.code)
+                    events.fail('UDP endpoint unavailable')
+                })
+                row.sent=(err,n)=>{
+                    observe?.(err?'send-error':'sent',port,err?.code??n)
+                    if(err)events.fail("UDP send failed: "+err.code)
+                }
+                socket.on('message',bytes=>{
+                    observe?.('received',port,bytes.length)
+                    events.receive(dst,src,bytes,peer)
+                })
                 socket.connect(port,ip,()=>{
                     if(sockets.get(key)!==row)return
                     for(const bytes of row.queue)socket.send(bytes,row.sent)
                     row.queue=null
                 })
             }
-            if(row.queue){if(row.queue.length<16)row.queue.push(data)}
+            if(row.queue){if(row.queue.length<16)row.queue.push(data);else observe?.("queue-full",port)}
             else if(row.socket.getSendQueueSize()<524288)row.socket.send(data,row.sent)
+            else observe?.("queue-full",port)
         },
         control({release:port}){if(Number.isInteger(port))release(port)},
         close(){for(const {src} of sockets.values())release(src)}

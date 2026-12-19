@@ -21,3 +21,14 @@ const pending=publicServer(row,{signal:cancel.signal},({signal})=>
     new Promise((resolve,reject)=>signal.addEventListener('abort',()=>reject(signal.reason))))
 cancel.abort()
 await assert.rejects(pending,/verify/)
+
+// Unlisted ports must stay local. Do not include arbitrary directory fields
+// or packet contents in the diagnostic output.
+const logs=[]
+const logged=await publicServer({...row,name:'PRIVATE'}, {},async()=>[{...row,ranked:true,anticheat:true}],(...fields)=>logs.push(fields))
+for(let i=0;i<100;i++)logged.send({ip:logged.info.peer,src:49152,dst:10000+i,data:Buffer.from('PRIVATE')})
+logged.close()
+assert.equal(logs[0][1],'checking-directory')
+assert.deepEqual(logs[1].slice(1),['verified',row.id,'query',queryPort,'ranked',true,'anticheat',true])
+assert.equal(logs.length,66)
+assert.ok(!JSON.stringify(logs).includes('PRIVATE'))

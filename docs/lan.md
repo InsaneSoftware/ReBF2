@@ -19,6 +19,8 @@ Join Server starts a fresh BF2 instance in the same tab with the compiled engine
 
 When prompted, choose Skip or enter your own 20-character BF2 serial with or without hyphens. The five visible boxes advance after four characters each. You can paste the full serial into any box. ReBF2 removes group separators and uppercases the serial. Enter and Continue submit it to the local game Worker. Escape skips it. Use this only in your trusted local download and with a server you trust. Do not share your value or include it in a bug report. The launcher does not save it in the profile, browser storage or server list. The original game handles network verification. A printed serial may differ from the installed value. Formatting a serial does not convert it into an installation record or guarantee server acceptance.
 
+For connection diagnostics, run `BF2_JOIN_LOG=1 ./play.sh` or set `BF2_JOIN_LOG=1` in the same Windows command prompt before running `play.bat`. The launcher prints elapsed milliseconds, directory flags, UDP port numbers, packet sizes, OS errors and cumulative sent/received counts per port on socket release. Packet logs are sampled. The diagnostic output excludes packet contents and credentials. A successful send only confirms local submission. Zero replies cannot distinguish network loss from a silent server policy. Ranked and anti-cheat flags describe the directory entry and do not explain a disconnect.
+
 Use Disconnect to leave a match. Press F8 to cancel or return to the list with the same selection. If you leave abruptly the remote server can keep your name in the roster briefly. Wait for it to disappear before rejoining.
 
 ## Website edition (WebRTC without a directory)

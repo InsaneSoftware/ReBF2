@@ -10,11 +10,11 @@ const udp=createSocket('udp4'),server=createServer()
 udp.bind(0,'127.0.0.1')
 server.listen(0,'127.0.0.1')
 await Promise.all([once(udp,'listening'),once(server,'listening')])
-const remote=[]
+const remote=[],diagnostics=[]
 udp.on('message',(bytes,r)=>{remote.push(r.port);udp.send(bytes,r.port,r.address)})
 const origin='http://127.0.0.1:'+server.address().port,url=origin+'/test/bridge'
 const stop=installBridge(server,'/test/',(_,events)=>udpPeer({ip:'127.0.0.1',peer:123,
-    ports:new Map([[16567,udp.address().port]])},events))
+    ports:new Map([[16567,udp.address().port]])},events,(...meta)=>diagnostics.push(meta)))
 const socket=o=>class extends ws{constructor(path){super(path,{origin:o})}}
 try{
     for(const [site,path] of [[origin+'x',url],[origin,url+'x']])
@@ -35,6 +35,10 @@ try{
     assert.deepEqual(events,[{firstReply:true}])
     assert.equal(remote.length,3)
     assert.equal(new Set(remote).size,1)
+    assert.deepEqual(diagnostics.filter(([event])=>event==='sent').map(r=>r[2]),[78,8192,7])
+    assert.deepEqual(diagnostics.filter(([event])=>event==='received').map(r=>r[2]),[78,8192,7])
+    assert.equal(diagnostics.filter(([event])=>event==='filtered').length,2)
+    assert.ok(diagnostics.every(row=>row.slice(1).every(Number.isInteger)))
     lan.release(49152)
     lan.close()
 }finally{stop();server.close();udp.close()}
