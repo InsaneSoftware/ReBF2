@@ -128,7 +128,7 @@ async function start(){
     }
     w.onmessage=({data})=>{
         if(data.progress){progress(data.progress);return}
-        if(joining&&(data.joinError||data.error))return returnToList(data.joinError||data.error)
+        if(joining&&data.error)return returnToList(data.error)
         if(data.shaderWrites){
             shaderStatus.textContent='Compiling shaders · '+data.shaderWrites+' files written'
             clearTimeout(shaderTimer)

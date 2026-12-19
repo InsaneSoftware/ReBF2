@@ -29,23 +29,11 @@
 | MP7 | 在游戏原有 Multiplayer → Join Internet 入口展示服务器、地图、模式和人数，提供刷新、加载和错误状态。 | 在真实 Chrome 游戏中从登录进入目录，验证可以返回 Join Local 和单机界面。 |
 | MP8 | 本地搜索、排序、服务器详情和收藏。 | 检查筛选和清空、排序、无结果、刷新及收藏在重新启动后保留。 |
 
-MP6–MP8 不把目录数据当作真实 UDP 延迟，不连接外部游戏端口，不启用公网 Join Server。现有双座位房间保持独立。跨设备传输、独立服和公网账号兼容性延后。
+MP6–MP8 不把目录数据当作真实 UDP 延迟，仅验证服务器浏览。现有双座位房间保持独立。跨设备传输、独立服和公网账号兼容性延后。
 
-## MP9–MP15 复用现有公共 WebSocket 中继
+## MP9–MP15 公网中继试验已结束
 
-公网候选包括 Wisp v1 和 [Wisp v2](https://github.com/MercuryWorkshop/wisp-protocol/blob/v2/protocol.md) 的 UDP 流和 [v86 wsproxy](https://github.com/copy/v86/blob/master/docs/networking.md#the-wsproxy-backend) 的二进制以太网帧，最初验证对象为 `wss://relay.widgetry.org/`。不开发新服务、中继协议或配置 API。保留现有本地 WebTransport 房间和 HTTPS 目录。单机、浏览目录均不自动连接公共中继。
-
-| 阶段 | 实现与验收 |
-| --- | --- |
-| MP9 | 核对服务限制，按浏览器信任规则校验 TLS 和 WebSocket 握手。wsproxy 验证 DHCP、网关 ARP。Wisp 验证 v1 CONTINUE 或 v2 UDP 扩展和实际数据报往返，再对单个允许测试的 BF2 服验证查询应答及游戏端口握手。记录实际端口、双向计数与耗时。 |
-| MP10 | 按通过的协议选择适配方式。Wisp 直接映射 UDP 会话并验证边界和关闭。以太网方案将 lwIP 编入 WASM，离线验证时钟、DHCP、ARP、IPv4、UDP 收发和资源释放。 |
-| MP11 | 对接已验证的公共中继，按 Wisp 流或 wsproxy 以太网帧传输。验证浏览器建立会话、双向收发、断线清理和队列上限。 |
-| MP12 | 接入 Winsock 的绑定、收发、可读性、非阻塞错误和关闭。回归本机房间及单机。 |
-| MP13 | Join Internet 保留选中行，用目录中的实际游戏端口连接，失败留在原页并展示原因。 |
-| MP14 | 分别验证公网握手、账号和服务器准入、地图加载、部署。保留认证和反作弊要求。 |
-| MP15 | 验证对局同步、重生、退出和重连，记录往返延迟分位数、卡顿及队列积压。 |
-
-**继续条件**：MP9 必须在同一个候选中继上取得可归属的真实 BF2 查询与游戏握手响应（参考 MP4 的 29900 和 16567）。普通 WebSocket 连接或 UDP 回显只能证明对应层可用。任一环节阻塞均记录首个失败点，暂停 MP10–MP15。禁止跳过证书校验，不在共享网络广播搜索公网服，不发送账号凭据。每阶段独立提交。
+此前的试验仅保留历史报告。当前两个入口均保留可点击的 Join Server，按所选服务器的游戏地址启动 BF2。虚拟 Winsock 尚无公网 UDP 出口。下载版公网直连列入 LAN5，分为 NET1–NET3。
 
 ## 资源管理
 
@@ -66,7 +54,7 @@ MP6–MP8 不把目录数据当作真实 UDP 延迟，不连接外部游戏端�
 
 ## MP16–MP19 · WebRTC 局域网（64 人）
 
-目标是两台设备分别打开 BF2 Web，沿用原版 Multiplayer → Create Local / Join Local 和游戏内的地图、列表、握手与对局。Join Internet 继续独立使用 bflist + Wisp。保留 MP2 的双座位 WebTransport 测试。房主最多连接 63 名访客，范围限 Web 客户端之间的直连。每步单独提交。本轮只交付仓库和部署包，双机实测由用户完成。
+目标是两台设备分别打开 BF2 Web，沿用原版 Multiplayer → Create Local / Join Local 和游戏内的地图、列表、握手与对局。Join Internet 继续独立使用 bflist 目录与原版加入流程。保留 MP2 的双座位 WebTransport 测试。房主最多连接 63 名访客，范围限 Web 客户端之间的直连。每步单独提交。本轮只交付仓库和部署包，双机实测由用户完成。
 
 | 阶段 | 实现 | 验收 |
 | --- | --- | --- |
@@ -90,5 +78,17 @@ MP6–MP8 不把目录数据当作真实 UDP 延迟，不连接外部游戏端�
 
 - 两个独立 Chrome 实例运行 BF2。房主创建 Dalian Plant 64 人 Conquest，访客通过手动配对及 Join Local 查到 10.86.0.1:16567，列表显示 1/64。选择 Join Server 后进入地图。LocalPlayer 在美军航母出生，Bravo 在中方机场出生。房主计分板同时显示两人。配对后使用原版列表，方便地图尚未加载完时手动刷新。
 - `node tests/rtc_routes.mjs` 覆盖虚拟地址路由。`node tests/rtc_browser.mjs` 在单个 Chrome 页面运行 63 对 WebRTC 连接并验证并发往返，另测两个访客通过信令自动分配到 2、3 号位。`node tests/rtc_signal.mjs` 检查满员、错误 PIN、租约与列表隔离。
-- 已回归 Internet 菜单识别、目录、Wisp、原有 LAN、输入和资源缓存。主站 19 项测试通过。未连接公网对局，未验证跨设备、完整地图轮换或 64 名真实玩家的稳定性和帧率。
+- 已回归 Internet 菜单识别、目录、原有 LAN、输入和资源缓存。主站 19 项测试通过。未连接公网对局，未验证跨设备、完整地图轮换或 64 名真实玩家的稳定性和帧率。
 - `python3 tools/package_web.py` 和 `python3 tools/lan/package.py` 分别生成本地启动包和独立信令包。主站包按 R2 导出流程生成，三包均通过 ZIP 校验。见[双机操作说明](../lan.md)。本轮未部署。
+
+### 后续计划 · 局域网房间自动发现
+
+见[Local Multiplayer 自动发现计划](Battlefield-2-1.50-local-multiplayer.md)。下载版先实现本机 WebSocket 与 Node.js 原生 UDP 桥接（LAN0–LAN4），支持断网联机。随后完成下载版 Join Internet（LAN5）。在线版沿用 WebRTC，接入 Cloudflare 信令（LAN6–LAN7）。LAN8 分别回归与打包。主站 Join Internet 继续使用 bflist.io 目录与原版加入流程。
+
+### 下载版公网直连
+
+LAN5 是下载版多人联机的必做阶段。LAN4 离线双机验收通过后，复用 LAN2 桥接，依次完成以下三项。下载版无需用户填写中继地址或部署服务。
+
+- **NET1** 保留 bflist.io 列表、搜索、收藏和原版加入逻辑。两版都将所选 IP 与实际游戏端口传给原版加入流程。取消或失败返回列表并保留选中项，不自动切换到第三方中继。
+- **NET2** 下载版沿用虚拟 Winsock → 本机 WebSocket → Node.js → 原版服务器 UDP。公网模式与 LAN 广播隔离。Node.js 从独立获取的目录核对所选服务器 ID、公开单播 IPv4 和游戏及查询端口。仅连接当前目标，拒绝任意地址、内网、保留地址与目录外端口。按源端口维护稳定映射，仅接收绑定对端回包，取消和退出时释放。直连会让服务器看到玩家公网出口地址。
+- **NET3** 先以受控测试端点验证数据报、过滤及生命周期，再用允许测试的 BF2 服务器分别验证查询、握手、认证、加载、出生、移动与射击同步、退出和重连。保留密码、账号及反作弊要求。记录 UDP 不可达与服务器拒绝的差异，不能仅凭列表可见判定成功。回归主站原版加入入口及下载版断网 Local。

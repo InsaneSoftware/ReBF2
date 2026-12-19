@@ -6,7 +6,7 @@ from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 root = Path(__file__).resolve().parents[1]
 tools = ('assets browser directory_favorites draw_capture effect_cache map_previews '
          'menu_input oman_control play_failure trace worker_sampler').split()
-files = [Path('play.sh'), Path('README.md'), Path('docs/lan.md')]
+files = [Path('play.sh'), Path('play.bat'), Path('README.md'), Path('docs/lan.md')]
 files.extend(Path('tools', name+'.mjs') for name in tools)
 for pattern in ('web/*.mjs', 'web/gpu/*.js', 'licenses/*.txt'):
     files.extend(sorted(path.relative_to(root) for path in root.glob(pattern)))
@@ -31,6 +31,8 @@ with ZipFile(out, 'w') as archive:
         digest = sha256()
         with path.open('rb') as src, archive.open(info, 'w') as dest:
             while chunk := src.read(1024*1024):
+                if name.name == 'play.bat':
+                    chunk = chunk.replace(b'\r\n', b'\n').replace(b'\n', b'\r\n')
                 dest.write(chunk)
                 if name.suffix == '.wasm':
                     digest.update(chunk)

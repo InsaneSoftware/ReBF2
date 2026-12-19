@@ -12,7 +12,7 @@
 | ReBF2 | 维护静态页面、浏览器运行时、资源打包器、Cloudflare Worker 和发布工作流。 |
 | R2 resource3 | 存放页面、样式、全部客户端模块、WebGPU 后端、WASM、许可文件、版本清单和单个游戏资源包。 |
 | 隔离与缓存 | R2 自定义域名直连。浏览器 Service Worker 仅控制游戏目录，为导航与 Worker 响应补隔离头。Cloudflare Worker 边缘缓存可后续独立验证。 |
-| 浏览器 | 在 Web Worker 内运行游戏。OPFS 缓存资源，IndexedDB 保存玩家设置。多人目录和 Wisp 继续使用现有网络路径。 |
+| 浏览器 | 在 Web Worker 内运行游戏。OPFS 缓存资源，IndexedDB 保存玩家设置。多人目录使用 bflist.io。 |
 
 当前对象布局如下。
 
@@ -75,7 +75,7 @@ OPFS 以包版本和内容摘要识别缓存，临时写入并校验后再标记
 ## 部署和站点接入
 
 1. 使用独立且受控的游戏来源。核实拟用域名是否还托管其他可执行内容，避免与不受信任页面共享浏览器存储。只开放 game/bf2/ 下列入清单的对象和受限分块路由。确认公开分发范围后再发布资源。
-2. 为顶层页面及相关 Worker 配置 COOP same-origin、COEP require-corp，检查 crossOriginIsolated、SharedArrayBuffer、WebGPU 和 OPFS。模块使用 text/javascript，WASM 使用 application/wasm。验证外部服务器目录和 Wisp 连接在隔离策略下可用。
+2. 为顶层页面及相关 Worker 配置 COOP same-origin、COEP require-corp，检查 crossOriginIsolated、SharedArrayBuffer、WebGPU 和 OPFS。模块使用 text/javascript，WASM 使用 application/wasm。验证外部服务器目录在隔离策略下可用。
 3. 在 retro-gaming-site/library.js 注册 bf2，统一处理 ReMaple 和 ReBF2 的独立入口。在 game-assets.js 指定封面，app.js 兼容 game.html?id=bf2。首页不提前请求游戏包，直接访问游戏 URL 也可独立启动。
 4. CI 仅从源码构建并上传客户端，资源包由独立工具按需上传。测试和生产使用独立配置及最小范围的部署凭据。凭据仅存放在受保护的部署环境，PR 构建不取得生产密钥。资源、用户数据和凭据均不进入 Git 或公开构建日志。
 5. 保留 GitHub Release 用于恢复，桶内不保留历史客户端。先核对脚本和 WASM，再更新页面。发布失败时重新部署上一个已验证的构建。客户端更新不得重传同一份资源包。
@@ -85,7 +85,7 @@ OPFS 以包版本和内容摘要识别缓存，临时写入并校验后再标记
 - **网络**　记录设备、浏览器、带宽、RTT、边缘缓存状态。分别测空浏览器缓存、刷新、重访和换图，每组至少三次。检查首帧前传输量、分块次数、重复下载、R2 读取量和缓存命中。模拟断网、截断、错误摘要、配额不足和重试。
 - **性能**　从点击卡片到首个游戏画面、从选图确认到 Join Game 可用分别以 20 秒内为目标。另记到菜单可交互、出生所需时间。1080p High 下对照本地版记录平均 FPS、1% low、P95/P99 帧时间及长帧，目标为原版 100 FPS 上限。冷、热缓存分别报告。
 - **单人**　Gulf of Oman 完整自然结算，Operation Clean Sweep 验证加载、Airfield 附近远景闪烁及鼠标锁定。覆盖 1080p High 连续断开换图、WASD、改键、灵敏度、Esc 返回、枪声和刷新恢复。检查 GPU 错误、着色器失败及堆占用。
-- **多人**　独立验证 Join Internet 搜索、收藏、选择、取消及通过既有 Wisp 路径连接获准测试的服务器。分别记录目录、握手、地图加载和出生结果。单人启动无需连接中继。
+- **多人**　验证 Join Internet 搜索、收藏、选择、传递游戏地址及取消返回。公网 UDP 后续单独验收。
 - **上线**　确保无本机地址、开发路径或 Node 依赖。验证新用户从游戏库点击进入，旧版本可回退。记录测试版本、资源摘要、浏览器证据和未达标项目。
 
 ## 参考

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {directory,normalize} from '../web/directory.mjs'
+import {directory,normalize,internetJoinArgs} from '../web/directory.mjs'
 const first={ip:'192.0.2.1',port:16567,name:'Test\x00name',players:[null,{name:'Alice'}]}
 const other={...first,port:16568}
 assert.equal(normalize({ip:'999.1.1.1',port:1}),null)
@@ -32,3 +32,10 @@ assert.equal(results(sample,{sort:'name',descending:false})[0].name,'Bravo')
 assert.deepEqual(results(sample,{favoritesOnly:true,favorites}),[sample[0]])
 assert.throws(()=>favoriteIds(['https://example.com']))
 assert.throws(()=>favoriteIds(Array(501).fill(sample[0].id)))
+
+assert.equal(internetJoinArgs({ip:'8.8.8.8',port:16569,queryPort:29900}),
+    ' +playerName Bravo +joinServer 8.8.8.8 +port 16569')
+for(const ip of ['0.0.0.0','127.1.2.3','10.0.0.1','192.168.0.1','224.1.2.3','1.1.1.01','100.64.0.1','1.1.1.256','169.254.1.2','8.8.8.8 +port 1'])
+    assert.throws(()=>internetJoinArgs({ip,port:16567}),/Invalid public/)
+for(const port of [0,65536,1.5,'16567 +restart 1'])
+    assert.throws(()=>internetJoinArgs({ip:'8.8.8.8',port}),/Invalid public/)

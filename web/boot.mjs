@@ -3,6 +3,7 @@ import {audio,functions as audioFunctions} from './audio.mjs'
 import {copyBounded,findByte,compareBytes,tokenizer,ctype1,formatter,decimalToken} from './strings.mjs'
 import {codec} from './codec.mjs'
 import {scheduler} from './threads.mjs'
+import {internetJoinArgs} from './directory.mjs'
 import {offline} from './offline.mjs'
 import {bindingPoll,directInput,messages,virtualKey,asciiKey} from './input.mjs'
 import {graphics} from './d3d9.mjs'
@@ -344,7 +345,7 @@ export async function load(read,assets,options={}){
         if(z<0||z-a>65535)throw Error('string '+hex(a))
         return dec.decode(guest.subarray(a,z))
     }
-    const command='BF2.exe +modPath mods/bf2 +fullscreen 0'+(options.lan&&options.join?
+    const command='BF2.exe +modPath mods/bf2 +fullscreen 0'+(options.internet?internetJoinArgs(options.internet):options.lan&&options.join?
         ' +playerName Bravo +joinServer 10.86.0.1 +port 16567':options.oman?
         ' +szx 800 +szy 600 +restart 1 +hostServer 1 +playerName LocalPlayer +loadLevel Gulf_of_Oman +gameMode sp1 +maxPlayers 16':'')
     const args=command.split(' '),cmd=text(command)
@@ -604,7 +605,7 @@ export async function load(read,assets,options={}){
             const result=sockets(s,arg)
             // The join handshake spins on nonblocking UDP without Present.
             // Return to the worker event loop so WebTransport can deliver replies.
-            if(options.lan&&(s==='recvfrom'||s==='recv'||s==='select')){
+            if((options.lan||options.internet)&&(s==='recvfrom'||s==='recv'||s==='select')){
                 if(result.value>0)emptyReceives=0
                 else emptyReceives++
             }

@@ -1,6 +1,4 @@
-import {directory,results,favoriteIds} from './directory.mjs'
-
-import {publicIPv4,relayURL} from './wisp.mjs'
+import {directory,results,favoriteIds,internetJoinArgs} from './directory.mjs'
 
 export function internetMenu(view,forward,persist,join,restore,request=fetch){
     const panel=document.createElement('section')
@@ -35,7 +33,6 @@ export function internetMenu(view,forward,persist,join,restore,request=fetch){
     #internet aside div:nth-child(even){background:#303030}
     #internet aside b{text-align:right;color:#f1ca68;font-weight:normal}
     #internet aside strong{display:block;padding:.65em .55em;color:#ffc930;overflow-wrap:anywhere}
-    #internet .actions input{flex:1;min-width:0;height:80%;padding:0 .6em;background:#252525;color:white;border:1px solid #89722b;font:inherit}
     #internet header input{flex:1;min-width:0;color:white;border:1px solid #947b36;background:#202020;font:inherit;font-weight:normal;height:80%;padding:0 .55em}
     #internet header button{height:80%;padding:0 .8em}
     #internet header input:focus{outline:1px solid #ffcc40}
@@ -51,7 +48,6 @@ export function internetMenu(view,forward,persist,join,restore,request=fetch){
     #internet .actions{background:#151515;justify-content:space-between;text-align:center}
     #internet .actions button{min-width:16%;white-space:nowrap}
     #internet .actions button:disabled{pointer-events:none;color:#ccc;opacity:.7}
-    #internet .actions label{margin-left:1em;white-space:nowrap}
     #internet [data-join]:enabled{border-color:#ffc930;background:#58491f}
     #internet [data-join]:enabled:hover{background:#725c27}
     #internet th button{letter-spacing:.035em}
@@ -60,11 +56,9 @@ export function internetMenu(view,forward,persist,join,restore,request=fetch){
         #internet header span{display:none}
         #internet article{grid-template-columns:minmax(0,1fr) 30%}
         #internet th{font-size:.8em}
-        #internet .actions label{margin-left:0}
     }
     @media(max-width:540px){
         #internet article{grid-template-columns:100%;grid-template-rows:60% minmax(0,1fr)}
-        #internet .actions label{display:none}
         #internet footer button{padding:0 .5em}
         #internet nav,#internet nav::after{font-size:clamp(6px,1.7vw,10px);letter-spacing:0}
     }
@@ -80,8 +74,6 @@ export function internetMenu(view,forward,persist,join,restore,request=fetch){
     <tbody></tbody></table><p hidden></p></main><aside></aside></article>
     <footer><output></output><button data-update>Update Server List</button></footer>
     <footer class="actions"><button data-close>Back</button>
-        <label for="wisp-relay">Wisp v1</label>
-        <input id="wisp-relay" placeholder="wss://…/" aria-label="Wisp v1 relay" spellcheck="false" maxlength="512" autocomplete="off">
         <button data-join disabled>Join Server</button></footer>`
     view.after(panel)
     const find=key=>panel.querySelector(key)
@@ -91,21 +83,15 @@ export function internetMenu(view,forward,persist,join,restore,request=fetch){
     const headers=[...panel.querySelectorAll('[data-sort]')]
     const labels=headers.map(button=>button.textContent)
     let active,rows=[],selected,stale='',saving=false,canSave=!persist
-    const relay=find('#wisp-relay'),button=find('[data-join]')
-    relay.value=restore?.relay||''
+    const button=find('[data-join]')
     selected=restore?.internet.id
     let choice
-    function updateJoin(){
-        button.disabled=!join||!choice||choice.locked||!publicIPv4(choice.ip)||
-            choice.port<1024||choice.queryPort<1024||choice.mod.toLowerCase()!=='bf2'||!relay.value.trim()
-        button.title=choice?.locked?'Password required':'Requires a BF2 server and trusted Wisp v1 relay'
-    }
-    relay.oninput=updateJoin
     button.onclick=()=>{
-        if(button.disabled)return
+        if(!join||!choice)return
+        const {id,ip,port,queryPort,name}=choice
         try{
-            const {id,ip,port,queryPort,name}=choice
-            join({seat:2,join:true,fromMenu:true,internet:{id,ip,port,queryPort,name},relay:relayURL(relay.value.trim())})
+            internetJoinArgs(choice)
+            join({seat:2,join:true,fromMenu:true,internet:{id,ip,port,queryPort,name}})
         }catch(e){status.textContent=e.message}
     }
     function node(tag,text,parent=details){
@@ -116,7 +102,7 @@ export function internetMenu(view,forward,persist,join,restore,request=fetch){
     }
     function show(row){
         choice=row
-        updateJoin()
+        button.disabled=!join||!row
         selected=row?.id
         details.replaceChildren()
         node('h3','SERVER INFO')

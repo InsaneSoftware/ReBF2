@@ -122,8 +122,42 @@ jobs:
           node tests/initializers.mjs
           node tests/codec.mjs
 
+  verify-windows:
+    needs: build
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '22'
+          package-manager-cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: ReBF2-wasm
+      - name: Check the Windows launcher in a path with spaces
+        shell: pwsh
+        run: |
+          $dir = Join-Path $env:RUNNER_TEMP 'ReBF2 test'
+          Expand-Archive ReBF2-wasm.zip $dir
+          $launcher = Join-Path $dir 'play.bat'
+          $output = & $launcher
+          if ($LASTEXITCODE -ne 1 -or "$output" -notlike '*Shaders_client.zip*') { throw "$output" }
+          New-Item -ItemType Directory -Force "$dir\bf2\mods\bf2"
+          New-Item -ItemType File "$dir\bf2\mods\bf2\Shaders_client.zip"
+          $env:CHROME = (Get-Command node).Source
+          # Stand in for the browser so CI needs neither game assets nor a GPU.
+          Set-Content "$dir\tools\browser.mjs" @'
+          import assert from 'node:assert/strict'
+          import path from 'node:path'
+          assert.equal(process.env.BF2_GAME, path.resolve('bf2'))
+          assert.equal(process.env.BF2_D3DX, '1')
+          assert.deepEqual(process.argv.slice(2), ['--interactive','--account','--audio'])
+          '@
+          & $launcher
+          if ($LASTEXITCODE -ne 0) { throw 'Windows launcher failed' }
+
   release:
-    needs: [build, verify]
+    needs: [build, verify, verify-windows]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -155,4 +189,4 @@ jobs:
           gh release create "$tag" ReBF2-wasm.zip ReBF2-wasm.zip.sha256 \
             --target "$GITHUB_SHA" --latest \
             --title "ReBF2 Web build $GITHUB_RUN_NUMBER.$GITHUB_RUN_ATTEMPT" \
-            --notes "Copy your Battlefield 2 1.50 assets into **bf2/** next to **play.sh**, then run **./play.sh**. [Setup guide]($GITHUB_SERVER_URL/$GH_REPO/blob/$GITHUB_SHA/README.md#how-to-run)."
+            --notes "Copy your Battlefield 2 1.50 assets into **bf2/**. Run **play.bat** on Windows or **./play.sh** on macOS and Linux. [Setup guide]($GITHUB_SERVER_URL/$GH_REPO/blob/$GITHUB_SHA/README.md#how-to-run)."

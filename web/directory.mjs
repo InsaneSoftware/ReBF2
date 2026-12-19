@@ -61,3 +61,21 @@ export function favoriteIds(data){
     }
     return new Set(data)
 }
+
+function publicIPv4(ip){
+    if(typeof ip!=='string'||ip.split('.').length!==4||
+        !ip.split('.').every(s=>/^\d{1,3}$/.test(s)&&String(+s)===s&&+s<256))return false
+    const [a,b,c]=ip.split('.').map(Number)
+    return a>0&&a<224&&![10,127].includes(a)&&!(a===100&&b>=64&&b<=127)&&
+        !(a===169&&b===254)&&!(a===172&&b>=16&&b<=31)&&
+        !(a===192&&(b===168||b===0||b===88&&c===99))&&
+        !(a===198&&(b===18||b===19||b===51&&c===100))&&!(a===203&&b===0&&c===113)
+}
+
+// Check again when consuming a selection restored from sessionStorage.
+// Only numeric endpoints may enter the guest command line.
+export function internetJoinArgs({ip,port}){
+    if(!publicIPv4(ip)||!Number.isInteger(port)||port<1024||port>65535)
+        throw Error('Invalid public BF2 endpoint')
+    return ' +playerName Bravo +joinServer '+ip+' +port '+port
+}

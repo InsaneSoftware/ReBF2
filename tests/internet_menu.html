@@ -9,11 +9,11 @@ const view=document.querySelector('canvas')
 let clicks=0
 view.addEventListener('mousedown',()=>clicks++)
 window.fetch=async()=>Response.json({hasMore:false,servers:Array.from({length:60},(_,i)=>i+1).map(n=>({
-    ip:'8.8.8.'+n,port:16567,queryPort:29900,gameVariant:'bf2',name:'Server '+n,
+    ip:'8.8.8.'+n,port:16569,queryPort:29900,gameVariant:'bf2',name:'Server '+n,
     numPlayers:42,maxPlayers:64,mapName:'Wake Island 2007',gameType:'gpm_cq',mapSize:64,gameVersion:'1.5.3153-802.0'
 }))})
-let choice
-const open=internetMenu(view,()=>{},false,x=>choice=x)
+let choice,joins=0
+const open=internetMenu(view,()=>{},false,x=>{choice=x;joins++})
 open()
 await new Promise(resolve=>setTimeout(resolve,50))
 const panel=document.querySelector('#internet')
@@ -35,15 +35,14 @@ function click(x,y){
     for(const type of ['mousedown','mouseup','click'])
         target.dispatchEvent(new MouseEvent(type,{clientX,clientY,bubbles:true,cancelable:true}))
 }
-for(const x of [670,730,793])for(const y of [575,585,597])click(x,y)
-if(clicks||panel.hidden||!row.classList.contains('selected')||!panel.querySelector('.actions button:disabled'))
-    throw Error('Join Local received the click or selection was lost')
-const relay=panel.querySelector('#wisp-relay')
-relay.value='wss://example.org/'
-relay.dispatchEvent(new Event('input'))
-panel.querySelector('[data-join]').click()
-if(choice?.internet.name!==row.cells[1].textContent||choice.internet.queryPort!==29900||choice.relay!==relay.value)
-    throw Error('Wrong server or relay')
+const button=panel.querySelector('[data-join]')
+if(button.disabled||panel.querySelector('.actions input'))throw Error('Join requires extra input')
+click(730,585)
+if(clicks||panel.hidden||!row.classList.contains('selected')||joins!==1)
+    throw Error('Join click leaked or selection was lost')
+if(choice?.internet.name!==row.cells[1].textContent||choice.internet.port!==16569||
+    choice.internet.queryPort!==29900||!choice.join||!choice.fromMenu||'relay' in choice)
+    throw Error('Wrong native join target')
 click(200,47)
 if(!panel.hidden||clicks!==1)throw Error('Native Join Local tab is blocked')
 document.title='PASS'

@@ -10,7 +10,7 @@ Use the same ReBF2 build on each computer. Install the assets on each machine as
 4. Visitor signs in with the paired profile (Bravo, then Player3 through Player64), chooses Multiplayer → Join Local → Update Server List, selects the host and clicks Join Server. After loading, click Join Game. Pick a team and a white spawn point, then click Done.
 5. Press Tab to check the roster. F7 in the menu manages the connection. Disconnect leaves the match. Use Leave room or Close room to end pairing. Closing the host tab disconnects everyone.
 
-The host occupies one of 64 seats. The game settings and map may impose a lower limit. Connected peers include players still in the menu. The game scoreboard shows actual players. Join Internet continues to use bflist and Wisp.
+The host occupies one of 64 seats. The game settings and map may impose a lower limit. Connected peers include players still in the menu. The game scoreboard shows actual players. Join Internet lists servers via bflist and passes the selected IP and game port to BF2. Public UDP transport is currently unavailable.
 
 ## Optional website directory
 

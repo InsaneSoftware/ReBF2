@@ -89,6 +89,7 @@ let chrome,launchTime,firstFrameMs
 // Sample this test Chrome process tree only. Shared pages can be counted twice.
 const memory={peakTreeRSSKiB:0,samples:0,intervalMs:1000}
 function sample(){
+    if(process.platform==='win32')return
     try{
         const rows=execFileSync('ps',['-Ao','pid=,ppid=,rss='],{encoding:'utf8',stdio:['ignore','pipe','ignore']})
             .trim().split('\n').map(line=>line.trim().split(/\s+/).map(Number))
@@ -297,7 +298,7 @@ const server=createServer(async(req,res)=>{
             view.addEventListener('contextmenu',e=>e.preventDefault())
         }
         w.onmessage=({data})=>{
-            if(joining&&(data.joinError||data.error))return returnToList(data.joinError||data.error)
+            if(joining&&data.error)return returnToList(data.error)
             if(data.shaderWrites){
                 shaderStatus.textContent='Compiling shaders · '+data.shaderWrites+' files written'
                 clearTimeout(shaderTimer)
@@ -474,7 +475,7 @@ const server=createServer(async(req,res)=>{
         if(range&&process.env.BF2_LOG_RANGES==='1')console.error('asset-range',...range.slice(1))
         if(range){try{return res.end(catalogue.read(...range.slice(1).map(Number)))}catch{return res.writeHead(416).end()}}
         const gpu=scripts.find(name=>path==='gpu/'+name+'.js')
-        const file=profileTest&&path==='profile-worker.mjs'?'tests/profile-worker.mjs':gpu?'web/gpu/'+gpu+'.js':['rtc_menu.mjs','rtc_room.mjs','rtc.mjs','internet_tab.mjs','internet_menu.mjs','directory.mjs','map_previews.mjs','wisp.mjs','lan.mjs','effects.mjs','render_queue.mjs','render_worker.mjs','asset_cache.mjs','archive_pages.mjs','archive_prefetch.mjs','archive_worker.mjs','scene_capture.mjs','timing.mjs','audio.mjs','strings.mjs','codec.mjs','threads.mjs','offline.mjs','profiles.mjs','input.mjs','replay.mjs','gpu.mjs','d3d9.mjs',"files.mjs",'boot.mjs','worker.mjs'].includes(path)?'web/'+path:
+        const file=profileTest&&path==='profile-worker.mjs'?'tests/profile-worker.mjs':gpu?'web/gpu/'+gpu+'.js':['rtc_menu.mjs','rtc_room.mjs','rtc.mjs','internet_tab.mjs','internet_menu.mjs','directory.mjs','map_previews.mjs','lan.mjs','effects.mjs','render_queue.mjs','render_worker.mjs','asset_cache.mjs','archive_pages.mjs','archive_prefetch.mjs','archive_worker.mjs','scene_capture.mjs','timing.mjs','audio.mjs','strings.mjs','codec.mjs','threads.mjs','offline.mjs','profiles.mjs','input.mjs','replay.mjs','gpu.mjs','d3d9.mjs',"files.mjs",'boot.mjs','worker.mjs'].includes(path)?'web/'+path:
           ['codec.wasm','vertex.wasm','bf2.wasm','bf2fx.wasm'].includes(path)?webRoot+'/'+path:null;
         if(!file){res.writeHead(404).end();return}
         res.setHeader('Content-Type',path.endsWith('js')?'text/javascript':path.endsWith('.wasm')?'application/wasm':'application/octet-stream')
