@@ -39,7 +39,7 @@ function call(method, params = {}, sessionId) {
     })
 }
 const origin = createServer((req, res) => {
-    if(['/tools/r2/launch.css','/web/directory.mjs','/web/internet_menu.mjs','/tests/internet_menu.html'].includes(req.url)){
+    if(['/web/desktop.mjs','/web/lan.mjs','/web/transport.mjs','/web/profiles.mjs','/tools/r2/launch.css','/web/directory.mjs','/web/internet_menu.mjs','/tests/internet_menu.html'].includes(req.url)){
         res.setHeader('Content-Type',req.url.endsWith('.html')?'text/html':req.url.endsWith('.css')?'text/css':'text/javascript')
         return res.end(readFileSync(new URL('..'+req.url,import.meta.url)))
     }

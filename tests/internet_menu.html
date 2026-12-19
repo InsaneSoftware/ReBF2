@@ -45,5 +45,15 @@ if(choice?.internet.name!==row.cells[1].textContent||choice.internet.port!==1656
     throw Error('Wrong native join target')
 click(200,47)
 if(!panel.hidden||clicks!==1)throw Error('Native Join Local tab is blocked')
+const {askInstallationValue}=await import('../web/desktop.mjs')
+const result=askInstallationValue()
+const input=document.querySelector('dialog input[type=password]')
+input.value='ABC'
+document.querySelector('dialog button:last-child').click()
+if(new TextDecoder().decode(await result)!=='ABC'||input.value||document.querySelector('dialog'))
+    throw Error('Installation prompt failed')
+const skip=askInstallationValue()
+document.querySelector('dialog button').click()
+if(await skip!==null)throw Error('Cannot skip')
 document.title='PASS'
 </script>

@@ -8,7 +8,7 @@ import {hostLan,rtcLan} from './rtc.mjs'
 import {internetTab} from './internet_tab.mjs'
 import {load} from './boot.mjs'
 import {initialize} from './gpu.mjs'
-self.onmessage=async ({data:{canvas,room,desktop,packed,missingPreviews,mapTest,netTrace,threadedGPU,useEffects,prefetch=true,play,benchmark,profileClock,sampleWorker,splitLoading,profileCPU,profileTime,costProfile,sceneCapture,continueAfterCapture,smoke,replayMode,d3dx,frameLimit,account,beforeReload,oman,control,longRun,audioEnabled}})=>{
+self.onmessage=async ({data:{canvas,room,desktop,installationValue,packed,missingPreviews,mapTest,netTrace,threadedGPU,useEffects,prefetch=true,play,benchmark,profileClock,sampleWorker,splitLoading,profileCPU,profileTime,costProfile,sceneCapture,continueAfterCapture,smoke,replayMode,d3dx,frameLimit,account,beforeReload,oman,control,longRun,audioEnabled}})=>{
 try {
     let attachLan
     const bridgeError=({error})=>{if(error)postMessage({bridgeError:error})}
@@ -360,7 +360,7 @@ try {
     const effects=await cachedEffects
     if(effects)startup.effects=effects.stats
     const network=netTrace?{}:undefined
-    const runtimeOptions={gpu,lan,attachLan:fn=>{attachLan=fn},
+    const runtimeOptions={gpu,lan,installationValue:desktop&&lan?.internet?installationValue:null,attachLan:fn=>{attachLan=fn},
         internet:room?.internet,join:room?.join?room.seat:false,network,profile,compiled,clockBursts:bursts,d3dx,frame,oman,
         control,longRun,profiles:store,audio:audioEnabled?sound=>postMessage({sound}):null}
     const vm=await load(async path=>{

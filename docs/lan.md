@@ -15,6 +15,8 @@ The launcher uses local WebSocket and native UDP. Allow Node.js on private netwo
 
 Select a compatible server in Multiplayer → Join Internet. The launcher checks the selected address and ports against a fresh bflist.io list before opening native UDP sockets. No Wisp URL is needed. Online accounts, server passwords, custom mods and anti-cheat software are not supplied by the launcher.
 
+After Join Server reloads the local launcher, choose Skip or enter the existing ergc value from your own licensed BF2 installation. Enter and Continue submit it to the local game Worker. Escape skips it. Use this only in your trusted local download and with a server you trust. Do not share your value or include it in a bug report. The launcher does not save it in the profile, browser storage or server list. The original game handles network verification. A printed serial may differ from the installed value. ReBF2 does not convert it or provide keys.
+
 Use Disconnect to leave a match. Press F8 to cancel or return to the list with the same selection. If you leave abruptly the remote server can keep your name in the roster briefly. Wait for it to disappear before rejoining.
 
 ## Website edition (WebRTC without a directory)

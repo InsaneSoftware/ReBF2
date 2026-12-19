@@ -122,3 +122,37 @@ export function desktopMenu(view,worker){
         },stop
     }
 }
+
+// Invoked in the local launcher after the navigation to a selected server.
+// Never put the value on the room object (it goes through sessionStorage).
+export function askInstallationValue(){
+    const dialog=document.createElement('dialog')
+    dialog.style.cssText='max-width:min(420px,85vw);background:#252525;color:#eee;border:1px solid #ab913c;font:16px/1.45 Arial;padding:24px'
+    dialog.innerHTML=`<style>
+    dialog[data-install]::backdrop{background:#111}
+    dialog[data-install] button{border:1px solid #89722b;background:#393939;color:#ffcb3c;padding:10px 16px;font-weight:bold;cursor:pointer}
+    </style><label style="color:#ffcb3c;font-weight:bold">BATTLEFIELD 2 · CD KEY
+    <input type="password" maxlength="255" autocomplete="off" spellcheck="false" autofocus
+      style="display:block;box-sizing:border-box;width:100%;margin-top:14px;padding:10px;background:#111;color:white;border:1px solid #89722b"></label>
+    <p>Optional for Internet play. Use your own BF2 installation’s ergc value. ReBF2 won’t save it. The game handles server verification.</p>
+    <div style="display:flex;justify-content:space-between"><button>Skip</button><button>Continue</button></div>`
+    dialog.dataset.install=''
+    const field=dialog.querySelector('input'),[skip,apply]=dialog.querySelectorAll('button')
+    document.body.append(dialog)
+    return new Promise(resolve=>{
+        function finish(value){
+            field.value=''
+            dialog.close()
+            dialog.remove()
+            resolve(value?new TextEncoder().encode(value):null)
+        }
+        skip.onclick=()=>finish('')
+        dialog.oncancel=e=>{e.preventDefault();finish('')}
+        apply.onclick=()=>{
+            field.setCustomValidity(/^[!-~]*$/.test(field.value)?'':'Use a single value without spaces.')
+            if(field.reportValidity())finish(field.value)
+        }
+        field.onkeydown=e=>{if(e.key==='Enter')apply.click()}
+        dialog.showModal()
+    })
+}

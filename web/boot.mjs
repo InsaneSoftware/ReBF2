@@ -491,6 +491,11 @@ export async function load(read,assets,options={}){
         put(r[4]-=4,0xfff0010)
         r[8]=pc
     }
+    // Startup probes the same parent for Language. Expose the license
+    // branch only once the actual Internet handshake has started.
+    let joiningInternet=false
+    const installation=options.internet&&options.installationValue?.length?
+        installationRegistry(options.installationValue,{handles,next:()=>serial++,str,put,get,guest}):null
     let emptyReceives=0
     const sockets=offline({block:threads.block,lan:options.lan,attachLan:options.attachLan,trace:options.network,guest,view,get,put,str,handles,alloc,teb,next:()=>serial++})
     // Import addresses remain bound for this VM. Defer formatting until
@@ -604,6 +609,7 @@ export async function load(read,assets,options={}){
         }
         if(/^ws(2_32|ock32)[.]dll$/i.test(dll)){
             const result=sockets(s,arg)
+            if(installation&&s==='sendto'&&result.value>0)joiningInternet=true
             // The join handshake spins on nonblocking UDP without Present.
             // Return to the worker event loop so WebTransport can deliver replies.
             if((options.lan||options.internet)&&(s==='recvfrom'||s==='recv'||s==='select')){
@@ -1488,9 +1494,10 @@ export async function load(read,assets,options={}){
             break
         }
         case 'GetEnvironmentVariableA':n=3;put(teb+52,203);break
-        case 'RegOpenKeyExA':value=2;n=5;break
-        case 'RegOpenKeyA':value=2;n=3;break
-        case 'RegCloseKey':n=1;value=6;break
+        case 'RegOpenKeyExA':value=!joiningInternet?2:installation?.open(a,b,arg(4))??2;n=5;break
+        case 'RegOpenKeyA':value=!joiningInternet?2:installation?.open(a,b,c)??2;n=3;break
+        case 'RegQueryValueExA':value=installation?.query(a,b,d,arg(4),arg(5))??6;n=6;break
+        case 'RegCloseKey':n=1;value=installation?.close(a)??6;break
         case 'timeGetTime':value=performance.now()-start;break
         case 'timeBeginPeriod':case 'timeEndPeriod':n=1;value=97;break
         case 'SetProcessWorkingSetSize':put(teb+52,50);n=3;break
@@ -1968,4 +1975,44 @@ export async function load(read,assets,options={}){
         wantsPointerLock:()=>!cursorVisible&&!cursor,
         caseStats:()=>w.folded_bytes&&w.hashed_bytes?{folded:w.folded_bytes(),hashed:w.hashed_bytes(),nodes:w.compared_nodes?.()??0}:null,
         batchedCharacters:()=>w.batched_characters?.()??0,steps:()=>w.count(),heapBytes:()=>pool.used(),imports:imports.size,elapsed:()=>Math.round(performance.now()-start)}
+}
+
+// Read-only HKLM view for the original client. No access to host registry.
+export function installationRegistry(bytes,{handles,next,str,put,get,guest}){
+    const root='software\\electronic arts\\ea games\\battlefield 2'
+    const leaf=root+'\\ergc'
+    return {
+        open(parent,path,out){
+            const base=parent===0x80000002?'':handles.get(parent)?.installationPath
+            if(base===undefined)return 2
+            const name=(base&&path?base+'\\':base)+(path?str(path).toLowerCase():'')
+            if(name!==root&&name!==leaf)return 2
+            if(!out)return 87
+            const id=next()
+            handles.set(id,{installationPath:name})
+            put(out,id)
+            return 0
+        },
+        query(id,name,type,data,size){
+            const path=handles.get(id)?.installationPath
+            if(!path)return 6
+            if(path!==leaf||name&&str(name))return 2
+            if(data&&!size)return 87
+            const required=bytes.length+1
+            const capacity=size&&get(size)
+            if(type)put(type,1)
+            if(size)put(size,required)
+            if(data){
+                if(capacity<required)return 234
+                guest.set(bytes,data)
+                guest[data+bytes.length]=0
+            }
+            return 0
+        },
+        close(id){
+            if(!handles.get(id)?.installationPath)return 6
+            handles.delete(id)
+            return 0
+        }
+    }
 }
