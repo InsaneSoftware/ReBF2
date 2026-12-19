@@ -1,3 +1,4 @@
+import {transport} from './transport.mjs'
 import {effectCache} from './effects.mjs'
 import {archivePrefetch} from './archive_prefetch.mjs'
 import {assetReader} from './asset_cache.mjs'
@@ -10,8 +11,7 @@ import {initialize} from './gpu.mjs'
 self.onmessage=async ({data:{canvas,room,packed,missingPreviews,mapTest,netTrace,threadedGPU,useEffects,prefetch=true,play,benchmark,profileClock,sampleWorker,splitLoading,profileCPU,profileTime,costProfile,sceneCapture,continueAfterCapture,smoke,replayMode,d3dx,frameLimit,account,beforeReload,oman,control,longRun,audioEnabled}})=>{
 try {
     let attachLan
-    const lan=room?.rtc?rtcLan(room.seat,room.port):
-        room&&!room.internet?await (await import('./lan.mjs')).connectRoom(room):null
+    const lan=await transport(room,{rtc:rtcLan,legacy:async r=>(await import('./lan.mjs')).connectRoom(r)})
     const profile=profileCPU||profileTime?{time:!!profileTime,cost:!!costProfile,reads:0,bytes:0,readMs:0}:undefined
     const started=performance.now()
     const times=timing(started)
@@ -358,7 +358,7 @@ try {
     if(effects)startup.effects=effects.stats
     const network=netTrace?{}:undefined
     const runtimeOptions={gpu,lan,attachLan:fn=>{attachLan=fn},
-        internet:room?.internet,join:room?.seat===2&&room.join,network,profile,compiled,clockBursts:bursts,d3dx,frame,oman,
+        internet:room?.internet,join:room?.join?room.seat:false,network,profile,compiled,clockBursts:bursts,d3dx,frame,oman,
         control,longRun,profiles:store,audio:audioEnabled?sound=>postMessage({sound}):null}
     const vm=await load(async path=>{
         const response=await fetch(moduleURL(path))

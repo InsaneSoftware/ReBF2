@@ -149,6 +149,7 @@ export function offline({lan,attachLan,trace,guest,view,get,put,str,handles,allo
             if(addr&&addr!==loop&&addr!==lan?.addr){value=-1;put(teb+52,10049);break}
             if([...handles.values()].some(h=>h?.udp&&h.port===port)){value=-1;put(teb+52,10048);break}
             sock.port=port;sock.addr=addr
+            if(addr!==loop)lan?.bound?.(port)
             break
         }
         case 'ioctlsocket':
