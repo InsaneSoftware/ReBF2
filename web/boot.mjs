@@ -1942,6 +1942,10 @@ export async function load(read,assets,options={}){
         if(reason==='guest fault 6'){
             // Keep only candidate return addresses in translated modules.
             // Exclude arbitrary stack contents and profile data from reports.
+            const target=r[8]>>>0
+            const owner=Object.entries(modules).find(([,m])=>target>=m.base&&target<m.base+m.size)
+            rec.missingBlock=owner?owner[0]+'+'+hex(target-owner[1].base)+' ('+hex(target)+')':
+                target===0?'null':'outside translated modules'
             rec.callers=[]
             for(let i=0;i<64&&r[4]+4*i+4<=guest.length;i++){
                 const addr=get(r[4]+4*i)

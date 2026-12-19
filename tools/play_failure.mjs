@@ -10,7 +10,10 @@ export function playFailure(result){
     if(!problem)return ''
     const details=[String(problem).slice(0,600)]
     if(last){
-        details.push(last.name+' at '+last.last)
+        if(reason==='guest fault 6'&&last.missingBlock){
+            details.push('Last block: '+last.name+' at '+last.last)
+            details.push('Unresolved target: '+last.missingBlock)
+        }else details.push(last.name+' at '+last.last)
         if(Number.isFinite(last.heapBytes))details.push('Heap '+Math.round(last.heapBytes/1048576)+' MiB')
     }
     return details.join('\n')
