@@ -26,10 +26,29 @@ assert.equal(queued.size,0)
 gpu.synchronousDraws=true
 const pp=512
 ;[0,0,22,1,0,0,1,1,1,1,75,2,0,0x80000000].forEach((v,i)=>put(pp+4*i,v))
+const rootRefs=video.objects.get(root).refs
+for(const addr of [0,guest.length-3]){
+    assert.equal(call(root,0,pp,addr),0x80004003)
+    assert.equal(call(root,16,0,1,1,80,pp,addr),0x8876086c)
+}
+put(640,1234)
+assert.equal(call(root,0,guest.length-15,640),0x80004003)
+assert.equal(get(640),0)
+assert.equal(video.objects.get(root).refs,rootRefs)
+for(const addr of [0,guest.length-55]){
+    assert.equal(call(root,16,0,1,1,80,addr,640),0x8876086c)
+}
+put(pp,8193)
+assert.equal(call(root,16,0,1,1,80,pp,640),0x8876086c)
+assert.equal(fields,undefined)
+assert.equal(video.objects.size,1)
+put(pp,0)
 assert.equal(call(root,16,0,1,1,80,pp,640),0)
 assert.equal(fields.width,800)
 assert.equal(fields.height,600)
 const device=get(640)
+assert.equal(call(device,16,guest.length-55),0x8876086c)
+assert.equal(commands.length,0)
 assert.deepEqual(queued.get('IDirect3DDevice9!DrawIndexedPrimitive'),[get(get(device)+82*4),7])
 assert.deepEqual(queued.get('IDirect3DDevice9!SetTexture'),[get(get(device)+65*4),3])
 assert.equal(queued.has('IDirect3DDevice9!Present'),false)

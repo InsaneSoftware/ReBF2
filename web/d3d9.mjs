@@ -128,6 +128,8 @@ export function graphics({imports,alloc,get,put,view,guest,handles,wideStr,relea
         let value
         if(i===0){
             const iid=arg(1),out=arg(2)
+            if(!span(out,4))return {value:0x80004003,n}
+            if(!span(iid,16)){put(out,0);return {value:0x80004003,n}}
             const guid=Array.from(guest.subarray(iid,iid+16),v=>v.toString(16).padStart(2,'0')).join('')
             let type=obj.type
             while(type&&interfaces[type]?.[0]!==guid)type=interfaces[type]?.[1]
@@ -262,15 +264,19 @@ export function graphics({imports,alloc,get,put,view,guest,handles,wideStr,relea
         }
         put(out,ptr);return 0
     }
+    function span(p,size){
+        return Number.isInteger(p)&&p>0&&p<=guest.length-size
+    }
     function device(parent,adapter,type,window,flags,params,out){
+        if(!span(params,56)||!span(out,4))return invalid
         const pp=Array.from({length:14},(_,i)=>get(params+4*i))
         events.push({op:'CreateDevice',adapter,type,window,flags,pp:pp.slice()})
         if(!gpu)throw Error('CreateDevice requires WebGPU')
         if(gpu.lost)return deviceLost
         const win=handles.get(pp[7]||window)
-        if(!out||!win||type!==1||pp[4]!==0||pp[2]!==22||pp[9]&&pp[10]!==75)return invalid
+        if(!win||type!==1||pp[4]!==0||pp[2]!==22||pp[9]&&pp[10]!==75)return invalid
         let width=pp[0]||win.width,height=pp[1]||win.clientHeight||win.height
-        if(!width||!height)return invalid
+        if(!width||!height||width>8192||height>8192)return invalid
         let generation=gpu.generation
         const replaced=()=>generation!==gpu.generation
         const targets=new Map()
@@ -760,7 +766,7 @@ export function graphics({imports,alloc,get,put,view,guest,handles,wideStr,relea
         }
         function reset(p){
             if(gpu.lost)return deviceLost
-            if(!p||scene||recording)return invalid
+            if(!span(p,56)||scene||recording)return invalid
             const request=Array.from({length:14},(_,i)=>get(p+i*4))
             const nextWin=handles.get(request[7]||window)
             if(!nextWin)return invalid
