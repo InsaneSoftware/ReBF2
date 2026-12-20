@@ -259,11 +259,12 @@ function coreClearVariant(guest,p,release,interfaces,allocationSize){
 
 // Process heap and PAGE_READWRITE regions backed by a consumer's Wasm allocator.
 function coreMemory(guest,{alloc,release},error){
-    const regions=new Map(), blocks=new Set()
+    const processHeap=0x100, regions=new Map(), blocks=new Set()
     function fail(code){error(code);return 0}
     function reserve(size){
+        if(size>=guest.length)return 0
         try{return alloc(size)}
-        catch(e){if(!e.message.startsWith('heap exhausted'))throw e;return 0}
+        catch(e){if(!e?.message?.startsWith('heap exhausted'))throw e;return 0}
     }
     // Wasm linear memory cannot enforce page faults. Track guest commitment
     // per page so recommitting a mixed range preserves live pages only.
@@ -285,9 +286,9 @@ function coreMemory(guest,{alloc,release},error){
         return fail(487)
     }
     return {
-        regions,blocks,
+        processHeap,regions,blocks,
         heapAlloc(heap,flags,n){
-            if(heap!==0x100||flags&~9)return fail(87)
+            if(heap!==processHeap||flags&~9)return fail(87)
             const ptr=reserve(Math.max(1,n))
             if(!ptr)return 0
             if(flags&8)guest.fill(0,ptr,ptr+n)
@@ -295,7 +296,7 @@ function coreMemory(guest,{alloc,release},error){
             return ptr
         },
         heapFree(heap,flags,ptr){
-            if(heap!==0x100||flags&~1||!blocks.delete(ptr))return fail(87)
+            if(heap!==processHeap||flags&~1||!blocks.delete(ptr))return fail(87)
             release(ptr)
             return 1
         },
@@ -2587,7 +2588,7 @@ export async function load(read,assets,options={}){
         }
         case 'GetCommandLineA':value=cmd;break
         case 'GetCurrentProcessId':value=pid;break
-        case 'GetProcessHeap':value=0x100;break
+        case 'GetProcessHeap':value=processMemory.processHeap;break
         case 'DisableThreadLibraryCalls':value=1;n=1;break
         case 'GetLastError':value=get(teb+52);break
         case 'SetLastError':put(teb+52,a);n=1;break
