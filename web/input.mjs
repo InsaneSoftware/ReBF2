@@ -29,6 +29,7 @@ row(199,'Home ArrowUp PageUp')
 row(203,'ArrowLeft Clear ArrowRight')
 row(207,'End ArrowDown PageDown Insert Delete')
 export function directInput({object,objects,guest,put,get,alloc,release,callback,onPoll,now=()=>performance.now()}){
+    const span=(p,n)=>Number.isInteger(p)&&p>0&&p<=guest.length-n
     const listeners=new Set()
     const counters=()=>({queued:0,read:0,dropped:0,polls:0})
     const stats={mouse:counters(),keyboard:counters()}
@@ -36,8 +37,9 @@ export function directInput({object,objects,guest,put,get,alloc,release,callback
     const guid=p=>Array.from(guest.subarray(p,p+16),b=>b.toString(16).padStart(2,'0')).join('')
     const string=(p,s)=>guest.set(new TextEncoder().encode(s+'\0'),p)
     function instance(key,p){
+        if(!span(p,4))return invalid
         const n=get(p)
-        if(n!==580&&n!==560)return invalid
+        if(n!==580&&n!==560||!span(p,n))return invalid
         guest.fill(0,p+4,p+n)
         for(let i=0;i<16;i++)guest[p+4+i]=guest[p+20+i]=parseInt(key.slice(i*2,i*2+2),16)
         put(p+36,key===mouse?0x212:0x413)
@@ -80,8 +82,9 @@ export function directInput({object,objects,guest,put,get,alloc,release,callback
             [3,1,1,2,4,3,3,1,1,3,5,2,2,3,4,2,3,4,5,4,3,2,2,4,2,1,5,5,5,4,4,2],(i,a,b,c,d)=>{
             switch(deviceNames[i]){
             case 'GetCapabilities':{
+                if(!span(a,4))return invalid
                 const length=get(a)
-                if(length!==44&&length!==24)return invalid
+                if(length!==44&&length!==24||!span(a,length))return invalid
                 guest.fill(0,a+4,a+length);put(a+4,1);put(a+8,kb?0x413:0x212)
                 put(a+12,kb?0:3);put(a+16,kb?256:5);return 0
             }
@@ -89,9 +92,10 @@ export function directInput({object,objects,guest,put,get,alloc,release,callback
             case 'SetCooperativeLevel':return active?acquired:0
             case 'SetDataFormat':
                 if(active)return acquired
-                if(get(a)!==24||!(kb?[256]:[16,20]).includes(get(a+12)))return invalid
+                if(!span(a,24)||get(a)!==24||!(kb?[256]:[16,20]).includes(get(a+12)))return invalid
                 size=get(a+12);return 0
             case 'SetProperty':
+                if((a===1||a===2)&&!span(b,20))return invalid
                 if(a===1){
                     if(active)return acquired
                     capacity=Math.min(get(b+16),65536);return 0
@@ -99,6 +103,7 @@ export function directInput({object,objects,guest,put,get,alloc,release,callback
                 if(a===2&&get(b+16)===1)return 0
                 return 0x80004001
             case 'GetProperty':
+                if((a===1||a===2)&&!span(b,20))return invalid
                 if(a===1||a===2){put(b+16,a===1?capacity:1);return 0}
                 return 0x80004001
             case 'Acquire':
@@ -109,15 +114,16 @@ export function directInput({object,objects,guest,put,get,alloc,release,callback
             case 'Poll':return active?1:notAcquired
             case 'GetDeviceState':
                 if(!active)return notAcquired
-                if(a!==size||!b)return invalid
+                if(a!==size||!span(b,size))return invalid
                 guest.set(state.subarray(0,size),b)
                 if(!kb)axes.fill(0)
                 return 0
             case 'GetDeviceData':{
                 if(!active)return notAcquired
                 if(!capacity)return 0x80040207
-                if(!c||![16,20].includes(a))return invalid
+                if(!span(c,4)||![16,20].includes(a))return invalid
                 const count=Math.min(get(c),queue.length)
+                if(b&&!span(b,count*a))return invalid
                 put(c,count)
                 if(b)for(let k=0;k<count;k++){
                     const {offset,value,time,seq}=queue[k],p=b+k*a
@@ -137,12 +143,13 @@ export function directInput({object,objects,guest,put,get,alloc,release,callback
         put(out,id);return 0
     }
     function create(version,iid,out,outer){
-        if(version!==0x800||!out||outer)return invalid
+        if(version!==0x800||!span(out,4)||outer)return invalid
         if(guid(iid)!=='308079bf3a48a24daa995d64ed369700')return 0x80004002
         const ptr=object('IDirectInput8A',rootNames,[3,1,1,4,5,2,3,3,4,6,6],(i,a,b,c)=>{
-            if(i===3)return devices.includes(guid(a))&&b&&!c?make(guid(a),b):0x80040154
+            if(i===3)return !span(b,4)?invalid:devices.includes(guid(a))&&!c?make(guid(a),b):0x80040154
             if(i===5)return devices.includes(guid(a))?0:0x80040154
             if(i===4){
+                if(!b)return invalid
                 const list=devices.filter(k=>!a||(k===mouse?[2,18]:[3,19]).includes(a))
                 if(!list.length)return 0
                 return ()=>{
