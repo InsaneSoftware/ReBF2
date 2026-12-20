@@ -1,41 +1,89 @@
-// Process every packet in original order, including prior resource uploads.
+// A worker may capture many frames on one device. Keep only live buffers
+// attached to its loss notification, including snapshots awaiting a flush.
+const devices=new WeakMap()
+function captures(device){
+    if(!devices.has(device)){
+        const state={lost:false,jobs:new Set()}
+        const retire=()=>{
+            state.lost=true
+            for(const cancel of state.jobs)cancel()
+        }
+        device.lost?.then(retire,retire)
+        devices.set(device,state)
+    }
+    return devices.get(device)
+}
 function copy(device,texture,enc){
     if(!texture||!['rgba8unorm','bgra8unorm'].includes(texture.format))throw Error('missing RGBA8 target')
-    const {width,height}=texture,bytesPerRow=Math.ceil(width/64)*256
-    const dest=device.createBuffer({size:height*bytesPerRow,usage:GPUBufferUsage.COPY_DST|GPUBufferUsage.MAP_READ})
-    enc.copyTextureToBuffer({texture},{buffer:dest,bytesPerRow},{width,height})
-    return async()=>{
-        const textureFormat=texture.format
-        await dest.mapAsync(GPUMapMode.READ)
-        const data=new Uint8Array(dest.getMappedRange()),out=new Uint8Array(width*height*4)
-        for(let y=0;y<height;y++)out.set(data.subarray(y*bytesPerRow,y*bytesPerRow+width*4),y*width*4)
-        dest.unmap();dest.destroy()
-        if(textureFormat==='bgra8unorm')for(let i=0;i<out.length;i+=4){
-            const b=out[i];out[i]=out[i+2];out[i+2]=b
-        }
-        return out
+    const state=captures(device)
+    if(state.lost)throw Error('capture device lost')
+    const {width,height,format}=texture,bytesPerRow=Math.ceil(width/64)*256
+    let dest=device.createBuffer({size:height*bytesPerRow,usage:GPUBufferUsage.COPY_DST|GPUBufferUsage.MAP_READ})
+    let rejectMap
+    function dispose(){
+        if(!dest)return
+        state.jobs.delete(dispose)
+        const buffer=dest
+        dest=null
+        rejectMap?.(Error('capture device lost'))
+        buffer.destroy()
     }
+    state.jobs.add(dispose)
+    try{enc.copyTextureToBuffer({texture},{buffer:dest,bytesPerRow},{width,height})}
+    catch(error){dispose();throw error}
+    async function read(){
+        if(!dest)throw Error('capture device lost')
+        try{
+            const cancelled=new Promise((_,reject)=>rejectMap=reject)
+            await Promise.race([dest.mapAsync(GPUMapMode.READ),cancelled])
+            if(!dest)throw Error('capture device lost')
+            const data=new Uint8Array(dest.getMappedRange()),out=new Uint8Array(width*height*4)
+            for(let y=0;y<height;y++)out.set(data.subarray(y*bytesPerRow,y*bytesPerRow+width*4),y*width*4)
+            dest.unmap()
+            if(format==='bgra8unorm')for(let i=0;i<out.length;i+=4){
+                const b=out[i];out[i]=out[i+2];out[i+2]=b
+            }
+            return out
+        }finally{rejectMap=null;dispose()}
+    }
+    return {read,dispose}
 }
 export async function pixels(device,texture){
     const enc=device.createCommandEncoder()
-    const read=copy(device,texture,enc)
-    device.queue.submit([enc.finish()])
-    return read()
+    const pending=copy(device,texture,enc)
+    try{
+        device.queue.submit([enc.finish()])
+        return await pending.read()
+    }finally{pending.dispose()}
 }
 const draws=[]
 let nextDraw=0
+export function discardDraws(){
+    for(const pending of draws.splice(0))pending.dispose()
+}
 globalThis.bf2Snapshot=(encoder,ex)=>{
-    if(nextDraw+draws.length>=512)throw Error('draw capture limit')
-    draws.push(copy(ex.device,ex.backBufferTexture,encoder))
+    try{
+        if(nextDraw+draws.length>=512)throw Error('draw capture limit')
+        draws.push(copy(ex.device,ex.backBufferTexture,encoder))
+    }catch(error){discardDraws();throw error}
 }
 export async function flushDraws(){
-    for(const read of draws){
-        const res=await fetch('./draw-'+globalThis.bf2Frame+'-'+nextDraw++,{method:'POST',body:await read()})
-        if(!res.ok)throw Error('draw write')
-    }
-    draws.length=0
+    const batch=draws.splice(0)
+    try{
+        for(const pending of batch){
+            const body=await pending.read()
+            const res=await fetch('./draw-'+globalThis.bf2Frame+'-'+nextDraw,{method:'POST',body})
+            if(!res.ok)throw Error('draw write')
+            nextDraw++
+        }
+    }finally{for(const pending of batch)pending.dispose()}
 }
 export async function replay(gpu){
+    try{return await replayStream(gpu)}
+    finally{discardDraws()}
+}
+// Process every packet in original order, including prior resource uploads.
+async function replayStream(gpu){
     const stream=(await fetch('./trace')).body.getReader(),ex=gpu.executor
     let pending=new Uint8Array(),batches=0
     const frames=[]

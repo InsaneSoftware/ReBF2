@@ -1,8 +1,10 @@
 import {initialize} from './gpu.mjs'
-import {pixels,flushDraws} from './replay.mjs'
+import {pixels,flushDraws,discardDraws} from './replay.mjs'
 self.onmessage=async({data:canvas})=>{
+    let gpu
     try{
-        const {executor:ex}=await initialize(canvas)
+        gpu=await initialize(canvas)
+        const ex=gpu.executor
         // Check uncaptured errors and each completed batch separately.
         const error=await ex.device.popErrorScope()
         if(error)throw error
@@ -19,7 +21,7 @@ self.onmessage=async({data:canvas})=>{
                 writes.push([offset,btoa(str)])
             }})
             await ex.checkpointIdle();await flushDraws()
-            await ex.device.queue.onSubmittedWorkDone()
+            await ex.pipelineCache.waitForDevice(ex.device,()=>ex.device.queue.onSubmittedWorkDone())
             if(ex.gpuErrors.errors.length||ex.hostErrors.length||ex.stats.commandsFailed||ex.stats.batchesFailed)
                 throw Error('D9WG validation failed '+ex.hostErrors[0]+' '+ex.gpuErrors.errors[0])
             if(ex.stats.presents!==before){
@@ -33,5 +35,5 @@ self.onmessage=async({data:canvas})=>{
                 presents,drawCalls,indexedDrawCalls,shadersTranslated,shaderTranslationFailures}})})
             writes.length=0
         }
-    }catch(e){await fetch('./error',{method:'POST',body:String(e.stack||e)})}
+    }catch(e){discardDraws();gpu?.close();await fetch('./error',{method:'POST',body:String(e.stack||e)})}
 }
