@@ -148,6 +148,16 @@ export function mount({list,read,effects}){
             if(f.restored&&n)countEffectRead(f,n)
             h.pos+=n;return out
         },
+        truncate(h){
+            const {f,pos}=h
+            if(!f.data)throw Object.assign(Error('read-only asset'),{win32Error:5})
+            if(!Number.isSafeInteger(pos)||pos<0)throw Object.assign(Error('invalid offset'),{win32Error:87})
+            if(pos>16777216)throw Object.assign(Error('overlay full'),{win32Error:112})
+            if(pos===f.size)return
+            const data=new Uint8Array(pos)
+            data.set(f.data.subarray(0,pos))
+            f.data=data;f.size=pos;f.restored=false;h.dirty=true
+        },
         write(h,data){
             const {f,pos}=h
             if(!f.data||pos+data.length>16777216)

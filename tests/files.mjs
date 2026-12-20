@@ -140,3 +140,26 @@ assert.deepEqual([...disk.keys()],['./option-controls'])
 const nextSession=await session()
 assert.deepEqual([...nextSession.entries.find(([k])=>k.endsWith('/controls.con'))[1]],[5,6])
 assert.match(new TextDecoder().decode(nextSession.entries.find(([k])=>k.endsWith('/profile.con'))[1]),/LocalPlayer/)
+
+{
+    const file=fs.open('resize.txt',2)
+    fs.write(file,Uint8Array.of(1,2,3,4))
+    const observer=fs.open('resize.txt',3)
+    file.dirty=false;file.pos=2
+    fs.truncate(file)
+    assert.equal(file.dirty,true)
+    assert.equal(file.pos,2)
+    assert.equal(observer.f.size,2)
+    file.pos=6
+    fs.truncate(file)
+    assert.deepEqual([...fs.read(observer,20)],[1,2,0,0,0,0])
+    file.pos=0
+    fs.truncate(file)
+    assert.equal(observer.pos,6)
+    assert.equal(fs.readByte(observer),-1)
+    file.dirty=false;file.pos=16777217
+    assert.throws(()=>fs.truncate(file),{win32Error:112})
+    assert.equal(file.f.size,0)
+    assert.equal(file.dirty,false)
+    assert.throws(()=>fs.truncate(h),{win32Error:5})
+}

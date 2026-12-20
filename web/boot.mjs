@@ -251,6 +251,23 @@ function coreFileSize(file,out,extended,view,error){
     return low
 }
 
+// SetEndOfFile uses the current offset and never moves the file pointer.
+// GENERIC_WRITE, GENERIC_ALL and FILE_WRITE_DATA grant resize access.
+function coreSetEndOfFile(file,fs,error){
+    const fail=code=>{error(code);return 0}
+    if(!file?.f)return fail(6)
+    if(!(file.access&0x50000002))return fail(5)
+    if(!Number.isSafeInteger(file.pos))return fail(87)
+    if(file.pos<0)return fail(131)
+    try{
+        fs.truncate(file)
+    }catch(e){
+        if(!Number.isInteger(e?.win32Error)||e.win32Error<=0)throw e
+        return fail(e.win32Error)
+    }
+    return 1
+}
+
 // Synchronous guest I/O. The mount owns the file position and storage limits.
 // Map only explicit host errors. Unexpected backend failures must stay visible.
 function coreTransfer(file,buffer,count,out,overlapped,write,{fs,guest,view,error}){
@@ -1554,7 +1571,7 @@ export async function load(read,assets,options={}){
             const path=s.endsWith('W')?wideStr(a):str(a)
             trace.latest().push(path)
             const file=fs.open(path,arg(4))
-            if(file){value=serial++;handles.set(value,file)}
+            if(file){file.access=b;value=serial++;handles.set(value,file)}
             else{value=-1;put(teb+52,2)}
             n=7;break
         }
@@ -1593,6 +1610,8 @@ export async function load(read,assets,options={}){
             if(value===0xffffffff)put(teb+52,0)
             break
         }
+        case 'SetEndOfFile':
+            n=1;value=coreSetEndOfFile(handles.get(a),fs,code=>put(teb+52,code));break
         case 'FlushFileBuffers':n=1;value=+!!handles.get(a)?.f;break
 
         case 'FindFirstFileW':case 'FindFirstFileA':case 'FindNextFileW':case 'FindNextFileA':{
