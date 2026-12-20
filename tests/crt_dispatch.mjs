@@ -53,6 +53,34 @@ const old=(name,...args)=>invoke('msvcrt.dll',name,args)
 const math=(name,args,expected,inputs)=>invoke('msvcr71.dll',name,args,{expected,inputs})
 // The C locale's flag and reader count are distinct. Only the reader
 // accessor returns an address that guest code updates across calls.
+// DLL callback registration is transactional even when the table must move.
+{
+    put(a,0);put(b,0)
+    assert.equal(crt('__dllonexit',cmp,a,b),cmp)
+    const first=get(a)
+    assert(first && live.get(first)>=4)
+    assert.equal(get(b),first+4)
+    assert.equal(get(first),cmp)
+    const bad=guest.length-3
+    for(const args of [[0,a,b],[cmp,0,b],[cmp,a,a],[cmp,a,a+2],[cmp,bad,b],[cmp,a,bad]]){
+        assert.equal(crt('__dllonexit',...args),0)
+        assert.deepEqual([get(a),get(b),get(first)],[first,first+4,cmp])
+    }
+    for(const end of [first-4,first+3,first+live.get(first)+4]){
+        put(b,end)
+        assert.equal(crt('__dllonexit',cmp,a,b),0)
+        assert.deepEqual([get(a),get(b),get(first)],[first,end,cmp])
+    }
+    put(b,first+4)
+    assert.equal(crt('__dllonexit',cmp+4,a,b),cmp+4)
+    const second=get(a)
+    assert(!live.get(first) && live.get(second)>=8)
+    assert.deepEqual([get(b),get(second),get(second+4)],[second+8,cmp,cmp+4])
+    put(a,first);put(b,first+4)
+    assert.equal(crt('__dllonexit',cmp,a,b),0)
+    assert.equal(crt('realloc',second,0),0)
+    assert(!live.get(second))
+}
 const streams=crt('__iob_func')
 assert(streams && streams+3*32<=guest.length)
 assert.equal(crt('__iob_func'),streams)

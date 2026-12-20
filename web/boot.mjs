@@ -73,6 +73,27 @@ function coreLocalCalendar(seconds,west){
         new Date(year,6,1).getTimezoneOffset())
     return [field('Seconds'),field('Minutes'),field('Hours'),day,month,year-1900,field('Day'),yday,+dst]
 }
+
+// Append only after the old span and both guest pointer cells have been checked.
+// On failure the caller retains the table and may retry with the original cells.
+function coreDllOnExit(guest,callback,first,last,{get,put,alloc,retire,live}){
+    const cell=p=>Number.isInteger(p)&&p>0&&p<=guest.length-4
+    if(!callback||!cell(first)||!cell(last)||Math.abs(first-last)<4)return 0
+    const old=get(first),end=get(last),used=end-old
+    const capacity=old?live.get(old):0
+    if(old&&(!capacity||old+capacity>guest.length))return 0
+    if(used<0||used%4||used>capacity||used>guest.length-4)return 0
+    const overlaps=p=>p<old+capacity&&p+4>old
+    if(overlaps(first)||overlaps(last))return 0
+    const next=alloc(used+4)
+    if(!next)return 0
+    if(used)guest.copyWithin(next,old,end)
+    put(next+used,callback)
+    put(first,next)
+    put(last,next+used+4)
+    if(old)retire(old)
+    return callback
+}
 // End RecompCore
 // RecompCore: win32
 function coreFileTime(ms) {
@@ -809,6 +830,15 @@ export function allocationSizes(){
 // to its arrays and must be rebuilt after restoring a checkpoint.
 export function guestHeap(capacity,save=false){
     const live=save?new Map():allocationSizes(),bins=new Map()
+    // Keep normal allocation order stable across DLL startup. Superseded
+    // callback arrays are free, available to the heap's fallback allocator.
+    const retired=new Map()
+    function retire(a){
+        const size=live.get(a)
+        if(!size)throw Error('invalid retired allocation')
+        live.delete(a)
+        retired.set(a,size)
+    }
     const small=new Array(256)
     let heap=0x9000000
     function reindex(){
@@ -876,6 +906,8 @@ export function guestHeap(capacity,save=false){
         if(heap<0x10000000&&n>0xe000000-heap)heap=0x10000000
         if(n>capacity-heap){
             if(!Number.isSafeInteger(n)||n>capacity)throw Error('heap exhausted '+n)
+            for(const [ptr,size] of retired)recycle(ptr,size)
+            retired.clear()
             const block=splitFree(n)
             if(block)return block
             coalesce()
@@ -890,7 +922,7 @@ export function guestHeap(capacity,save=false){
         live.set(a,n)
         return a
     }
-    return {live,bins,release,alloc,reindex,get top(){return heap},set top(value){heap=value},
+    return {live,bins,release,alloc,reindex,retired,retire,get top(){return heap},set top(value){heap=value},
         used:()=>heap-0x9000000-(heap>=0x10000000?0x2000000:0)}
 }
 
@@ -1137,7 +1169,7 @@ export async function load(read,assets,options={}){
     const scheduleStats=options.profile?.time?{attempts:0,kept:0,saves:0,restores:0,selfRestores:0}:undefined
     const threads=scheduler({pid,onExit:cleanupThread,stats:scheduleStats,cpu:cpuBytes,blank:cpuBytes.slice(),guest,teb,get,put})
     let quantum=0
-    const collections={live,bins,handles,libs,classes,dirs,attached,used:fs.used,
+    const collections={live,bins,retired:pool.retired,handles,libs,classes,dirs,attached,used:fs.used,
         tlsSlots:tls.slots,apartments:apartments.threads,regions:processMemory.regions,heapBlocks:processMemory.blocks}
     function saveRoot(){
         if(attaching.length)throw Error('busy loader')
@@ -1150,6 +1182,7 @@ export async function load(read,assets,options={}){
         if(imports.get(r[8])?.[1]!=='Direct3DCreate9')throw Error('checkpoint mismatch')
         for(const [name,target] of Object.entries(collections)){
             target.clear()
+            if(name==='retired'&&!state.collections.retired)continue // older checkpoints
             for(const item of state.collections[name]){
                 if(target instanceof Map||target===live)target.set(...item)
                 else target.add(item)
@@ -2506,13 +2539,8 @@ export async function load(read,assets,options={}){
             if(value<c)guest[b+value]=0
             break
         }
-        case '__dllonexit':{
-            const old=get(b),size=get(c)-old
-            if(size<0||size>0x100000)throw Error('exit table')
-            const t=alloc(size+4)
-            guest.copyWithin(t,old,old+size);put(t+size,a);put(b,t);put(c,t+size+4)
-            value=a;break
-        }
+        case '__dllonexit':
+            value=coreDllOnExit(guest,a,b,c,{get,put,alloc:crtAlloc,live,retire:pool.retire});break
         case '_controlfp':{
             // MS CRT exception masks and precision use different bits from the x87 CW.
             const u=new Uint16Array(w.memory.buffer,w.control_addr(),1)
