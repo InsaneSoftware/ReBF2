@@ -1,7 +1,7 @@
 // Synthetic window procedure driven from the linked guest's USER32 table.
 import assert from 'node:assert/strict'
 import {dispatcher,digest} from './guest_dispatch.mjs'
-const {w,r,guest,view,get,put,host,symbols,threads,cpuBytes,teb,build,handles,receive,wantsPointerLock}=await dispatcher()
+const {video,w,r,guest,view,get,put,host,symbols,threads,cpuBytes,teb,build,handles,receive,wantsPointerLock}=await dispatcher()
 const sp=0xefffe00,ret=0xfdfff00,p=0x3000,q=p+256,bad=guest.length-3,proc=0x401080
 const counts={},words={},rows=[]
 let expected
@@ -37,6 +37,19 @@ function call(name,...args){
 function failure(code,name,...args){
     assert.equal(call(name,...args),0,name)
     assert.equal(get(teb+52),code,name)
+}
+{
+    const sets=[[1],[1,2],[3,4,5],[6,7,2],[6,7],[4,2],[2,10,11]]
+    guest.set(Buffer.from('Dialog\0'),q)
+    for(const [style,ids] of sets.entries())for(let button=0;button<4;button++){
+        const answer=ids[button]??ids[0],flags=0x40|style|(button<<8)
+        assert.equal(call('MessageBoxA',0,q,q,flags),answer)
+        assert.deepEqual(video.events.at(-1),{op:'MessageBoxA',owner:0,style:flags,answer})
+        assert.equal(get(teb+52),77)
+    }
+    assert.equal(call('MessageBoxA',0,0,0,0),1)
+    failure(998,'MessageBoxA',0,0xffffffff,q,0)
+    failure(998,'MessageBoxA',0,q,0xffffffff,0)
 }
 guest.set(Buffer.from('TestWindow\0'),q)
 put(p,48);put(p+8,proc);put(p+40,q)

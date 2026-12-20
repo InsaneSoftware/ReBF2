@@ -4,7 +4,7 @@ import {serialize,deserialize} from 'node:v8'
 import {dispatcher,digest} from './guest_dispatch.mjs'
 let now=100
 Object.defineProperty(performance,'timeOrigin',{value:1700000000000})
-const {receive,trace,w,r,guest,view,put,get,host,symbols,handles,threads,cpuBytes,teb,processMemory,pendingDelay,build,finishThread,tls,apartments,strtok}=await dispatcher({now:()=>now,guestEnvironment:{TMP:'D:\\BF2',TEMP:'C:\\windows',Game:'BF2'}})
+const {execute,records,receive,trace,w,r,guest,view,put,get,host,symbols,handles,threads,cpuBytes,teb,processMemory,pendingDelay,build,finishThread,tls,apartments,strtok}=await dispatcher({now:()=>now,guestEnvironment:{TMP:'D:\\BF2',TEMP:'C:\\windows',Game:'BF2'}})
 const ret=0xfdfff00,p=0x3000,bad=guest.length-3
 const counts={},words={},rows=[]
 function call(name,...args){
@@ -175,6 +175,14 @@ const entry=0x401080
     const input=call('GetStdHandle',-10),out=call('GetStdHandle',-11),err=call('GetStdHandle',-12)
     assert(input&&out&&err&&new Set([input,out,err]).size===3)
     const state=handles.get(out).state
+    for(const cb of [entry,entry+4,entry])assert.equal(call('SetConsoleCtrlHandler',cb,1),1)
+    assert.equal(call('SetConsoleCtrlHandler',entry,0),1)
+    assert.deepEqual(state.handlers,[entry,entry+4])
+    failure(87,'SetConsoleCtrlHandler',entry+8,0)
+    assert.equal(call('SetConsoleCtrlHandler',0,1),1)
+    assert.equal(state.ignoreCtrlC,true)
+    assert.equal(call('SetConsoleCtrlHandler',0,0),1)
+    assert.equal(state.ignoreCtrlC,false)
     assert.equal(call('GetConsoleCP'),1252)
     assert.equal(call('GetConsoleOutputCP'),1252)
     guest.set(Buffer.from('BF2 console\0'),p)
@@ -657,12 +665,22 @@ assert.equal(get(teb+52),2)
     const processHandle=0x4832
     assert(!handles.has(processHandle));handles.set(processHandle,{process:1})
     for(const h of [0xffffffff,processHandle]){
+        assert.equal(call('GetExitCodeProcess',h,p),1)
+        assert.equal(get(p),259)
+        assert.equal(get(teb+52),0xabcd)
+        failure(998,'GetExitCodeProcess',h,bad)
         guest.fill(0xcc,p,p+32)
         assert.equal(call('GetProcessTimes',h,p,p+8,p+16,p+24),1)
         assert.deepEqual(guest.slice(p,p+32),expected)
     }
     assert.equal(call('CloseHandle',processHandle),1)
     failure(6,'GetProcessTimes',processHandle,p,p+8,p+16,p+24)
+    put(p,42)
+    failure(6,'GetExitCodeProcess',processHandle,p)
+    handles.set(processHandle,{process:1,access:1})
+    failure(5,'GetExitCodeProcess',processHandle,p)
+    assert.equal(get(p),42)
+    assert.equal(call('CloseHandle',processHandle),1)
     put(p,42);failure(998,'GetProcessTimes',0xffffffff,p,p+8,p+16,bad)
     assert.equal(get(p),42)
     now+=2**32
@@ -951,5 +969,19 @@ const vectors=process.argv[2]==='--mapping-cases'?readFileSync(0):null
     assert.equal(guest[tail+10],10)
     assert.equal(call('UnmapViewOfFile',tail),1)
     assert.equal(call('DeleteFileA',p),1)
+}
+// Enter the actual import trampoline and check the outer execution loop,
+// including a high-bit exit code. No guest instruction may resume.
+{
+    const key='kernel32.dll!ExitProcess',sp=0xefffe00
+    w.enter(symbols.get(key),sp)
+    put(sp,ret);put(sp+4,0xf0000001)
+    await execute('BF2.exe',true)
+    const rec=records.at(-1)
+    assert.equal(rec.reason,'exit')
+    assert.equal(rec.exitCode>>>0,0xf0000001)
+    assert.equal(r[4],sp+8)
+    counts[key]=1;words[key]=1
+    rows.push([key,rec.reason,rec.exitCode,digest(cpuBytes)])
 }
 console.log(JSON.stringify({wasm:build,counts,words,mapping_vectors:vectors?digest(vectors):undefined,trace:digest(JSON.stringify(rows))}))

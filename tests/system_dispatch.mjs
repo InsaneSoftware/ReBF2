@@ -1,7 +1,7 @@
 // Linked Win32 imports with an in-memory audio sink and a simulated guest callback.
 import assert from 'node:assert/strict'
 import {dispatcher,digest} from './guest_dispatch.mjs'
-const {w,r,guest,get,put,host,symbols,threads,cpuBytes,teb,build,handles,video,live,alloc,apartments}=await dispatcher({audio:()=>{}})
+const {execute,records,w,r,guest,get,put,host,symbols,threads,cpuBytes,teb,build,handles,video,live,alloc,apartments}=await dispatcher({audio:()=>{}})
 const sp=0xefffe00,ret=0xfdfff00,cb=0xfdffe00,p=0x30000,q=p+96,bad=guest.length-3
 const counts={},words={},rows=[]
 const str=a=>Buffer.from(guest.subarray(a,guest.indexOf(0,a))).toString()
@@ -30,7 +30,7 @@ function invoke(key,...args){
     assert.equal(r[4],sp+4+args.length*4,key)
     for(const i of [3,5,6,7])assert.equal(r[i],0xabc0+i)
     rows.push([key,digest(cpuBytes),digest(guest.subarray(p,q+96)),get(teb+52)])
-    if(key && (!key.startsWith('kernel32.dll!')||key.endsWith('!OpenProcess')||key.startsWith('kernel32.dll!Global'))){
+    if(key && (!key.startsWith('kernel32.dll!')||key.endsWith('!OpenProcess')||key.endsWith('!TerminateProcess')||key.startsWith('kernel32.dll!Global'))){
         words[key]??=args.length
         assert.equal(words[key],args.length)
         counts[key]=(counts[key]||0)+1
@@ -57,6 +57,10 @@ assert.equal(kernel('OpenProcess',0x400,0,2),0)
 assert.equal(get(teb+52),87)
 const processHandle=kernel('OpenProcess',0x400,0,get(p))
 assert.equal(handles.get(processHandle).process,1)
+assert.equal(kernel('GetExitCodeProcess',processHandle,q),1)
+assert.equal(get(q),259)
+assert.equal(kernel('TerminateProcess',processHandle,2),0)
+assert.equal(get(teb+52),5)
 guest.fill(0xcc,q,q+96)
 assert.equal(ps('GetProcessMemoryInfo',processHandle,q,39),0)
 assert.equal(get(teb+52),122)
@@ -551,5 +555,23 @@ function virtual(ptr,slot,name,...args){
     assert.equal(clip('IsClipboardFormatAvailable',1),0)
     assert.equal(kernel('GlobalLock',h),0);assert.equal(get(teb+52),6)
     assert.equal(clip('CloseClipboard'),1)
+}
+{
+    assert.equal(kernel('TerminateProcess',processHandle,3),0)
+    assert.equal(get(teb+52),6)
+    const id=kernel('OpenProcess',1,1,1)
+    assert(id&&handles.get(id).inherit)
+    assert.equal(kernel('GetExitCodeProcess',id,q),0)
+    assert.equal(get(teb+52),5)
+    const key='kernel32.dll!TerminateProcess'
+    w.enter(symbols.get(key),sp)
+    put(sp,ret);put(sp+4,id);put(sp+8,31)
+    await execute('BF2.exe',true)
+    const rec=records.at(-1)
+    assert.equal(rec.reason,'exit')
+    assert.equal(rec.exitCode,31)
+    assert.equal(r[4],sp+12)
+    counts[key]++
+    rows.push([key,rec.reason,rec.exitCode,digest(cpuBytes)])
 }
 console.log(JSON.stringify({wasm:build,counts,words,trace:digest(JSON.stringify(rows))}))

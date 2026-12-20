@@ -119,6 +119,19 @@ function coreConsole(guest,handles,next,error,block){
         handles.delete('console')
         return 1
     }
+    function control(callback,add){
+        const state=attached()
+        if(!state)return fail(6)
+        const handlers=state.handlers??=[]
+        if(!callback)state.ignoreCtrlC=!!add
+        else if(add)handlers.push(callback)
+        else{
+            const index=handlers.lastIndexOf(callback)
+            if(index<0)return fail(87)
+            handlers.splice(index,1)
+        }
+        return 1
+    }
     function standard(which){
         const index=-10-(which|0)
         if(index<0||index>2){error(6);return 0xffffffff}
@@ -249,7 +262,7 @@ function coreConsole(guest,handles,next,error,block){
         block(poll,0xffffffff,0,true)
         return 0
     }
-    return {attach,detach,standard,title,mode,screen,write,key,read,codePage:()=>attached()?1252:fail(6)}
+    return {attach,detach,control,standard,title,mode,screen,write,key,read,codePage:()=>attached()?1252:fail(6)}
 }
 // End RecompCore
 // RecompCore: crt
@@ -1775,6 +1788,30 @@ function coreKeyBatch(view,count,ptr,size,resolve,deliver,error){
     for(let i=0;i<count;i++)deliver(record(ptr+i*size))
     return count
 }
+
+// The pseudo handle denotes the current guest only. Older checkpoints
+// predate access masks and contain the current-process marker alone.
+function coreProcessError(handles,id,required){
+    if(id===0xffffffff)return 0
+    const item=handles.get(id)
+    if(item?.process!==1)return 6
+    return item.access===undefined||(item.access&required)===required?0:5
+}
+
+function coreProcessStatus(handles,view,id,out,error){
+    const code=coreProcessError(handles,id,0x400)
+    if(code||!coreGuestRange(view,out,4)){error(code||998);return 0}
+    view.setUint32(out,259,true)
+    return 1
+}
+
+// Offline dialogs choose the default button. No browser modal or nested
+// message loop is entered. The caller remains responsible for diagnostics.
+function coreMessageChoice(style){
+    const sets=[[1],[1,2],[3,4,5],[6,7,2],[6,7],[4,2],[2,10,11]]
+    const row=sets[style&15]??sets[0]
+    return row[style>>>8&15]??row[0]
+}
 // End RecompCore
 import {localJoinArgs} from './transport.mjs'
 import {isFrameLimiter} from './timing.mjs'
@@ -2505,7 +2542,7 @@ export async function load(read,assets,options={}){
             return
         }
         switch(s){
-        case 'SetConsoleCtrlHandler':n=2;put(teb+52,6);break
+        case 'SetConsoleCtrlHandler':n=2;value=terminal.control(a,b);break
         case '_tzset':west=zone();break
         case 'ldexp':{
             const x=view.getFloat64(sp+4,true),result=coreLdexp(x,c|0)
@@ -2628,9 +2665,19 @@ export async function load(read,assets,options={}){
             put(c,b>=4?4:0);value=1;break
         case 'OpenProcess':
             n=3
-            if(c===pid){value=serial++;handles.set(value,{process:1})}
+            if(c===pid){value=serial++;handles.set(value,{process:1,access:a,inherit:!!b})}
             else put(teb+52,87)
             break
+        case 'GetExitCodeProcess':
+            n=2;value=coreProcessStatus(handles,view,a,b,code=>put(teb+52,code));break
+        case 'TerminateProcess':{
+            n=2
+            const code=coreProcessError(handles,a,1)
+            if(code)put(teb+52,code)
+            else exitCode=b|0
+            break
+        }
+        case 'ExitProcess':n=1;exitCode=a|0;break
         case 'EnumProcessModules':{
             const images=Object.entries(modules).filter(([name])=>name==='BF2.exe'||attached.has(name.toLowerCase()))
             images.sort(([x],[y])=>+(y==='BF2.exe')-+(x==='BF2.exe'))
@@ -3087,7 +3134,16 @@ export async function load(read,assets,options={}){
             n=1
             if(!writable(a,256)){put(teb+52,998);break}
             guest.set(events.keys,a);value=1;break
-        case 'MessageBoxA':throw Error('MessageBox '+str(b).slice(0,3000))
+        case 'MessageBoxA':{
+            n=4
+            const string=p=>!p||p<guest.length&&guest.subarray(p,p+65536).includes(0)
+            if(!string(b)||!string(c)){put(teb+52,998);break}
+            value=coreMessageChoice(d)
+            video.events.push({op:'MessageBoxA',owner:a,style:d,answer:value})
+            options.onMessageBox?.({owner:a,style:d,answer:value,
+                title:c?str(c).slice(0,256):'',text:b?str(b).slice(0,1024):''})
+            break
+        }
         case '_wcsicmp':case 'wcscmp':case '_wcsnicmp':case 'wcsncmp':{
             let x=wideStr(a),y=wideStr(b)
             if(s.includes('n')){x=x.slice(0,c);y=y.slice(0,c)}
