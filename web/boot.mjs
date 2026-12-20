@@ -713,7 +713,7 @@ function coreModf(x){
 
 // The overlay writes synchronously. Map its explicit OS errors to CRT errno
 // and retain the stream error indicator until clearerr or rewind.
-function coreStreamWrite(fs,stream,bytes,error){
+function writeRaw(fs,stream,bytes,error){
     if(!stream?.stream||!stream.f){error(9);return false}
     try{fs.write(stream,bytes);return true}
     catch(e){
@@ -722,6 +722,51 @@ function coreStreamWrite(fs,stream,bytes,error){
         error(({5:13,6:9,8:12,112:28})[e.win32Error]??5)
         return false
     }
+}
+
+function coreDrain(fs,h,guest,error){
+    if(!h?.pending)return true
+    const buf=h.bufPtr?guest.subarray(h.bufPtr,h.bufPtr+h.pending):h.buf.subarray(0,h.pending)
+    h.pending=0
+    return writeRaw(fs,h,buf,error)
+}
+
+function coreSetBuffer(fs,h,guest,ptr,mode,size,error){
+    if(!h?.stream){error(9);return -1}
+    if(mode!==4){
+        if((mode!==0&&mode!==64)||size<2||size>0x7fffffff)return -1
+        size&=~1
+        if(ptr&&ptr>guest.length-size){error(22);return -1}
+        if(!ptr&&size>0x1000000){error(12);return -1}
+    }
+    if(!coreDrain(fs,h,guest,error))return -1
+    h.capacity=mode===4?0:size
+    h.bufPtr=h.capacity?ptr:0
+    h.buf=h.capacity&&!ptr?new Uint8Array(size):null
+    h.pending=0
+    h.eof=false
+    return 0
+}
+
+function coreStreamWrite(fs,h,bytes,error,guest,translate=h?.text){
+    if(!h?.stream||!h.f){error(9);return false}
+    if(translate&&bytes.includes(10)){
+        let n=bytes.length
+        for(const b of bytes)if(b===10)n++
+        const out=new Uint8Array(n)
+        let j=0
+        for(const b of bytes){if(b===10)out[j++]=13;out[j++]=b}
+        bytes=out
+    }
+    if(!h.capacity)return writeRaw(fs,h,bytes,error)
+    const buf=h.bufPtr?guest.subarray(h.bufPtr,h.bufPtr+h.capacity):h.buf
+    for(let i=0;i<bytes.length;){
+        const n=Math.min(bytes.length-i,h.capacity-h.pending)
+        buf.set(bytes.subarray(i,i+n),h.pending)
+        h.pending+=n;i+=n
+        if(h.pending===h.capacity&&!coreDrain(fs,h,guest,error))return false
+    }
+    return true
 }
 
 // Only explicit guest values enter the CRT environment. Keep envp and
@@ -1233,6 +1278,148 @@ function coreCrtExceptions(guest,base,get,put,alloc,release,whatPC,deletePC){
         what(self){return get(valid(self,12)+4)||fallback},
         exchange(fn){const previous=get(handler);put(handler,fn);return previous},
         current(){return get(handler)}}
+}
+
+// A lookahead never commits the first byte after the field. The file adapter
+// also restores the physical cursor after a speculative CRLF read.
+function coreScan(guest,view,fmt,arg,read,tell,seek,error){
+    let assigned=0,next=2,used=0,look,after
+    function peek(){
+        if(look===undefined){
+            const pos=tell()
+            look=read()
+            after=tell()
+            seek(pos)
+        }
+        return look
+    }
+    function take(){
+        const ch=peek()
+        if(ch>=0){seek(after);used++;look=undefined}
+        return ch
+    }
+    function space(ch){return ch===32||ch>=9&&ch<=13}
+    function skipSpace(){while(space(peek()))take()}
+    function output(size){
+        const ptr=arg(next++)
+        if(!ptr||ptr>guest.length-size){error(22);return 0}
+        return ptr
+    }
+    for(let i=0;i<fmt.length;){
+        if(space(fmt.charCodeAt(i))){skipSpace();i++;continue}
+        if(fmt[i]!=='%'||fmt[i+1]==='%'){
+            if(fmt[i]==='%')i++
+            if(peek()<0)return assigned||-1
+            if(peek()!==fmt.charCodeAt(i++))break
+            take();continue
+        }
+        const spec=/^%(\*?)(\d*)(I64|ll|[hl]?)([sdiuoxXpcnfeEgG\[])/.exec(fmt.slice(i))
+        if(!spec)throw Error('unsupported scanf '+fmt)
+        const [,skip,num,len,raw]=spec,type=raw.toLowerCase()
+        i+=spec[0].length
+        const width=Number(num)||(type==='c'?1:Infinity),start=used
+        let set,negate=false
+        if(type==='['){
+            set=new Set()
+            if(fmt[i]==='^'){negate=true;i++}
+            if(fmt[i]===']')set.add(fmt.charCodeAt(i++))
+            while(i<fmt.length&&fmt[i]!==']'){
+                const lo=fmt.charCodeAt(i++)
+                if(fmt[i]==='-'&&i+1<fmt.length&&fmt[i+1]!==']'){
+                    const hi=fmt.charCodeAt(i+1)
+                    for(let j=Math.min(lo,hi);j<=Math.max(lo,hi);j++)set.add(j)
+                    i+=2
+                }else set.add(lo)
+            }
+            if(fmt[i++]!==']')throw Error('unterminated scanf scanset')
+        }
+        if(!'c[n'.includes(type))skipSpace()
+        if(type!=='n'&&peek()<0)return assigned||-1
+        if('sc['.includes(type)){
+            if(len==='l')throw Error('unsupported wide scanf field')
+            const bytes=[]
+            let n=0
+            while(n<width&&peek()>=0){
+                if(type==='s'&&space(peek())||set&&set.has(peek())===negate)break
+                if(!skip)bytes.push(peek())
+                take();n++
+            }
+            if(!n)break
+            if(!skip){
+                if(type!=='c')bytes.push(0)
+                const ptr=output(bytes.length)
+                if(!ptr)return assigned||-1
+                guest.set(bytes,ptr);assigned++
+            }
+            continue
+        }
+        const float='feg'.includes(type),begin=used
+        const ch=()=>used-begin<width&&peek()>=0?String.fromCharCode(peek()):''
+        let value=start
+        if(type!=='n'){
+            const sign=ch()==='-'?-1:1
+            if(ch()==='+'||ch()==='-')take()
+            if(float){
+                let digits=''
+                while(/\d/.test(ch()))digits+=String.fromCharCode(take())
+                if(ch()==='.'){
+                    take();digits+='.'
+                    while(/\d/.test(ch()))digits+=String.fromCharCode(take())
+                }
+                if(!/\d/.test(digits))break
+                if(/[eE]/.test(ch())){
+                    take();digits+='e'
+                    if(/[+-]/.test(ch()))digits+=String.fromCharCode(take())
+                    if(!/\d/.test(ch()))break
+                    while(/\d/.test(ch()))digits+=String.fromCharCode(take())
+                }
+                value=sign*Number(digits)
+            }else{
+                let base='xp'.includes(type)?16:type==='o'?8:10,n=0,v=0n
+                if('ixp'.includes(type)&&ch()==='0'){
+                    take();n++
+                    if(/[xX]/.test(ch())){take();base=16;n=0}
+                    else if(type==='i')base=8
+                }
+                for(;;){
+                    const digit=parseInt(ch(),base)
+                    if(!Number.isFinite(digit))break
+                    v=BigInt.asUintN(64,v*BigInt(base)+BigInt(digit))
+                    take();n++
+                }
+                if(!n)break
+                value=sign<0?-v:v
+            }
+        }
+        if(skip)continue
+        const size=float?(len==='l'?8:4):len==='h'?2:len==='ll'||len==='I64'?8:4
+        const dest=output(size)
+        if(!dest)return assigned||-1
+        if(float)view[size===8?'setFloat64':'setFloat32'](dest,value,true)
+        else if(size===8)view.setBigUint64(dest,BigInt(value),true)
+        else view[size===2?'setUint16':'setUint32'](dest,Number(BigInt.asUintN(32,BigInt(value))),true)
+        if(type!=='n')assigned++
+    }
+    return assigned
+}
+
+function coreReadByte(fs,h){
+    const byte=fs.readByte(h)
+    if(!h.text)return byte
+    if(byte===26){h.pos--;return -1}
+    if(byte!==13)return byte
+    const next=fs.readByte(h)
+    if(next===10)return 10
+    if(next>=0)h.pos--
+    return 13
+}
+
+function coreStreamMode(h,mode,error){
+    if(!h?.stream){error(9);return -1}
+    if(mode!==0x4000&&mode!==0x8000){error(22);return -1}
+    const old=h.text?0x4000:0x8000
+    h.text=mode===0x4000
+    return old
 }
 // End RecompCore
 // RecompCore: win32
@@ -2907,8 +3094,10 @@ export async function load(read,assets,options={}){
     if(options.profiles)fs.restoreProfiles(await options.profiles.read())
     let saving,pendingProtection
     function flushFile(file){
+        if(!coreDrain(fs,file,guest,crtError))return false
         if(options.profiles&&file?.profile&&file.dirty)saving=options.profiles.write(fs.saveProfiles())
         if(file?.effect&&file.dirty)assets.effects.save(file.effect,file.f.data)
+        return true
     }
     const start=performance.now()
     const env=Object.assign(Object.create(Math),{ticks:()=>performance.now()*2000000,nextafterf,ldexp:coreLdexp})
@@ -3296,8 +3485,18 @@ export async function load(read,assets,options={}){
         crtError(12)
         return 0
     }
+    function readStream(h,n,bytes,out){
+        if(!h.text)return fs.readInto(h,n,bytes,out)
+        let i=0
+        while(i<n){
+            const byte=coreReadByte(fs,h)
+            if(byte<0)break
+            bytes[out+i++]=byte
+        }
+        return i
+    }
     function fread(a,b,c,d){
-        return coreStreamRead(guest,handles.get(d),a,b,c,fs.readInto,code=>put(teb+0x400,code))
+        return coreStreamRead(guest,handles.get(d),a,b,c,readStream,code=>put(teb+0x400,code))
     }
     function host(){
         if(r[8]===0xfff0010){
@@ -3464,7 +3663,7 @@ export async function load(read,assets,options={}){
                 s==='fputs'?guest.subarray(a,guest.indexOf(0,a)):new Uint8Array([a])
             if(file===data._iob+32||file===data._iob+64){
                 if(globalThis.BF2_TRACE)console.error('stdio',dec.decode(bytes).slice(0,384))
-            }else if(!coreStreamWrite(fs,handles.get(file),bytes,crtError)){value=-1;break}
+            }else if(!coreStreamWrite(fs,handles.get(file),bytes,crtError,guest)){value=-1;break}
             value=formatted?bytes.length:s==='fputs'?0:a&255;break
         }
         case 'ungetc':{
@@ -3472,7 +3671,13 @@ export async function load(read,assets,options={}){
             if(!h?.pos||a===0xffffffff){value=-1;break}
             h.pos--
             if(fs.readByte(h)!==(a&255))throw Error('unsupported differing pushback')
-            h.pos--;h.eof=false;value=a&255;break
+            h.pos--
+            if(h.text&&h.pos&&a===10){
+                const lf=h.pos
+                h.pos--
+                h.pos=fs.readByte(h)===13?lf-1:lf
+            }
+            h.eof=false;value=a&255;break
         }
         case '_fileno':
             if(handles.get(a)?.f)value=a
@@ -3666,44 +3871,17 @@ export async function load(read,assets,options={}){
             if(win){win.xpos=a;win.ypos=b;value=1}
             n=2;break
         }
-        case 'sscanf':{
-            const src=str(a),fmt=str(b)
-            let pos=0,next=2
-            for(let i=0;i<fmt.length;){
-                if(/\s/.test(fmt[i])){pos+=/^\s*/.exec(src.slice(pos))[0].length;i++;continue}
-                if(fmt[i]!=='%'||fmt[i+1]==='%'){
-                    if(fmt[i]==='%')i++
-                    if(fmt[i++]!==src[pos++])break
-                    continue
-                }
-                const spec=/^%(\*?)(\d*)([hl]?)([sdufxXc])/.exec(fmt.slice(i))
-                if(!spec)throw Error('unsupported sscanf '+fmt)
-                const [,skip,num,len,type]=spec
-                i+=spec[0].length
-                if(type!=='c')pos+=/^\s*/.exec(src.slice(pos))[0].length
-                if(pos>=src.length){if(!value)value=-1;break}
-                const input=src.slice(pos,pos+(Number(num)||(type==='c'?1:src.length)))
-                const pattern={s:/^\S+/,c:/^[\s\S]+/,d:/^[+-]?\d+/,u:/^[+-]?\d+/,x:/^[+-]?(?:0x)?[a-f0-9]+/i,
-                    f:/^[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?/i}[type.toLowerCase()]
-                const match=pattern.exec(input)?.[0]
-                if(!match)break
-                if(!skip){
-                    const dest=arg(next++)
-                    if(type==='s'||type==='c'){
-                        guest.copyWithin(dest,a+pos,a+pos+match.length)
-                        if(type==='s')guest[dest+match.length]=0
-                    }else if(type==='f'){
-                        if(len==='l')view.setFloat64(dest,Number(match),true)
-                        else view.setFloat32(dest,Number(match),true)
-                    }else{
-                        const v=parseInt(match,type.toLowerCase()==='x'?16:10)
-                        if(len==='h')view.setUint16(dest,v,true)
-                        else put(dest,v)
-                    }
-                    value++
-                }
-                pos+=match.length
+        case 'sscanf':case 'fscanf':{
+            const file=s==='fscanf',h=file?handles.get(a):{pos:a}
+            if(file&&!h?.stream){crtError(9);value=-1;break}
+            if(file&&!coreDrain(fs,h,guest,crtError)){value=-1;break}
+            const read=()=>{
+                if(!file)return guest[h.pos]?guest[h.pos++]:-1
+                const x=coreReadByte(fs,h)
+                if(x<0)h.eof=true
+                return x
             }
+            value=coreScan(guest,view,str(b),arg,read,()=>h.pos,p=>{h.pos=p},crtError)
             break
         }
         case 'InflateRect':case 'OffsetRect':
@@ -3922,7 +4100,7 @@ export async function load(read,assets,options={}){
             const flags={isalpha:3,isalnum:7,isupper:1,islower:2,isxdigit:128}
             value=a<128?view.getUint16(ctype+2*a,true)&flags[s]:0;break
         }
-        case 'rewind':handles.get(a).pos=0;handles.get(a).eof=handles.get(a).error=false;break
+        case 'rewind':coreDrain(fs,handles.get(a),guest,crtError);handles.get(a).pos=0;handles.get(a).eof=handles.get(a).error=false;break
         case 'realloc':{
             if(a&&!live.get(a))throw Error('unknown realloc')
             if(b){
@@ -4084,7 +4262,7 @@ export async function load(read,assets,options={}){
             if(!h?.stream){crtError(9);break}
             const unit=a&65535
             if(s==='fputwc'){
-                if(coreStreamWrite(fs,h,Uint8Array.of(unit,unit>>8),crtError))value=unit
+                if(coreStreamWrite(fs,h,Uint8Array.of(unit,unit>>8),crtError,guest,false))value=unit
             }else if(s==='ungetwc'){
                 if(h.pos<2||unit===0xffff)break
                 const before=h.pos
@@ -4103,7 +4281,7 @@ export async function load(read,assets,options={}){
             const single=s!=='fgets',h=handles.get(single?a:c)
             let i=0
             while(i<(single?1:b-1)){
-                const byte=fs.readByte(h)
+                const byte=coreReadByte(fs,h)
                 if(byte<0){h.eof=true;break}
                 if(single){value=byte;i++;break}
                 guest[a+i++]=byte
@@ -4120,15 +4298,25 @@ export async function load(read,assets,options={}){
             const h=fs.open(path,mode.startsWith('w')?2:mode.startsWith('a')?4:3)
             if(!h){put(teb+0x400,2);break}
             if(mode.startsWith('a'))h.pos=h.f.size
+            h.text=!mode.includes('b')&&(mode.includes('t')||get(fmode)!==0x8000)
             h.stream=true;value=alloc(32);handles.set(value,h);break
         }
-        case 'fclose':value=coreCloseHandle(handles,a,s,flushFile)?0:-1;if(!value)release(a);break
+        case 'setvbuf':value=coreSetBuffer(fs,handles.get(a),guest,b,c,d,crtError);break
+        case '_setmode':value=coreStreamMode(handles.get(a),b,crtError);break
+        case 'fclose':{
+            const ok=coreDrain(fs,handles.get(a),guest,crtError)
+            if(coreCloseHandle(handles,a,s,flushFile))release(a)
+            else value=-1
+            if(!ok)value=-1
+            break
+        }
         case '_get_osfhandle':
             if(handles.get(a)?.f)value=a
             else{value=-1;crtError(9)}
             break
         case '_lseek':case '_lseeki64':case 'fgetpos':case 'fsetpos':{
             const h=handles.get(a)
+            if(!coreDrain(fs,h,guest,crtError)){value=-1;if(s==='_lseeki64')r[2]=-1;break}
             if(s==='fgetpos'||s==='fsetpos'){
                 if(!h?.stream){value=-1;crtError(9);break}
                 if(!coreGuestRange(guest,b,8)){value=-1;crtError(22);break}
@@ -4142,19 +4330,21 @@ export async function load(read,assets,options={}){
             }
             break
         }
-        case 'ftell':value=handles.get(a).pos;break
+        case 'ftell':value=handles.get(a).pos+(handles.get(a).pending||0);break
         case 'fseek':{
-            const h=handles.get(a),pos=(b|0)+[0,h.pos,h.f.size][c]
+            const h=handles.get(a)
+            if(!coreDrain(fs,h,guest,crtError)){value=-1;break}
+            const pos=(b|0)+[0,h.pos,h.f.size][c]
             if(pos>=0){h.pos=pos;h.eof=false}else value=-1
             break
         }
         case 'feof':value=+!!handles.get(a).eof;break
         case 'fflush':{
             if(!a){
-                for(const h of handles.values())if(h?.stream)flushFile(h)
+                for(const h of handles.values())if(h?.stream&&!flushFile(h))value=-1
             }else if(a!==data._iob&&a!==data._iob+32&&a!==data._iob+64){
                 const h=handles.get(a)
-                if(h?.stream)flushFile(h)
+                if(h?.stream){if(!flushFile(h))value=-1}
                 else{crtError(9);value=-1}
             }
             break
@@ -4168,7 +4358,7 @@ export async function load(read,assets,options={}){
             }else if(!writable(a,b*c)){
                 if(h?.stream)h.error=true
                 crtError(22)
-            }else if(coreStreamWrite(fs,h,guest.subarray(a,a+b*c),crtError))value=c
+            }else if(coreStreamWrite(fs,h,guest.subarray(a,a+b*c),crtError,guest))value=c
             break
         }
         case '_errno':value=teb+0x400;break

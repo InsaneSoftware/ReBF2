@@ -60,6 +60,20 @@ words={delete:inputs('free'),mode:0,'__set_app_type':inputs('__set_app_type',X86
 # exception::what in slot 1, and the vector deleting destructors use
 # 12-byte elements preceded by an element count.
 base=pe.OPTIONAL_HEADER.ImageBase
+# Read the default single-byte width and collation code page in the
+# pinned C locale. The accessor consults the thread's locale at offset 8.
+width=next(instructions('___mb_cur_max_func'))
+collate=list(instructions('___lc_collate_cp_func'))[:6]
+if (width.mnemonic!='mov' or width.operands[1].type!=X86_OP_MEM
+        or pe.get_dword_at_rva(width.operands[1].mem.disp-base)!=1
+        or collate[2].mnemonic!='cmp' or collate[5].op_str!='eax, dword ptr [eax + 8]'):
+    raise ValueError('VC71 locale accessors')
+locale=pe.get_dword_at_rva(collate[2].operands[1].mem.disp-base)
+if pe.get_dword_at_rva(locale-base+8)!=0:
+    raise ValueError('VC71 default collation')
+quick=list(instructions('_c_exit'))[:4]
+if [i.mnemonic for i in quick]!=['push','push','push','call'] or [i.operands[0].imm for i in quick[:3]]!=[1,1,0]:
+    raise ValueError('VC71 quick returning exit')
 what='?what@exception@@UBEPBDXZ'
 fallback=next(i.operands[1].imm for i in instructions(what) if i.mnemonic=='mov'
               and i.operands[1].type==X86_OP_IMM)
