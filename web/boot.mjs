@@ -36,6 +36,43 @@ function coreStreamWrite(fs,stream,bytes,error){
         return false
     }
 }
+
+// Only explicit guest values enter the CRT environment. Keep envp and
+// getenv pointers in the same storage, including the trailing null pointer.
+function coreEnvironment(values,alloc,text,put){
+    const entries=Object.entries(values??{}),names=new Set()
+    for(const [name,value] of entries){
+        if(!/^[\x20-\x3c\x3e-\x7e]+$/.test(name)||names.has(name.toUpperCase())||
+           typeof value!=='string'||/[^\x01-\x7f]/.test(value)||name.length+value.length>=65535)
+            throw Error('invalid guest environment')
+        names.add(name.toUpperCase())
+    }
+    const envp=alloc((entries.length+1)*4),addresses=new Map()
+    entries.forEach(([name,value],i)=>{
+        const p=text(name+'='+value)
+        put(envp+i*4,p)
+        addresses.set(name.toUpperCase(),p+name.length+1)
+    })
+    put(envp+entries.length*4,0)
+    return {envp,lookup:name=>addresses.get(name.toUpperCase())??0}
+}
+
+// Fixed CRT zones express hours west of UTC. With no fixed zone use the
+// browser's local calendar, including its transition on the requested date.
+function coreZoneOffset(tz){
+    const m=/^[A-Za-z]{3}([+-]?)(\d{1,2})(?::([0-5]\d)(?::([0-5]\d))?)?$/.exec(tz)
+    if(!m||Number(m[2])>23)return null
+    return (m[1]==='-'?-1:1)*(3600*Number(m[2])+60*Number(m[3]??0)+Number(m[4]??0))
+}
+function coreLocalCalendar(seconds,west){
+    const fixed=west!=null,date=new Date((seconds-(west??0))*1000)
+    const field=name=>date['get'+(fixed?'UTC':'')+name]()
+    const year=field('FullYear'),month=field('Month'),day=field('Date')
+    const yday=(Date.UTC(year,month,day)-Date.UTC(year,0,1))/86400000
+    const dst=!fixed&&date.getTimezoneOffset()<Math.max(new Date(year,0,1).getTimezoneOffset(),
+        new Date(year,6,1).getTimezoneOffset())
+    return [field('Seconds'),field('Minutes'),field('Hours'),day,month,year-1900,field('Day'),yday,+dst]
+}
 // End RecompCore
 // RecompCore: win32
 function coreFileTime(ms) {
@@ -875,7 +912,16 @@ export async function load(read,assets,options={}){
         localJoinArgs(options.join===true?2:options.join):options.oman?
         ' +szx 800 +szy 600 +restart 1 +hostServer 1 +playerName LocalPlayer +loadLevel Gulf_of_Oman +gameMode sp1 +maxPlayers 16':'')
     const args=command.split(' '),cmd=text(command)
-    const argv=alloc(4*(args.length+1)),envp=alloc(4),fmode=alloc(4),commode=alloc(4)
+    const pid=options.guestPid??1
+    if(!Number.isInteger(pid)||pid<1||pid>0x7fffffff)throw Error('invalid guest PID')
+    const argv=alloc(4*(args.length+1))
+    const {envp,lookup:environment}=coreEnvironment(options.guestEnvironment,alloc,text,put)
+    const fmode=alloc(4),commode=alloc(4)
+    function zone(){
+        const tz=environment('TZ')
+        return tz?coreZoneOffset(str(tz)):null
+    }
+    let west=zone()
     args.forEach((s,i)=>put(argv+4*i,text(s)))
     put(argv+4*args.length,0)
     const data={_acmdln:alloc(4),_adjust_fdiv:alloc(4),_iob:alloc(640)}
@@ -953,7 +999,7 @@ export async function load(read,assets,options={}){
     function finishThread(code){
         apartments.exit(threads.id)
         tls.exit(threads.id)
-        for(const prefix of ['ws.hostent.','ws.inet_ntoa.']){
+        for(const prefix of ['ws.hostent.','ws.inet_ntoa.','crt.tm.']){
             const key=prefix+threads.id
             if(handles.has(key)){release(handles.get(key));handles.delete(key)}
         }
@@ -968,7 +1014,7 @@ export async function load(read,assets,options={}){
     const cpuBytes=new Uint8Array(w.memory.buffer,w.regs(),w.cpu_bytes())
     w.enter(0,0)
     const scheduleStats=options.profile?.time?{attempts:0,kept:0,saves:0,restores:0,selfRestores:0}:undefined
-    const threads=scheduler({stats:scheduleStats,cpu:cpuBytes,blank:cpuBytes.slice(),guest,teb,get,put})
+    const threads=scheduler({pid,stats:scheduleStats,cpu:cpuBytes,blank:cpuBytes.slice(),guest,teb,get,put})
     let quantum=0
     const collections={live,bins,handles,libs,classes,dirs,attached,used:fs.used,
         tlsSlots:tls.slots,apartments:apartments.threads,regions:processMemory.regions,heapBlocks:processMemory.blocks}
@@ -1185,7 +1231,7 @@ export async function load(read,assets,options={}){
         }
         switch(s){
         case 'SetConsoleCtrlHandler':n=2;put(teb+52,6);break
-        case '_tzset':break // use browser local time, no TZ environment variable
+        case '_tzset':west=zone();break
         case 'ldexp':{
             const x=view.getFloat64(sp+4,true),result=coreLdexp(x,c|0)
             if(x&&Number.isFinite(x)&&(!result||!Number.isFinite(result)))put(teb+0x400,34)
@@ -1235,7 +1281,7 @@ export async function load(read,assets,options={}){
             const key='signal:'+a
             value=handles.get(key)||0;handles.set(key,b);break
         }
-        case '_getpid':value=1;break
+        case '_getpid':value=pid;break
         case 'strcat':case 'strncat':{
             const at=guest.indexOf(0,a),end=guest.indexOf(0,b)
             if(at<0||end<0)throw Error('unterminated concat')
@@ -1255,8 +1301,8 @@ export async function load(read,assets,options={}){
         }
         case '_isatty':value=+(a<=2);break
         case 'getenv':
-            // The guest sees the same empty environment as __getmainargs.
-            value=0;break
+            if(!a){put(teb+0x400,22);break}
+            value=environment(str(a));break
         case '_gcvt':{
             const number=view.getFloat64(sp+4,true),digits=Math.max(1,Math.min(17,c))
             let result=number.toPrecision(digits).split('e')
@@ -1267,8 +1313,11 @@ export async function load(read,assets,options={}){
             guest.set(new TextEncoder().encode(mantissa+'\0'),d);value=d;break
         }
         case '??0Vect3@NovintHFX@@QAE@ABN00@Z':
+            if(!coreGuestRange(guest,r[1],24)||![a,b,c].every(p=>coreGuestRange(guest,p,8)))
+                throw Error('invalid Vect3 range')
             value=r[1];n=3
-            ;[a,b,c].forEach((p,i)=>view.setFloat64(value+8*i,view.getFloat64(p,true),true))
+            // Snapshot the three references before writing an overlapping result.
+            ;[a,b,c].map(p=>view.getFloat64(p,true)).forEach((v,i)=>view.setFloat64(value+8*i,v,true))
             break
         case 'LoadImageA':{
             const name=b<65536?b:str(b)
@@ -1296,11 +1345,11 @@ export async function load(read,assets,options={}){
         case 'EnumProcesses':
             n=3
             if(!coreGuestRange(guest,c,4)||b>=4&&!coreGuestRange(guest,a,4)){put(teb+52,998);break}
-            if(b>=4)put(a,1)
+            if(b>=4)put(a,pid)
             put(c,b>=4?4:0);value=1;break
         case 'OpenProcess':
             n=3
-            if(c===1){value=serial++;handles.set(value,{process:1})}
+            if(c===pid){value=serial++;handles.set(value,{process:1})}
             else put(teb+52,87)
             break
         case 'EnumProcessModules':{
@@ -1350,6 +1399,7 @@ export async function load(read,assets,options={}){
         // The browser host has no Novint haptic controller. Match the
         // locked mouse_settings constructor (RVA 1190), then report no device.
         case '??0mouse_settings@ApplicationData@NovintHFX@@QAE@XZ':
+            if(!coreGuestRange(guest,r[1],28))throw Error('invalid mouse_settings range')
             value=r[1];guest.set([0,1,0],value)
             ;[14,0,0,1,1,1].forEach((v,i)=>put(value+4*i+4,v))
             break
@@ -1924,14 +1974,17 @@ export async function load(read,assets,options={}){
         // The local single-player server constructs two 32-byte voice
         // objects even with voice disabled. Voice chat is unavailable offline.
         case '??0CBF2VoipServer@BF2VoipServer@@QAE@XZ':
+            if(!coreGuestRange(guest,r[1],32))throw Error('invalid voice object')
             guest.fill(0,r[1],r[1]+32);value=r[1];break
         case '??1CBF2VoipServer@BF2VoipServer@@QAE@XZ':
         case '?Shutdown@CBF2VoipServer@BF2VoipServer@@QAE?AW4VRESULT@VOIP@@XZ':
+            if(!coreGuestRange(guest,r[1],32))throw Error('invalid voice object')
             put(r[1],0);break
         case '?Initialize@CBF2VoipServer@BF2VoipServer@@QAE?AW4VRESULT@VOIP@@_N@Z':
             n=1;value=-1;break
         case '?CreateInstance@CBF2VoipServer@BF2VoipServer@@QAE?AW4VRESULT@VOIP@@IV?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@AAH@Z':
             // thiscall, port + by-value MSVC 7.1 string + output reference
+            if(!coreGuestRange(guest,arg(8),4))throw Error('invalid voice output')
             if(arg(7)>=16)release(arg(2))
             put(arg(8),-1);n=9;value=-1;break
         case '?Update@CBF2VoipServer@BF2VoipServer@@QAE?AW4VRESULT@VOIP@@XZ':
@@ -1981,9 +2034,11 @@ export async function load(read,assets,options={}){
         case 'srand':seed=a;break
         case 'rand':seed=(Math.imul(214013,seed)+2531011)>>>0;value=(seed>>>16)&32767;break
         case 'localtime':{
-            const date=new Date(get(a)*1000)
-            value=locale+32
-            ;[date.getSeconds(),date.getMinutes(),date.getHours(),date.getDate(),date.getMonth(),date.getFullYear()-1900,date.getDay(),Math.floor((Date.UTC(date.getFullYear(),date.getMonth(),date.getDate())-Date.UTC(date.getFullYear(),0,1))/86400000),0].forEach((v,i)=>put(value+i*4,v))
+            if(!coreGuestRange(guest,a,4)||(get(a)|0)<0){put(teb+0x400,22);break}
+            const key='crt.tm.'+threads.id
+            value=handles.get(key)
+            if(!value){value=alloc(36);handles.set(key,value)}
+            coreLocalCalendar(get(a),west).forEach((v,i)=>put(value+4*i,v))
             break
         }
         case 'FileTimeToSystemTime':case 'SystemTimeToFileTime':case 'CompareFileTime':
@@ -2144,7 +2199,15 @@ export async function load(read,assets,options={}){
             }
             break
         }
-        case 'GetEnvironmentVariableA':n=3;put(teb+52,203);break
+        case 'GetEnvironmentVariableA':{
+            n=3
+            const source=a&&environment(str(a))
+            if(!source){put(teb+52,203);break}
+            const size=str(source).length+1
+            if(c<size){value=size;break}
+            if(!coreGuestRange(guest,b,size)){put(teb+52,998);break}
+            guest.copyWithin(b,source,source+size);value=size-1;break
+        }
         case 'RegOpenKeyExA':value=!joiningInternet?2:installation?.open(a,b,arg(4))??2;n=5;break
         case 'RegOpenKeyA':value=!joiningInternet?2:installation?.open(a,b,c)??2;n=3;break
         case 'RegQueryValueExA':value=installation?.query(a,b,d,arg(4),arg(5))??6;n=6;break
@@ -2319,7 +2382,7 @@ export async function load(read,assets,options={}){
             n=1;break
         }
         case 'GetCommandLineA':value=cmd;break
-        case 'GetCurrentProcessId':value=1;break
+        case 'GetCurrentProcessId':value=pid;break
         case 'GetProcessHeap':value=0x100;break
         case 'DisableThreadLibraryCalls':value=1;n=1;break
         case 'GetLastError':value=get(teb+52);break

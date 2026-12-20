@@ -1,14 +1,15 @@
 // Exercise the actual guest cdecl entry points without the game filesystem.
 import assert from 'node:assert/strict'
 import {dispatcher,digest} from './guest_dispatch.mjs'
-const {w,r,guest,view,put,get,host,symbols,handles,threads,cpuBytes,teb,build,live}=await dispatcher()
-const sp=0xefffe00,ret=0xfdfff00,a=0x3000,b=a+128,c=b+128,d=c+128,e=d+128
+const {w,r,guest,view,put,get,host,symbols,handles,threads,cpuBytes,teb,build,live,finishThread}=await dispatcher({guestEnvironment:{TZ:'UTC0',Game:'BF2'},guestPid:42})
+const ret=0xfdfff00,a=0x3000,b=a+128,c=b+128,d=c+128,e=d+128
 const counts={},words={},rows=[],errno=teb+0x400,cmp=0x401080
 const double=x=>[...new Uint32Array(Float64Array.of(x).buffer)]
 const text=(ptr,s)=>guest.set(Buffer.from(s+'\0'),ptr)
 const wide=(ptr,s)=>guest.set(Buffer.from(s+'\0','utf16le'),ptr)
 const str=ptr=>Buffer.from(guest.subarray(ptr,guest.indexOf(0,ptr))).toString()
 function invoke(dll,name,args,fp){
+    const thread=threads.id,sp=thread===1?0xefffe00:0xedffe00
     const key=dll+'!'+name,pc=symbols.get(key)
     assert(pc,key)
     words[key]??=args.length
@@ -37,7 +38,7 @@ function invoke(dll,name,args,fp){
     assert.equal(r[8],ret,key)
     assert.equal(r[4],sp+4,key)
     for(const i of [3,5,6,7])assert.equal(r[i],0xabc0+i)
-    assert.equal(threads.id,1)
+    assert.equal(threads.id,thread)
     assert.equal(get(teb+52),91)
     rows.push([key,digest(cpuBytes),digest(guest.subarray(a,e+128)),get(errno),callbacks])
     if(fp){
@@ -215,4 +216,50 @@ for(const [name,args] of [['_fileno',[h]],['_fstat',[h,b]],['fflush',[h]],['fput
     assert.equal(crt(name,...args)|0,-1)
     assert.equal(get(errno),9)
 }
+assert.equal(crt('_getpid'),42)
+assert.equal(get(teb+32),42);assert.equal(get(teb+36),1)
+assert.equal(crt('__getmainargs',a,b,c,0,d),0)
+const env=get(c)
+assert.equal(str(get(env)),'TZ=UTC0')
+assert.equal(str(get(env+4)),'Game=BF2')
+assert.equal(get(env+8),0)
+text(b,'GAME')
+assert.equal(crt('getenv',b),get(env+4)+5)
+text(b,'PATH')
+assert.equal(crt('getenv',b),0)
+assert.equal(crt('getenv',0),0)
+assert.equal(get(errno),22)
+text(b,'tz')
+const tz=crt('getenv',b)
+assert.equal(str(tz),'UTC0')
+put(a,0)
+const tm=crt('localtime',a)
+const calendar=()=>Array.from({length:9},(_,i)=>get(tm+4*i))
+assert.deepEqual(calendar(),[0,0,0,1,0,70,4,0,0])
+text(tz,'PST8')
+assert.equal(crt('localtime',a),tm)
+assert.equal(get(tm+8),0)
+crt('_tzset')
+assert.equal(crt('localtime',a),tm)
+assert.deepEqual(calendar(),[0,0,16,31,11,69,3,364,0])
+const peer=threads.create(0x401080,0,0,false)
+assert(threads.schedule())
+assert.equal(threads.id,peer.id)
+assert.equal(get(teb+32),crt('_getpid'));assert.equal(get(teb+36),peer.id)
+put(a,86400)
+const other=crt('localtime',a)
+assert.notEqual(other,tm)
+assert.equal(get(other+12),1)
+assert.equal(get(tm+12),31)
+assert(live.get(other))
+finishThread(0)
+assert(threads.schedule())
+assert.equal(threads.id,1)
+assert(!live.get(other)&&live.get(tm))
+assert.equal(get(teb+36),1)
+put(a,-1)
+assert.equal(crt('localtime',a),0)
+assert.equal(get(errno),22)
+assert.equal(crt('localtime',guest.length-3),0)
+assert.equal(get(errno),22)
 console.log(JSON.stringify({wasm:build,counts,words,trace:digest(JSON.stringify(rows))}))

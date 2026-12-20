@@ -1,9 +1,10 @@
 // Cooperative guest execution at static block boundaries. All threads share the
 // guest address space, with distinct stacks, CPU images and TEB contents.
-export function scheduler({cpu,blank,guest,teb,get,put,stats,now=()=>performance.now()}){
+export function scheduler({cpu,blank,guest,teb,get,put,stats,pid=1,now=()=>performance.now()}){
     const area=guest.subarray(teb,teb+0x4000)
     const registers=new DataView(cpu.buffer,cpu.byteOffset,cpu.byteLength)
     const main={saved:blank.slice(),local:new Uint8Array(area.length),id:1,top:0xf000000,bottom:0xee00000,kind:'thread'}
+    put(teb+32,pid);put(teb+36,main.id)
     const tasks=[main]
     let next=2,current=main
     function create(entry,arg,size,suspended){
@@ -13,7 +14,7 @@ export function scheduler({cpu,blank,guest,teb,get,put,stats,now=()=>performance
         if(top<=0xe800000)return null
         const bottom=top-0x100000,id=next++,saved=blank.slice(),local=new Uint8Array(area.length)
         const r=new Uint32Array(saved.buffer,saved.byteOffset,9),words=new Uint32Array(local.buffer)
-        words[0]=0xffffffff;words[1]=top;words[2]=bottom;words[6]=teb;words[8]=1;words[9]=id
+        words[0]=0xffffffff;words[1]=top;words[2]=bottom;words[6]=teb;words[8]=pid;words[9]=id
         guest.fill(0,bottom,top)
         r[4]=top-8;r[8]=entry;put(top-8,0xfdfff00);put(top-4,arg)
         const task={kind:'thread',entry,id,top,bottom,saved,local,suspended:+suspended}
