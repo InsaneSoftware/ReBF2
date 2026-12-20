@@ -37,6 +37,12 @@ if __name__=='__main__':
     result={}
     for dll,names in json.load(sys.stdin).items():
         name=locked[dll]
-        with pefile.PE(str(module(name)),fast_load=True) as image:
+        path=module(name)
+        with pefile.PE(str(path),fast_load=True) as image:
             result[dll]=dict(sha256=files[name],exports=classify(image,set(names)))
+        if dll=='dice_py.dll':
+            data=path.read_bytes()
+            if b'2.3.4\0' not in data or b'pylib-2.3.4.zip' not in data or b'py-src-2.3.4' not in data:
+                raise ValueError('unexpected embedded Python version')
+            result[dll]['python']='2.3.4'
     print(json.dumps(result))
