@@ -17,7 +17,7 @@ export async function dispatcher({audio,guestEnvironment,guestPid,now=()=>429496
         const marker='    return {receive,resume,execute,records,calls,'
         assert.equal(boot.split(marker).length,2)
         writeFileSync(join(dir,'boot.mjs'),boot.replace(marker,
-            '    return {pendingDelay:()=>delay,finishThread,tls,apartments,strtok,video,w,r,view,guest,put,get,host,symbols,fastCounters,handles,live,threads,cpuBytes,teb,processMemory,'+marker.split('{')[1]))
+            '    return {pendingDelay:()=>delay,finishThread,tls,apartments,strtok,video,alloc,w,r,view,guest,put,get,host,symbols,fastCounters,handles,live,threads,cpuBytes,teb,processMemory,'+marker.split('{')[1]))
         const {load}=await import(pathToFileURL(join(dir,'boot.mjs')))
         const read=name=>readFileSync(join(root,'build/web',name))
         const binary=read('bf2fx.wasm')

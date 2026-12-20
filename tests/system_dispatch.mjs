@@ -1,7 +1,7 @@
 // Linked Win32 imports with an in-memory audio sink and a simulated guest callback.
 import assert from 'node:assert/strict'
 import {dispatcher,digest} from './guest_dispatch.mjs'
-const {w,r,guest,get,put,host,symbols,threads,cpuBytes,teb,build,handles}=await dispatcher({audio:()=>{}})
+const {w,r,guest,get,put,host,symbols,threads,cpuBytes,teb,build,handles,video,live,alloc}=await dispatcher({audio:()=>{}})
 const sp=0xefffe00,ret=0xfdfff00,cb=0xfdffe00,p=0x30000,q=p+96,bad=guest.length-3
 const counts={},words={},rows=[]
 const str=a=>Buffer.from(guest.subarray(a,guest.indexOf(0,a))).toString()
@@ -108,6 +108,54 @@ assert.equal(input(0x800,p,q,1),0x80070057)
 assert.equal(input(0x800,q,q),0x80004002)
 assert.equal(input(0x800,p,q),0)
 assert(get(q)&&get(get(q))&&get(get(get(q))))
+// Exercise the linked OLE imports with a real DirectInput receiver.
+{
+    const v=p+32,ptr=get(q),obj=video.objects.get(ptr)
+    const clear=()=>invoke('oleaut32.dll!VariantClear',v)
+    const set=(type,value)=>{put(v,type);put(v+8,value)}
+    const empty=()=>guest.subarray(v,v+16).every(x=>x===0)
+    put(teb+52,77)
+    guest.fill(0xcd,v-1,v+17)
+    invoke('oleaut32.dll!VariantInit',v)
+    assert(empty() && guest[v-1]===0xcd && guest[v+16]===0xcd)
+    assert.equal(obj.refs,1)
+    set(0x400d,ptr)
+    assert.equal(clear(),0)
+    assert(empty() && obj.refs===1)
+    let disposed=0
+    const dispose=obj.dispose
+    obj.dispose=()=>{
+        assert(empty() && !video.objects.has(ptr))
+        ++disposed
+        dispose?.call(obj)
+    }
+    set(13,ptr)
+    assert.equal(clear(),0)
+    assert.equal(disposed,1)
+    assert.equal(clear(),0)
+    assert.equal(disposed,1)
+    const raw=alloc(12)
+    put(raw,6)
+    guest.set([65,0,0,0,66,0,0,0],raw+4)
+    set(0x4008,raw+4)
+    assert.equal(clear(),0)
+    assert(empty() && live.get(raw))
+    set(8,raw+4)
+    put(raw,5)
+    assert.equal(clear(),0x80070057)
+    assert(live.get(raw) && get(v+8)===raw+4)
+    put(raw,6)
+    assert.equal(clear(),0)
+    assert(empty() && !live.get(raw))
+    for(const [type,value,error] of [[13,ptr,0x80004002],[0x8003,0,0x80020008],[8,bad,0x80070057]]){
+        set(type,value)
+        const before=digest(guest.subarray(v,v+16))
+        assert.equal(clear(),error)
+        assert.equal(digest(guest.subarray(v,v+16)),before)
+    }
+    assert.equal(invoke('oleaut32.dll!VariantClear',bad),0x80070057)
+    assert.equal(get(teb+52),77)
+}
 const sound=(id,...args)=>invoke('dsound.dll!#'+id,...args)
 put(teb+52,77)
 assert.equal(sound(2,0,123),0x80070057)
