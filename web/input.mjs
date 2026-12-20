@@ -284,3 +284,13 @@ export function bindingPoll(){
         }
     }
 }
+
+// Resolve only keys supported by this guest's existing US keyboard map.
+const scanNames=new Map([...scans].map(([code,scan])=>[scan,code]))
+const keyScans=new Map()
+for(const [scan,vk] of virtual)if(!keyScans.has(vk))keyScans.set(vk,scan)
+export function guestKey(vk,code,flags){
+    const scan=flags&8?(code&127)|(flags&1?128:0):keyScans.get(vk)
+    if(!scanNames.has(scan)||flags&8&&code>127)return null
+    return {type:flags&2?'keyup':'keydown',keyCode:virtual.get(scan),code:scanNames.get(scan)}
+}

@@ -250,6 +250,74 @@ function coreCrtClock(view,name,out,ms,west,errno){
     view.setUint8(out+8,0)
     return out
 }
+
+// i386 time_t and struct tm. Normalize the caller's fields only on success.
+function coreMakeTime(fields,west){
+    const [sec,min,hour,day,month,year]=fields
+    if(year<69||year>139)return null
+    const ms=west==null?new Date(year+1900,month,day,hour,min,sec).getTime():
+        Date.UTC(year+1900,month,day,hour,min,sec)+west*1000
+    const seconds=ms/1000
+    if(!Number.isInteger(seconds)||seconds<0||seconds>0x7fffffff)return null
+    return {seconds,calendar:coreLocalCalendar(seconds,west)}
+}
+
+function coreAsciiTime([sec,min,hour,day,month,year,weekday]){
+    if(sec<0||sec>60||min<0||min>59||hour<0||hour>23||day<1||day>31||
+        month<0||month>11||weekday<0||weekday>6||year<0||year>8099)return null
+    const week='Sun Mon Tue Wed Thu Fri Sat'.split(' ')
+    const months='Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec'.split(' ')
+    const clock=[hour,min,sec].map(n=>String(n).padStart(2,'0')).join(':')
+    return [week[weekday],months[month],String(day).padStart(2,' '),clock,1900+year].join(' ')+'\n'
+}
+
+// Reject offsets which the JS file backend cannot represent exactly.
+function coreCrtPosition(stream,delta,origin,narrow,errno){
+    const fail=code=>{errno(code);return -1}
+    if(!stream?.f)return fail(9)
+    if(origin!==0&&origin!==1&&origin!==2)return fail(22)
+    const base=origin===0?0:origin===1?stream.pos:stream.f.size
+    const pos=BigInt(base)+delta
+    if(pos<0n||pos>(narrow?0x7fffffffn:BigInt(Number.MAX_SAFE_INTEGER)))return fail(22)
+    stream.pos=Number(pos)
+    stream.eof=false
+    return stream.pos
+}
+
+// The guest C locale classifies ASCII only. Keep the native classification bits.
+function coreByteClass(api,c){
+    if(c<0||c>127)return 0
+    if(api==='iscntrl')return c<32||c===127?32:0
+    if(c===32)return api==='isprint'?64:0
+    if(c<33||c>126)return 0
+    const mask=c>=65&&c<=90?1:c>=97&&c<=122?2:c>=48&&c<=57?4:16
+    return api==='ispunct'?mask&16:mask
+}
+
+function coreDecimal64(guest,src,wide,errno){
+    const step=wide?2:1
+    const invalid=()=>{errno(22);return 0n}
+    if(!src)return invalid()
+    const next=()=>{
+        if(src>guest.length-step)return -1
+        const value=guest[src]|(wide?guest[src+1]<<8:0)
+        src+=step
+        return value
+    }
+    let c=next()
+    while(c===32||c>=9&&c<=13)c=next()
+    const negative=c===45
+    if(negative||c===43)c=next()
+    const limit=negative?1n<<63n:(1n<<63n)-1n
+    let value=0n
+    while(c>=48&&c<=57){
+        if(value<=limit)value=value*10n+BigInt(c-48)
+        c=next()
+    }
+    if(c<0)return invalid()
+    if(value>limit){errno(34);value=limit}
+    return BigInt.asUintN(64,negative?-value:value)
+}
 // End RecompCore
 // RecompCore: win32
 function coreFileTime(ms) {
@@ -1355,6 +1423,36 @@ function coreClipboard(guest,{alloc,release},thread,error){
     }
     return {state,invoke,exit}
 }
+
+// ReBF2 uses a single virtual desktop with a 24-pixel caption and no side borders.
+function coreWindowInfo(view,out,win,active,error){
+    if(!win){error(1400);return 0}
+    if(!out||out>view.byteLength-60){error(998);return 0}
+    if(view.getUint32(out,true)!==60){error(87);return 0}
+    const x=win.x|0,y=win.y|0,right=x+win.width,bottom=y+win.height
+    const inset=win.height-(win.clientHeight??win.height)
+    const style=((win.style??0)&~0x10000000)|(win.visible?0x10000000:0)
+    const fields=[x,y,right,bottom,x,y+inset,right,bottom,style,win.exstyle??0,+active,0,0]
+    fields.forEach((v,i)=>view.setUint32(out+4+i*4,v,true))
+    view.setUint16(out+56,win.atom??0,true)
+    view.setUint16(out+58,0x0501,true)
+    return 1
+}
+
+// Decode the 28-byte x86 INPUT union before delivery. No host input is generated.
+function coreKeyBatch(view,count,ptr,size,resolve,deliver,error){
+    if(!count||size!==28){error(87);return 0}
+    if(!ptr||ptr>view.byteLength-count*size){error(998);return 0}
+    const record=p=>{
+        if(view.getUint32(p,true)!==1)return null
+        const vk=view.getUint16(p+4,true),scan=view.getUint16(p+6,true),flags=view.getUint32(p+8,true)
+        if(flags&~11)return null
+        return resolve(vk,scan,flags)
+    }
+    for(let i=0;i<count;i++)if(!record(ptr+i*size)){error(87);return 0}
+    for(let i=0;i<count;i++)deliver(record(ptr+i*size))
+    return count
+}
 // End RecompCore
 import {localJoinArgs} from './transport.mjs'
 import {isFrameLimiter} from './timing.mjs'
@@ -1364,7 +1462,7 @@ import {codec} from './codec.mjs'
 import {scheduler,networkTurns} from './threads.mjs'
 import {internetJoinArgs} from './directory.mjs'
 import {offline} from './offline.mjs'
-import {bindingPoll,directInput,messages,virtualKey,asciiKey} from './input.mjs'
+import {bindingPoll,directInput,messages,virtualKey,asciiKey,guestKey} from './input.mjs'
 import {graphics} from './d3d9.mjs'
 import {mount,fullPath} from "./files.mjs"
 const hex=x=>'0x'+(x>>>0).toString(16)
@@ -1823,7 +1921,7 @@ export async function load(read,assets,options={}){
         apartments.exit(id)
         tls.exit(id)
         strtok.exit(id)
-        for(const prefix of ['ws.hostent.','ws.inet_ntoa.','crt.tm.']){
+        for(const prefix of ['ws.hostent.','ws.inet_ntoa.','crt.tm.','crt.asctime.']){
             const key=prefix+id
             if(handles.has(key)){release(handles.get(key));handles.delete(key)}
         }
@@ -2023,6 +2121,18 @@ export async function load(read,assets,options={}){
         case 'malloc':case '??2@YAPAXI@Z':value=alloc(a);break
         case 'free':case '??3@YAXPAX@Z':release(a);break
         case 'GetCurrentThreadId':value=threads.id;break
+        case '_atoi64':case '_wtoi64':{
+            const result=coreDecimal64(guest,a,s==='_wtoi64',crtError)
+            r[2]=Number(result>>32n);value=Number(result&0xffffffffn);break
+        }
+        case 'abs':value=Math.abs(a|0);break
+        case 'isgraph':case 'iscntrl':case 'isprint':case 'ispunct':
+            value=coreByteClass(s,a);break
+        case 'towupper':case 'towlower':{
+            const x=a&65535
+            value=s==='towupper'?(x>=97&&x<=122?x-32:x):(x>=65&&x<=90?x+32:x)
+            break
+        }
         case 'strtol':case 'strtoul':case '_strtoi64':case '_strtoui64':{
             const wide=s.endsWith('64')
             const result=coreParseInteger(guest,a,c,s==='strtol'||s==='_strtoi64',wide?64:32,code=>put(teb+0x400,code))
@@ -2214,6 +2324,17 @@ export async function load(read,assets,options={}){
         }
         case 'VirtualLock':case 'VirtualUnlock':
             n=2;put(teb+52,50);break
+        case '_mkdir':{
+            let path
+            try{path=a?str(a):''}catch{crtError(22);value=-1;break}
+            const dir=norm(fullPath(path)),parent=dir.slice(0,dir.lastIndexOf('/'))
+            const exists=p=>dirs.has(p)||fs.dir(p)
+            if(!path){crtError(2);value=-1}
+            else if(exists(dir)||fs.stat(dir)){crtError(17);value=-1}
+            else if(!exists(parent)){crtError(2);value=-1}
+            else dirs.add(dir)
+            break
+        }
         case '_getcwd':{
             const bytes=new TextEncoder().encode('D:\\BF2\0')
             if(a&&b<bytes.length){put(teb+0x400,34);break}
@@ -2442,11 +2563,37 @@ export async function load(read,assets,options={}){
         case 'SetBkMode':n=2;value=gdi.change(a,'backgroundMode',b);break
         case 'SetMapMode':n=2;value=gdi.change(a,'mapMode',b);break
         case 'SetTextAlign':n=2;value=gdi.change(a,'alignment',b);break
+        case 'GetWindowInfo':{
+            n=2
+            const win=handles.get(a)
+            const target=a===0x10001?{width:1024,height:768,visible:true}:win?.proc?win:null
+            value=coreWindowInfo(view,b,target,a===focus,code=>put(teb+52,code))
+            break
+        }
+        case 'SendInput':
+            n=3
+            if(!handles.get(focus)?.proc){put(teb+52,1400);break}
+            value=coreKeyBatch(view,a,b,c,guestKey,event=>{
+                const ch=asciiKey(event.keyCode,0,events.keys)
+                if(ch)event.key=String.fromCharCode(ch)
+                receive(event)
+            },code=>put(teb+52,code))
+            break
         case 'SetWindowLongA':{
+            n=3
             const win=handles.get(a)
             const prop=({[-4]:'proc',[-16]:'style',[-20]:'exstyle',[-21]:'userdata'})[b|0]
-            if(!prop)throw Error('window index '+(b|0))
-            value=win[prop]||0;win[prop]=c;n=3;break
+            if(!win?.proc){put(teb+52,1400);break}
+            if(!prop){put(teb+52,1413);break}
+            if(prop==='proc'&&!c){put(teb+52,87);break}
+            value=win[prop]||0
+            if(prop==='style')value=(value&~0x10000000)|(win.visible?0x10000000:0)
+            win[prop]=c
+            if(prop==='style'){
+                win.visible=!!(c&0x10000000)
+                win.clientHeight=Math.max(0,win.height-((c&0xc00000)===0xc00000?24:0))
+            }
+            break
         }
         case 'SetWindowPos':{
             const win=handles.get(a),flags=arg(6)
@@ -2520,20 +2667,32 @@ export async function load(read,assets,options={}){
             const end=c?guest.indexOf(0,c):0
             if(end<0){put(teb+52,998);break}
             const title=guest.slice(c,end)
-            value=serial++;handles.set(value,{proc,title,width:arg(6),height:arg(7),clientHeight:arg(7)-((d&0xc00000)===0xc00000?24:0),visible:false})
+            const atom=b<65536?b:[...classes.keys()].indexOf(str(b))+1
+            value=serial++;handles.set(value,{proc,title,atom,style:d,exstyle:a,x:arg(4),y:arg(5),
+                width:arg(6),height:arg(7),clientHeight:Math.max(0,arg(7)-((d&0xc00000)===0xc00000?24:0)),visible:!!(d&0x10000000)})
             focus=value;break
         }
         case 'ShowWindow':{
             const win=handles.get(a)
-            n=2;value=+win.visible;win.visible=!!b;break
+            n=2
+            if(!win?.proc){put(teb+52,1400);break}
+            value=+win.visible;win.visible=!!b;break
         }
-        case 'DestroyWindow':value=+handles.delete(a);if(focus===a)focus=0;n=1;break
-        case 'SetFocus':value=focus;focus=a;n=1;break
-        case 'SetForegroundWindow':
-            focus=a;n=1;value=+handles.has(a)
-            if(value)events.receive(a,{type:'focus'})
+        case 'DestroyWindow':
+            n=1
+            if(!handles.get(a)?.proc){put(teb+52,1400);break}
+            value=+handles.delete(a)
+            if(focus===a)focus=0
             break
-        case 'UpdateWindow':value=+handles.has(a);n=1;break
+        case 'SetFocus':
+            n=1
+            if(a&&!handles.get(a)?.proc){put(teb+52,1400);break}
+            value=focus;focus=a;break
+        case 'SetForegroundWindow':
+            n=1;value=+!!handles.get(a)?.proc
+            if(value){focus=a;events.receive(a,{type:'focus'})}
+            break
+        case 'UpdateWindow':value=+!!handles.get(a)?.proc;n=1;break
         case 'exit':
             if(dll.toLowerCase()!=='msvcr71.dll')throw Error('unexpected exit import '+key)
             exitCode=a|0
@@ -2600,6 +2759,27 @@ export async function load(read,assets,options={}){
             if(s.startsWith('_')){x=x.toLowerCase();y=y.toLowerCase()}
             value=x<y?-1:x>y?1:0;break
         }
+        case 'fgetwc':case 'fputwc':case 'ungetwc':{
+            const h=handles.get(s==='fgetwc'?a:b)
+            value=0xffff
+            if(!h?.stream){crtError(9);break}
+            const unit=a&65535
+            if(s==='fputwc'){
+                if(coreStreamWrite(fs,h,Uint8Array.of(unit,unit>>8),crtError))value=unit
+            }else if(s==='ungetwc'){
+                if(h.pos<2||unit===0xffff)break
+                const before=h.pos
+                h.pos-=2
+                const lo=fs.readByte(h),hi=fs.readByte(h)
+                if(lo>=0&&hi>=0&&(lo|(hi<<8))===unit){h.pos=before-2;h.eof=false;value=unit}
+                else h.pos=before
+            }else{
+                const lo=fs.readByte(h),hi=fs.readByte(h)
+                if(lo<0||hi<0)h.eof=true
+                else value=lo|(hi<<8)
+            }
+            break
+        }
         case 'getc':case 'fgetc':case 'fgets':{
             const single=s!=='fgets',h=handles.get(single?a:c)
             let i=0
@@ -2623,6 +2803,25 @@ export async function load(read,assets,options={}){
             h.stream=true;value=alloc(32);handles.set(value,h);break
         }
         case 'fclose':value=coreCloseHandle(handles,a,s,flushFile)?0:-1;if(!value)release(a);break
+        case '_get_osfhandle':
+            if(handles.get(a)?.f)value=a
+            else{value=-1;crtError(9)}
+            break
+        case '_lseek':case '_lseeki64':case 'fgetpos':case 'fsetpos':{
+            const h=handles.get(a)
+            if(s==='fgetpos'||s==='fsetpos'){
+                if(!h?.stream){value=-1;crtError(9);break}
+                if(!coreGuestRange(guest,b,8)){value=-1;crtError(22);break}
+                if(s==='fgetpos')view.setBigInt64(b,BigInt(h.pos),true)
+                else value=coreCrtPosition(h,view.getBigInt64(b,true),0,false,crtError)<0?-1:0
+            }else{
+                const narrow=s==='_lseek'
+                const result=coreCrtPosition(h,narrow?BigInt(b|0):view.getBigInt64(sp+8,true),narrow?c:d,narrow,crtError)
+                value=result>>>0
+                if(!narrow)r[2]=Number(BigInt(result)>>32n)
+            }
+            break
+        }
         case 'ftell':value=handles.get(a).pos;break
         case 'fseek':{
             const h=handles.get(a),pos=(b|0)+[0,h.pos,h.f.size][c]
@@ -2671,9 +2870,11 @@ export async function load(read,assets,options={}){
             n=2;value=corePathResult(view,wide?'D:\\BF2':'D:/BF2',b,a,wide,0,code=>put(teb+52,code))
             break
         }
+        case 'remove':case 'rename':
         case 'MoveFileA':case 'MoveFileW':case 'DeleteFileA':case 'DeleteFileW':case 'CopyFileW':{
-            const op=s.startsWith('Delete')?'delete':s.startsWith('Move')?'move':'copy'
-            n=op==='delete'?1:op==='move'?2:3
+            const crt=s==='remove'||s==='rename'
+            const op=s==='remove'||s.startsWith('Delete')?'delete':s==='rename'||s.startsWith('Move')?'move':'copy'
+            if(!crt)n=op==='delete'?1:op==='move'?2:3
             const readPath=ptr=>{
                 if(!ptr)return ''
                 const path=s.endsWith('W')?wideStr(ptr):str(ptr)
@@ -2682,8 +2883,11 @@ export async function load(read,assets,options={}){
             let source,target
             try{
                 source=readPath(a)
-                if(n>1)target=readPath(b)
-            }catch{put(teb+52,998);break}
+                if(op!=='delete')target=readPath(b)
+            }catch{
+                if(crt){crtError(22);value=-1}else put(teb+52,998)
+                break
+            }
             const error=coreFileChange(op,source,target,c,{
                 stat:fs.stat,
                 dir:path=>fs.dir(path)||dirs.has(norm(path)),
@@ -2695,7 +2899,9 @@ export async function load(read,assets,options={}){
                     if(options.profiles)saving=options.profiles.write(entries)
                 })
             })
-            if(error)put(teb+52,error)
+            if(crt){
+                if(error){crtError(({2:2,3:2,5:13,32:13,183:17,112:28,123:22})[error]??5);value=-1}
+            }else if(error)put(teb+52,error)
             else value=1
             break
         }
@@ -2846,10 +3052,16 @@ export async function load(read,assets,options={}){
             const y=w.pop_float(),x=w.pop_float()
             w.push_float(s==='_CIpow'?x**y:x%y);break
         }
+        case '_hypot':{
+            const x=view.getFloat64(sp+4,true),y=view.getFloat64(sp+12,true),out=Math.hypot(x,y)
+            if(!Number.isFinite(out)&&Number.isFinite(x)&&Number.isFinite(y))crtError(34)
+            w.push_float(out);break
+        }
         case 'atan2':case 'pow':case 'fmod':{
             const x=view.getFloat64(sp+4,true),y=view.getFloat64(sp+12,true)
             w.push_float(s==='fmod'?x%y:Math[s](x,y));break
         }
+        case 'log10':case 'sinh':case 'cosh':case 'tanh':
         case 'acos':case 'asin':case 'atan':case 'cos':case 'sin':case 'tan':
         case 'exp':case 'log':case 'sqrt':case 'ceil':case 'fabs':
             w.push_float(coreUnaryMath(s,view.getFloat64(sp+4,true),code=>put(teb+0x400,code)));break
@@ -2921,12 +3133,32 @@ export async function load(read,assets,options={}){
         case 'clock':value=Math.floor(performance.now()-start);break
         case 'srand':seed=a;break
         case 'rand':seed=(Math.imul(214013,seed)+2531011)>>>0;value=(seed>>>16)&32767;break
-        case 'localtime':{
+        case 'asctime':case 'ctime':case 'mktime':{
+            const scalar=s==='ctime'
+            if(!coreGuestRange(guest,a,scalar?4:36)||scalar&&(get(a)|0)<0){
+                crtError(22);value=s==='mktime'?-1:0;break
+            }
+            const fields=scalar?coreLocalCalendar(get(a),west):Array.from({length:9},(_,i)=>get(a+4*i)|0)
+            if(s==='mktime'){
+                const result=coreMakeTime(fields,west)
+                if(!result){crtError(22);value=-1;break}
+                result.calendar.forEach((v,i)=>put(a+4*i,v))
+                value=result.seconds;break
+            }
+            const formatted=coreAsciiTime(fields)
+            if(!formatted){crtError(22);break}
+            const key='crt.asctime.'+threads.id
+            value=handles.get(key)
+            if(!value){value=alloc(26);handles.set(key,value)}
+            guest.set(new TextEncoder().encode(formatted+'\0'),value)
+            break
+        }
+        case 'gmtime':case 'localtime':{
             if(!coreGuestRange(guest,a,4)||(get(a)|0)<0){put(teb+0x400,22);break}
             const key='crt.tm.'+threads.id
             value=handles.get(key)
             if(!value){value=alloc(36);handles.set(key,value)}
-            coreLocalCalendar(get(a),west).forEach((v,i)=>put(value+4*i,v))
+            coreLocalCalendar(get(a),s==='gmtime'?0:west).forEach((v,i)=>put(value+4*i,v))
             break
         }
         case 'FileTimeToSystemTime':case 'SystemTimeToFileTime':case 'CompareFileTime':

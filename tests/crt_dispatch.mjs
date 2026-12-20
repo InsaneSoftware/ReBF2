@@ -150,6 +150,45 @@ for(const [name,inputs,expected,code] of [
     invoke('msvcrt.dll',name,[],{inputs,expected})
     assert.equal(get(errno),code,name)
 }
+function signedResult(low){
+    return BigInt.asIntN(64,(BigInt(r[2]>>>0)<<32n)|BigInt(low>>>0))
+}
+for(const [name,write] of [['_atoi64',text],['_wtoi64',wide]]){
+    for(const [input,result,code] of [['x',0n,0],[' +-1',0n,0],['\t-4294967297!',-4294967297n,0],
+        ['+9223372036854775807',9223372036854775807n,0],['-9223372036854775808',-9223372036854775808n,0],
+        ['9223372036854775808',9223372036854775807n,34],['-99999999999999999999',-9223372036854775808n,34]]){
+        write(a,input)
+        assert.equal(signedResult(crt(name,a)),result)
+        assert.equal(get(errno),code)
+    }
+    assert.equal(signedResult(crt(name,0)),0n)
+    assert.equal(get(errno),22)
+}
+for(const x of [-2147483647,-1,0,1,2147483647])assert.equal(crt('abs',x),Math.abs(x))
+for(const x of [-1,0,9,31,32,33,47,48,57,58,65,90,91,96,97,122,123,126,127,128,255]){
+    const ch=String.fromCharCode(x)
+    const punct=/[!-~]/.test(ch)&&!/[A-Za-z0-9]/.test(ch)
+    const mask=punct?16:/[A-Z]/.test(ch)?1:/[a-z]/.test(ch)?2:/[0-9]/.test(ch)?4:0
+    assert.equal(crt('iscntrl',x),x>=0&&x<32||x===127?32:0)
+    assert.equal(crt('isgraph',x),mask)
+    assert.equal(crt('isprint',x),x===32?64:mask)
+    assert.equal(crt('ispunct',x),punct?16:0)
+    assert.equal(crt('towupper',x),mask===2?x-32:x&65535)
+    assert.equal(crt('towlower',x),mask===1?x+32:x&65535)
+}
+for(const [name,x,y,code] of [
+    ['log10',1000,3,0],['log10',0,-Infinity,34],['log10',-1,NaN,33],
+    ['sinh',-0,-0,0],['sinh',-1000,-Infinity,34],['cosh',0,1,0],['cosh',1000,Infinity,34],
+    ['tanh',-0,-0,0],['tanh',Infinity,1,0],['tanh',-Infinity,-1,0]
+]){
+    math(name,double(x),y)
+    assert.equal(get(errno),code)
+}
+for(const [x,y,z,code] of [[-3,4,5,0],[0,-0,0,0],[1e300,0,1e300,0],
+    [Number.MAX_VALUE,Number.MAX_VALUE,Infinity,34]]){
+    math('_hypot',[...double(x),...double(y)],z)
+    assert.equal(get(errno),code)
+}
 for(const elapsed of [0,17.75,0xffffffff,0x100000003]){
     now=4294968.25+elapsed
     assert.equal(crt('clock'),elapsed>>>0)
@@ -403,6 +442,73 @@ assert.equal(get(errno),34)
 assert.equal(crt('_getcwd',a,16),a)
 assert.equal(str(a),'D:\\BF2')
 {
+    text(a,'missing-parent/child')
+    assert.equal(crt('_mkdir',a)|0,-1)
+    assert.equal(get(errno),2)
+    text(a,'scratch')
+    assert.equal(crt('_mkdir',a),0)
+    text(a,'D:/BF2/SCRATCH')
+    assert.equal(crt('_mkdir',a)|0,-1)
+    assert.equal(get(errno),17)
+    const path='D:/BF2/scratch/position.bin',dest='D:/BF2/scratch/moved.bin'
+    text(a,path);text(b,'wb+');text(c,dest)
+    const h=crt('fopen',a,b)
+    assert(h)
+    const stream=handles.get(h)
+    const seek=(offset,origin)=>signedResult(crt('_lseeki64',h,Number(offset&0xffffffffn),Number(offset>>32n),origin))
+    assert.equal(crt('_get_osfhandle',crt('_fileno',h)),h)
+    assert.equal(crt('remove',a)|0,-1)
+    assert.equal(get(errno),13)
+    assert.equal(crt('rename',a,c)|0,-1)
+    assert.equal(get(errno),13)
+    for(const ch of [0x41,0x4e2d,0x1234])assert.equal(crt('fputwc',ch,h),ch)
+    assert.deepEqual([...stream.f.data],[65,0,45,78,52,18])
+    assert.equal(crt('_lseek',h,-4,2),2)
+    assert.equal(crt('fgetwc',h),0x4e2d)
+    assert.equal(crt('ungetwc',0x41,h),65535)
+    assert.equal(stream.pos,4)
+    assert.equal(crt('ungetwc',0x4e2d,h),0x4e2d)
+    assert.equal(crt('fgetwc',h),0x4e2d)
+    assert.equal(crt('fgetwc',h),0x1234)
+    assert.equal(crt('fgetwc',h),65535)
+    assert(stream.eof)
+    assert.equal(crt('ungetwc',0x1234,h),0x1234)
+    assert(!stream.eof)
+    assert.equal(seek(0x100000005n,0),0x100000005n)
+    assert.equal(crt('fgetpos',h,d+1),0)
+    assert.equal(view.getBigInt64(d+1,true),0x100000005n)
+    assert.equal(crt('_lseek',h,0,1)|0,-1)
+    assert.equal(get(errno),22)
+    assert.equal(seek(-0x100000004n,1),1n)
+    assert.equal(crt('fsetpos',h,d+1),0)
+    assert.equal(stream.pos,0x100000005)
+    assert.equal(seek(-1n,2),5n)
+    view.setBigInt64(d,-1n,true)
+    for(const api of ['fgetpos','fsetpos']){
+        assert.equal(crt(api,h,guest.length-7)|0,-1)
+        assert.equal(get(errno),22)
+    }
+    assert.equal(crt('fsetpos',h,d)|0,-1)
+    assert.equal(seek(1n<<53n,0),-1n)
+    assert.equal(seek(0n,3),-1n)
+    assert.equal(stream.pos,5)
+    assert.equal(crt('fclose',h),0)
+    assert.equal(seek(0n,0),-1n)
+    assert.equal(get(errno),9)
+    assert.equal(crt('_get_osfhandle',h)|0,-1)
+    assert.equal(get(errno),9)
+    assert.equal(crt('rename',a,c),0)
+    assert.equal(crt('remove',a)|0,-1)
+    assert.equal(get(errno),2)
+    text(b,'rb')
+    const moved=crt('fopen',c,b)
+    assert(moved)
+    assert.equal(crt('fgetwc',moved),65)
+    assert.equal(crt('fclose',moved),0)
+    assert.equal(crt('remove',c),0)
+    assert.equal(crt('fopen',c,b),0)
+}
+{
     const path='D:/BF2/line.test.bin'
     wide(a,path);wide(b,'rb')
     assert.equal(crt('_wfopen',a,b),0)
@@ -551,6 +657,29 @@ assert.equal(get(tm+8),0)
 crt('_tzset')
 assert.equal(crt('localtime',a),tm)
 assert.deepEqual(calendar(),[0,0,16,31,11,69,3,364,0])
+const timeText=crt('ctime',a)
+assert.equal(str(timeText),'Wed Dec 31 16:00:00 1969\n')
+assert.equal(crt('gmtime',a),tm)
+assert.deepEqual(calendar(),[0,0,0,1,0,70,4,0,0])
+assert.equal(crt('asctime',tm),timeText)
+assert.equal(str(timeText),'Thu Jan  1 00:00:00 1970\n')
+assert.equal(crt('mktime',tm),28800)
+put(tm+16,1);put(tm+12,29);put(tm+20,100);put(tm,61)
+assert.equal(crt('mktime',tm),Date.UTC(2000,1,29,8,1,1)/1000)
+assert.deepEqual(calendar(),[1,1,0,29,1,100,2,59,0])
+put(tm+20,150)
+const savedTm=calendar()
+assert.equal(crt('mktime',tm)|0,-1)
+assert.deepEqual(calendar(),savedTm)
+put(tm+16,12)
+assert.equal(crt('asctime',tm),0)
+assert.equal(get(errno),22)
+assert.equal(str(timeText),'Thu Jan  1 00:00:00 1970\n')
+for(const api of ['asctime','ctime','gmtime','mktime']){
+    assert.equal(crt(api,guest.length-3)|0,api==='mktime'?-1:0)
+    assert.equal(get(errno),22)
+}
+assert.equal(crt('localtime',a),tm)
 const liveNow=Date.now
 try{
     Date.now=()=>3723456
@@ -578,6 +707,9 @@ assert(threads.schedule())
 assert.equal(threads.id,peer.id)
 assert.equal(get(teb+32),crt('_getpid'));assert.equal(get(teb+36),peer.id)
 put(a,86400)
+const otherText=crt('ctime',a)
+assert.notEqual(otherText,timeText)
+assert.equal(str(otherText),'Thu Jan  1 16:00:00 1970\n')
 const other=crt('localtime',a)
 assert.notEqual(other,tm)
 assert.equal(get(other+12),1)
@@ -587,6 +719,7 @@ finishThread(0)
 assert(threads.schedule())
 assert.equal(threads.id,1)
 assert(!live.get(other)&&live.get(tm))
+assert(!live.get(otherText)&&live.get(timeText))
 assert.equal(get(teb+36),1)
 put(a,-1)
 assert.equal(crt('localtime',a),0)
