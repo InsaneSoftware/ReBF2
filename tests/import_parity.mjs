@@ -31,7 +31,7 @@ if(!mode){
         put(sp,ret)
         for(let i=0;i<5;i++)put(sp+4+4*i,args[i]??0)
         for(const i of [1,2,3,5,6,7])r[i]=0xfa01+i
-        if(float!==undefined){w.push_float(123);w.push_float(float)}
+        if(float!==undefined){w.push_float(123);for(const x of float.inputs)w.push_float(x)}
         if(mode==='js')host()
         else assert.equal(w.run(32,threads.id),0,name)
         assert.equal(counter[0],before+Number(mode==='wasm'),name)
@@ -41,14 +41,38 @@ if(!mode){
         const state=[digest(cpuBytes),digest(guest.subarray(a-1,b+64)),file.pos,!!file.eof,
                      threads.id,threads.blocked,get(teb+52),get(teb+0x400),live.get(args[0]),live.get(r[0])]
         rows.push([name,digest(JSON.stringify(state))])
-        if(float!==undefined){assert.equal(w.pop_float(),Math.sinh(float));assert.equal(w.pop_float(),123)}
+        if(float!==undefined){assert.equal(w.pop_float(),float.expected,name);assert.equal(w.pop_float(),123)}
         return r[0]
     }
     const crt=(name,...args)=>call('MSVCR71.dll!'+name,args)
     const kernel=(name,...args)=>call('KERNEL32.dll!'+name,args)
     for(const x of [0,9,32,48,65,97,127,128,255,0xffffffff])
         for(const name of ['tolower','toupper','isalpha','isalnum','isspace'])crt(name,x)
-    for(const x of [-1,0,0.5])call('MSVCR71.dll!_CIsinh',[],x)
+    for(const x of [-1,0,0.5])call('MSVCR71.dll!_CIsinh',[],{inputs:[x],expected:Math.sinh(x)})
+    const legacy=(name,...args)=>call('msvcrt.dll!'+name,args)
+    for(const x of [-1,0,9,32,48,57,65,70,71,90,97,102,103,122,127,128,255]){
+        const char=String.fromCharCode(x)
+        for(const [name,pattern] of Object.entries({isdigit:/[0-9]/,isxdigit:/[a-fA-F0-9]/,
+            isupper:/[A-Z]/,islower:/[a-z]/,isalpha:/[a-zA-Z]/,isalnum:/[a-zA-Z0-9]/})){
+            if(!['isalpha','isalnum'].includes(name))assert.equal(!!crt(name,x),pattern.test(char),name)
+            if(!['isupper','islower'].includes(name))assert.equal(!!legacy(name,x),pattern.test(char),name)
+        }
+        assert.equal(legacy('tolower',x),(/[A-Z]/.test(char)?x+32:x)>>>0)
+    }
+    for(const dll of ['MSVCR71.dll','msvcrt.dll']){
+        for(const x of [-1,-0,0.5,1]){
+            call(dll+'!_CIacos',[],{inputs:[x],expected:Math.acos(x)})
+            if(dll==='MSVCR71.dll')call(dll+'!_CIasin',[],{inputs:[x],expected:Math.asin(x)})
+        }
+        for(const [x,y] of [[-2,3],[4,0.5],[2,-3],[0,0]])
+            call(dll+'!_CIpow',[],{inputs:[x,y],expected:x**y})
+        for(const x of [-2.75,-0,0.25,Number.MIN_VALUE,Infinity,-Infinity,NaN]){
+            const args=[...new Uint32Array(Float64Array.of(x).buffer)]
+            assert.equal(call(dll+'!_finite',args),+Number.isFinite(x))
+            if(dll==='MSVCR71.dll')for(const name of ['floor','ceil'])
+                call(dll+'!'+name,args,{inputs:[],expected:Math[name](x)})
+        }
+    }
     assert.equal(crt('_errno'),teb+0x400)
     assert.equal(crt('__uncaught_exception'),0)
     guest.set(new TextEncoder().encode('AbcdEFghiJklM\0'),a)
@@ -60,6 +84,17 @@ if(!mode){
         crt('memcmp',a,b,n)
         crt('memchr',a,0x14d,n)
     }
+    assert.equal(legacy('_stricmp',a,b),0xffffffff)
+    assert.equal(crt('_strcmpi',a,b),0xffffffff)
+    assert((crt('strcmp',a,b)|0)>0)
+    assert.equal(crt('strcmp',a,a),0)
+    assert.equal(crt('strncmp',a,b,0),0)
+    assert.equal(crt('strncmp',a,b,1),0)
+    assert((crt('strncmp',a,b,2)|0)>0)
+    const original=guest.slice(a,a+14)
+    assert.equal(legacy('memmove',a+1,a,14),a+1)
+    assert.deepEqual(guest.slice(a+1,a+15),original)
+    assert.equal(legacy('memmove',a,a+1,14),a)
     assert.equal(crt('memcpy',b,a,14),b)
     assert.equal(crt('memmove',a+2,a,14),a+2)
     assert.equal(crt('memmove',a,a+2,14),a)
@@ -74,6 +109,15 @@ if(!mode){
         crt('??3@YAXPAX@Z',q)
         assert(!live.get(q))
     }
+    for(const release of ['??3@YAXPAX@Z','free']){
+        const ptr=legacy('??2@YAPAXI@Z',33)
+        assert(live.get(ptr)>=33)
+        legacy(release,ptr)
+        assert(!live.get(ptr))
+    }
+    for(const byte of [8,7,6,5,4,0xffffffff])assert.equal(crt('getc',777),byte)
+    assert(file.eof)
+    file.pos=0;file.eof=false
     assert.equal(crt('fread',a,0,1,777),0)
     assert.equal(crt('fread',a,2,3,777),2)
     assert.equal(file.pos,5)

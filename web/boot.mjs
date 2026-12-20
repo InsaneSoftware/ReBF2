@@ -1,3 +1,42 @@
+// RecompCore: crt
+// Scale by exact powers of two. Leave subnormal rounding to the last
+// multiplication, even when the exponent itself cannot be encoded as a double.
+function coreLdexp(x,n){
+    if(!x||!Number.isFinite(x))return x
+    if(n>2098)return x*Infinity
+    if(n< -2098)return x<0?-0:0
+    while(n>1023){x*=2**1023;n-=1023}
+    while(n< -1022){x*=2**-969;n+=969}
+    return x*2**n
+}
+
+function coreFrexp(x){
+    if(!x||!Number.isFinite(x))return [x,0]
+    let e=0
+    while(Math.abs(x)>=1){x*=0.5;e++}
+    while(Math.abs(x)<0.5){x*=2;e--}
+    return [x,e]
+}
+
+function coreModf(x){
+    const whole=Math.trunc(x)
+    if(x===whole)return [whole,x<0||Object.is(x,-0)?-0:0]
+    return [whole,x-whole]
+}
+
+// The overlay writes synchronously. Map its explicit OS errors to CRT errno
+// and retain the stream error indicator until clearerr or rewind.
+function coreStreamWrite(fs,stream,bytes,error){
+    if(!stream?.stream||!stream.f){error(9);return false}
+    try{fs.write(stream,bytes);return true}
+    catch(e){
+        if(!Number.isInteger(e?.win32Error)||e.win32Error<=0)throw e
+        stream.error=true
+        error(({5:13,6:9,8:12,112:28})[e.win32Error]??5)
+        return false
+    }
+}
+// End RecompCore
 // RecompCore: win32
 function coreFileTime(ms) {
     return (BigInt(ms) + 11644473600000n) * 10000n
@@ -720,7 +759,7 @@ export async function load(read,assets,options={}){
         if(file?.effect&&file.dirty)assets.effects.save(file.effect,file.f.data)
     }
     const start=performance.now()
-    const env=Object.assign(Object.create(Math),{ticks:()=>performance.now()*2000000,nextafterf,ldexp:(x,n)=>x*2**n})
+    const env=Object.assign(Object.create(Math),{ticks:()=>performance.now()*2000000,nextafterf,ldexp:coreLdexp})
     const bursts=options.clockBursts
     const clockSites=bursts&&new Set()
     if(bursts)env.ticks=()=>{
@@ -988,6 +1027,15 @@ export async function load(read,assets,options={}){
         const pair=imports.get(pc)
         if(pair?.[1])return bindings[index]={dll:pair[0],s:pair[1],key:pair[0]+'!'+pair[1]}
     }
+    function crtError(code){put(teb+0x400,code)}
+    function crtAlloc(size){
+        if(size<=guest.length){
+            try{return alloc(size)}
+            catch(e){if(!e.message.startsWith('heap exhausted'))throw e}
+        }
+        crtError(12)
+        return 0
+    }
     function fread(a,b,c,d){
         if(!b||!c)return 0
         const h=handles.get(d)
@@ -1117,23 +1165,26 @@ export async function load(read,assets,options={}){
         switch(s){
         case 'SetConsoleCtrlHandler':n=2;put(teb+52,6);break
         case '_tzset':break // use browser local time, no TZ environment variable
-        case 'ldexp':w.push_float(view.getFloat64(sp+4,true)*2**(c|0));break
+        case 'ldexp':{
+            const x=view.getFloat64(sp+4,true),result=coreLdexp(x,c|0)
+            if(x&&Number.isFinite(x)&&(!result||!Number.isFinite(result)))put(teb+0x400,34)
+            w.push_float(result);break
+        }
         case 'frexp':{
-            let f=view.getFloat64(sp+4,true),e=0
-            if(f&&Number.isFinite(f)){
-                while(Math.abs(f)>=1){f*=0.5;e++}
-                while(Math.abs(f)<0.5){f*=2;e--}
-            }
+            const [f,e]=coreFrexp(view.getFloat64(sp+4,true))
             put(c,e);w.push_float(f);break
         }
-        case 'clearerr':if(handles.has(a))handles.get(a).eof=false;break
+        case 'clearerr':{
+            const stream=handles.get(a)
+            if(stream)stream.eof=stream.error=false
+            break
+        }
         case 'ferror':value=+!!handles.get(a)?.error;break
         case 'fputs':case 'fputc':case 'putc':{
             const bytes=s==='fputs'?guest.subarray(a,guest.indexOf(0,a)):new Uint8Array([a])
             if(b===data._iob+32||b===data._iob+64){
                 if(globalThis.BF2_TRACE)console.error('stdio',dec.decode(bytes).slice(0,384))
-            }else if(handles.get(b)?.f)fs.write(handles.get(b),bytes)
-            else{put(teb+0x400,9);value=-1;break}
+            }else if(!coreStreamWrite(fs,handles.get(b),bytes,crtError)){value=-1;break}
             value=s==='fputs'?0:a&255;break
         }
         case 'ungetc':{
@@ -1497,19 +1548,20 @@ export async function load(read,assets,options={}){
             const flags={isalpha:3,isalnum:7,isupper:1,islower:2,isxdigit:128}
             value=a<128?view.getUint16(ctype+2*a,true)&flags[s]:0;break
         }
-        case 'rewind':handles.get(a).pos=0;handles.get(a).eof=false;break
+        case 'rewind':handles.get(a).pos=0;handles.get(a).eof=handles.get(a).error=false;break
         case 'realloc':{
             if(a&&!live.get(a))throw Error('unknown realloc')
             if(b){
-                value=alloc(b)
+                value=crtAlloc(b)
+                if(!value)break
                 if(a)guest.copyWithin(value,a,a+Math.min(live.get(a),b))
             }
             release(a);break
         }
         case 'difftime':w.push_float((a|0)-(b|0));break
         case 'modf':{
-            const number=view.getFloat64(sp+4,true)
-            view.setFloat64(c,Math.trunc(number),true);w.push_float(number-Math.trunc(number));break
+            const [whole,fraction]=coreModf(view.getFloat64(sp+4,true))
+            view.setFloat64(c,whole,true);w.push_float(fraction);break
         }
         case 'GetDesktopWindow':value=0x10001;break
         case 'GetFocus':case 'GetForegroundWindow':value=focus;break
@@ -1607,14 +1659,26 @@ export async function load(read,assets,options={}){
             break
         }
         case 'feof':value=+!!handles.get(a).eof;break
-        case 'fflush':break
+        case 'fflush':{
+            if(!a){
+                for(const h of handles.values())if(h?.stream)flushFile(h)
+            }else if(a!==data._iob&&a!==data._iob+32&&a!==data._iob+64){
+                const h=handles.get(a)
+                if(h?.stream)flushFile(h)
+                else{crtError(9);value=-1}
+            }
+            break
+        }
         case 'fwrite':{
             if(!b||!c)break
             const h=handles.get(d)
             if(d===data._iob+32||d===data._iob+64){
                 if(globalThis.BF2_TRACE)console.error('stdio',dec.decode(guest.subarray(a,a+Math.min(b*c,384))))
                 value=c
-            }else{fs.write(h,guest.subarray(a,a+b*c));value=c}
+            }else if(!writable(a,b*c)){
+                if(h?.stream)h.error=true
+                crtError(22)
+            }else if(coreStreamWrite(fs,h,guest.subarray(a,a+b*c),crtError))value=c
             break
         }
         case '_errno':value=teb+0x400;break
@@ -1794,7 +1858,10 @@ export async function load(read,assets,options={}){
         case 'acos':case 'asin':case 'atan':case 'cos':case 'sin':case 'tan':
         case 'exp':case 'log':case 'sqrt':case 'ceil':case 'fabs':
             w.push_float(Math[s==='fabs'?'abs':s](view.getFloat64(sp+4,true)));break
-        case 'atof':w.push_float(parseFloat(str(a))||0);break
+        case 'atof':{
+            const x=parseFloat(str(a))
+            w.push_float(Number.isNaN(x)?0:x);break
+        }
         // The local single-player server constructs two 32-byte voice
         // objects even with voice disabled. Voice chat is unavailable offline.
         case '??0CBF2VoipServer@BF2VoipServer@@QAE@XZ':
@@ -2202,7 +2269,7 @@ export async function load(read,assets,options={}){
         case '__getmainargs':put(a,args.length);put(b,argv);put(c,envp);break
         case '__set_app_type':case '__setusermatherr':case '_ismbblead':break
         case '_onexit':callbacks.push(a);value=a;break
-        case 'calloc':value=alloc(a*b);guest.fill(0,value,value+a*b);break
+        case 'calloc':value=crtAlloc(a*b);if(value)guest.fill(0,value,value+a*b);break
         case '_initterm':
             if(b<a||b-a>0x100000||(b-a)%4)throw Error('invalid init array')
             // Build a chain of real guest RET addresses for the void initializers.
