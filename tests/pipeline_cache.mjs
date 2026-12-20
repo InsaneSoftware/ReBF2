@@ -57,14 +57,14 @@ device.createRenderPipelineAsync=desc=>new Promise(done=>{resolve=()=>done({desc
 const warm=()=>target.pipelineFor(program,state,'triangle-list',undefined,true)
 const pending=warm()
 const sync=draw()
-resolve()
 await pending
+resolve()
 assert.equal(draw(),sync)
 target.pipelineCache.clear()
 const stale=warm()
 target.pipelineCache.clear()
-resolve()
 await stale
+resolve()
 assert.equal(target.pipelineCache.size,0)
 const hot=warm()
 resolve()
@@ -75,8 +75,8 @@ target.pipelineCache.clear()
 const removed=warm()
 assert.equal(warm(),removed)
 target.pipelineCache.delete(key)
-resolve()
 await removed
+resolve()
 assert.equal(target.pipelineCache.size,0)
 let rejectPipeline
 target.gpuErrors.scoped=(_,make)=>({object:make(),checked:new Promise(resolve=>{rejectPipeline=resolve})})
