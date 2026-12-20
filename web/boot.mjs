@@ -127,7 +127,7 @@ function coreReleaseSemaphore(h,n,previous=0,view){
 function coreThreadExit(handles,id){
     for(const h of handles.values()){
         if(h?.kind==='CreateMutexA' && h.owner===id && h.locked){
-            h.locked=0
+            h.locked=h.owner=0
             h.abandoned=true
         }
     }
@@ -1098,17 +1098,20 @@ export async function load(read,assets,options={}){
     let focus=0,cursor=0,cursorCount=0
     const tls=new CoreTLS(()=>threads.id,code=>put(teb+52,code))
     const apartments=new CoreApartments()
-    function finishThread(code){
-        apartments.exit(threads.id)
-        tls.exit(threads.id)
+    function cleanupThread(id){
+        apartments.exit(id)
+        tls.exit(id)
+        strtok.exit(id)
         for(const prefix of ['ws.hostent.','ws.inet_ntoa.','crt.tm.']){
-            const key=prefix+threads.id
+            const key=prefix+id
             if(handles.has(key)){release(handles.get(key));handles.delete(key)}
         }
-        coreThreadExit(handles,threads.id)
-        threads.finish(code)
+        coreThreadExit(handles,id)
     }
     const handles=new Map(),locale=alloc(128),ctype=alloc(514)+2
+    function finishThread(code){
+        if(threads.finish(code))throw Error('invalid guest thread exit')
+    }
     const initialSeed=options.coreSeed==null?1:options.coreSeed>>>0
     let seed=initialSeed,active=alloc(4),serial=0x200
     for(let i=0;i<128;i++)view.setUint16(ctype+i*2,(i>=65&&i<=90?1:0)|(i>=97&&i<=122?2:0)|(i>=48&&i<=57?4:0)|(i===32||i>=9&&i<=13?8:0)|(i<32||i===127?32:0)|(i===32?64:0)|(/[0-9A-Fa-f]/.test(String.fromCharCode(i))?128:0)|(/[!-/:-@[-`{-~]/.test(String.fromCharCode(i))?16:0),true)
@@ -1117,7 +1120,7 @@ export async function load(read,assets,options={}){
     const cpuBytes=new Uint8Array(w.memory.buffer,w.regs(),w.cpu_bytes())
     w.enter(0,0)
     const scheduleStats=options.profile?.time?{attempts:0,kept:0,saves:0,restores:0,selfRestores:0}:undefined
-    const threads=scheduler({pid,stats:scheduleStats,cpu:cpuBytes,blank:cpuBytes.slice(),guest,teb,get,put})
+    const threads=scheduler({pid,onExit:cleanupThread,stats:scheduleStats,cpu:cpuBytes,blank:cpuBytes.slice(),guest,teb,get,put})
     let quantum=0
     const collections={live,bins,handles,libs,classes,dirs,attached,used:fs.used,
         tlsSlots:tls.slots,apartments:apartments.threads,regions:processMemory.regions,heapBlocks:processMemory.blocks}
@@ -2380,8 +2383,15 @@ export async function load(read,assets,options={}){
         case 'ExitThread':
             if(threads.id===1)throw Error('main thread exit '+a)
             finishThread(a);n=1;break
+        case 'TerminateThread':{
+            n=2
+            const error=threads.terminate(a===0xfffffffe?threads.current:handles.get(a),b)
+            if(error)put(teb+52,error)
+            else value=1
+            break
+        }
         case 'GetExitCodeThread':{
-            const task=handles.get(a)
+            const task=a===0xfffffffe?threads.current:handles.get(a)
             n=2
             if(task?.kind!=='thread'){put(teb+52,6);break}
             if(!writable(b,4)){put(teb+52,998);break}

@@ -17,7 +17,7 @@ export function compareBytes(bytes,a,b,limit,fold){
 // MSVCRT strtok stores a separate continuation for each guest thread.
 export function tokenizer(bytes){
     const cursors=new Map()
-    return function strtok(thread,ptr,separators){
+    function strtok(thread,ptr,separators){
         let pos=ptr||cursors.get(thread)
         if(!pos)return 0
         const end=bytes.indexOf(0,separators)
@@ -33,6 +33,8 @@ export function tokenizer(bytes){
         }else cursors.delete(thread)
         return start===pos?0:start
     }
+    strtok.exit=thread=>cursors.delete(thread)
+    return strtok
 }
 
 // CT_CTYPE1 returns a mask per UTF-16 code unit. The offline English UI

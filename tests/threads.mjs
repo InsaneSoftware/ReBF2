@@ -186,3 +186,37 @@ assert.throws(()=>threads.schedule(),/no runnable/)
     event.signaled=true
     assert.equal(vm.waitMany([sem,event],false,0),1)
 }
+
+// A peer ending an earlier slot must not skip the next runnable task.
+// Waiters own the thread signal even when its scheduler slot has been reused.
+{
+    const exited=[]
+    const vm=scheduler({cpu,blank:new Uint8Array(512),teb,guest,get,put,onExit:id=>exited.push(id)})
+    r[4]=0xeffff00
+    const owner=vm.create(0x402000,0,0,false)
+    const waiter=vm.create(0x403000,0,0,false)
+    const killer=vm.create(0x404000,0,0,false)
+    const next=vm.create(0x405000,0,0,false)
+    const event={kind:'CreateEventA',signaled:false}
+    vm.wait(owner,0xffffffff)
+    assert(vm.schedule()&&vm.id===owner.id)
+    vm.block(()=>{throw Error('retired socket wait was polled')},0xffffffff,258,true)
+    assert(vm.schedule()&&vm.id===waiter.id)
+    put(teb+52,1234)
+    vm.waitMany([event,owner],false,0xffffffff)
+    assert(vm.schedule()&&vm.id===killer.id)
+    assert.equal(vm.terminate(owner,42),0)
+    assert.equal(vm.terminate(owner,88),5)
+    const replacement=vm.create(0x406000,0,0,true)
+    assert.equal(replacement.top,owner.top)
+    assert(vm.schedule()&&vm.id===next.id)
+    assert.equal(vm.finish(9),0)
+    assert(vm.schedule()&&vm.id===1)
+    assert.equal(r[0],0)
+    assert(vm.schedule()&&vm.id===waiter.id)
+    assert.equal(r[0],1)
+    assert.equal(get(teb+52),1234)
+    assert.equal(owner.code,42)
+    assert.equal(vm.wait(replacement,0),258)
+    assert.deepEqual(exited,[owner.id,next.id])
+}

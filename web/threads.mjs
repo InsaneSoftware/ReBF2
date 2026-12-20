@@ -1,6 +1,6 @@
 // Cooperative guest execution at static block boundaries. All threads share the
 // guest address space, with distinct stacks, CPU images and TEB contents.
-export function scheduler({cpu,blank,guest,teb,get,put,stats,pid=1,now=()=>performance.now()}){
+export function scheduler({cpu,blank,guest,teb,get,put,stats,onExit,pid=1,now=()=>performance.now()}){
     const area=guest.subarray(teb,teb+0x4000)
     const registers=new DataView(cpu.buffer,cpu.byteOffset,cpu.byteLength)
     const main={saved:blank.slice(),local:new Uint8Array(area.length),id:1,top:0xf000000,bottom:0xee00000,kind:'thread'}
@@ -139,11 +139,32 @@ export function scheduler({cpu,blank,guest,teb,get,put,stats,pid=1,now=()=>perfo
     function waitable(object){
         return ['thread','CreateEventA','CreateMutexA','CreateSemaphoreA'].includes(object?.kind)
     }
+
+    // Complete a cooperative guest task at a dispatch boundary. A wait or an
+    // outstanding handle may still reference the signaled thread after removal.
+    function finishGuestThread(tasks,current,task,code,cleanup){
+        if(task?.kind!=='thread')return 6
+        if(task.done)return 5
+        const slot=tasks.indexOf(task)
+        if(slot<0)return 6
+        if(slot===0)return 50 // the host owns the main guest entry
+        cleanup?.(task.id)
+        task.wait=null
+        task.suspended=0
+        task.saved=task.local=null
+        task.code=code>>>0
+        task.done=true
+        // schedule() needs the current slot to choose its next peer fairly.
+        if(task!==current)tasks.splice(slot,1)
+        return 0
+    }
     // End RecompCore
     return {get id(){return current.id},get count(){return tasks.length},
         get blocked(){return !!(current.wait||current.done)},block,create,schedule,
         sleep(timeout){block(null,timeout,null)},
-        finish(code){current.done=true;current.code=code},
+        get current(){return current},
+        finish(code){return finishGuestThread(tasks,current,current,code,onExit)},
+        terminate(task,code){return finishGuestThread(tasks,current,task,code,onExit)},
         waitMany(objects,all,timeout){
             if(!objects.length||objects.length>64||!objects.every(waitable))return -1
             const test=id=>signalMany(objects,id,all)
