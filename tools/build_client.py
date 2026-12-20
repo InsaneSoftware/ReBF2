@@ -25,9 +25,11 @@ parser.add_argument('--out', type=Path, default=root/'build/web')
 parser.add_argument('-j', type=int, default=int(os.environ.get('JOBS', '4')))
 args = parser.parse_args()
 src, out = args.src.resolve(), args.out.resolve()
+core_root = None
 if (root/'tools/core_loader.py').exists():
     from core_loader import activate
-    if activate():
+    core_root = activate()
+    if core_root:
         from recompcore.runtime import x86_header
         for group_name in ('main', 'stl', 'd3dx', 'd3dx24'):
             x86_header(src/group_name/'include/x86.h')
@@ -152,6 +154,14 @@ with tempfile.TemporaryDirectory(dir=out) as tmp:
         cache.mkdir(parents=True, exist_ok=True)
         compiler = run(['em++', '--version'], check=True, capture_output=True).stdout
         inputs = sha256(compiler)
+        if core_root:
+            inputs.update((root/'tools/recompcore.rev').read_bytes())
+            for source in sorted((core_root/'recompcore').glob('*.py')):
+                inputs.update(source.name.encode())
+                inputs.update(sha256(source.read_bytes()).digest())
+        for extra in (args.layout, args.entry_hints):
+            if extra:
+                inputs.update(sha256(extra.read_bytes()).digest())
         for item in sorted(src.glob('*/include/*')):
             inputs.update(item.read_bytes())
         if (work/'x86.h').exists():
