@@ -86,6 +86,7 @@ export function scheduler({cpu,blank,guest,teb,get,put,stats,now=()=>performance
             throw Error('no runnable guest threads')
         return false
     }
+    // RecompCore: wait
     function signal(h,id){
         if(h.kind==='thread')return h.done?0:undefined
         if(h.kind==='CreateEventA'){
@@ -99,6 +100,7 @@ export function scheduler({cpu,blank,guest,teb,get,put,stats,now=()=>performance
         }
         throw Error('unexpected wait object')
     }
+    // End RecompCore
     return {get id(){return current.id},get count(){return tasks.length},
         get blocked(){return !!(current.wait||current.done)},block,create,schedule,
         sleep(timeout){block(null,timeout,null)},

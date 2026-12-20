@@ -1,3 +1,15 @@
+// RecompCore: win32
+function coreFileTime(ms) {
+    return (BigInt(ms) + 11644473600000n) * 10000n
+}
+function coreSeek32(file, distance, origin) {
+    const pos = (origin===2 ? file.f.size : origin===1 ? file.pos : 0) + (distance|0)
+    if(pos<0) throw Error('negative seek')
+    return pos
+}
+function coreDigit(c) { return +(c>=48 && c<=57) }
+function coreSpace(c) { return +(c===32 || c>=9 && c<=13) }
+// End RecompCore
 import {localJoinArgs} from './transport.mjs'
 import {isFrameLimiter} from './timing.mjs'
 import {audio,functions as audioFunctions} from './audio.mjs'
@@ -1191,8 +1203,7 @@ export async function load(read,assets,options={}){
         }
         case 'SetFilePointer':{
             const file=handles.get(a)
-            const pos=(d===2?file.f.size:d===1?file.pos:0)+(b|0)
-            if(pos<0)throw Error('negative seek')
+            const pos=coreSeek32(file,b,d)
             if(c)put(c,0)
             value=file.pos=pos;n=4;break
         }
@@ -1207,7 +1218,7 @@ export async function load(read,assets,options={}){
             const {name,attr,size,modified}=items.shift()
             guest.fill(0,b,b+(wide?592:320));put(b,attr);put(b+32,size)
             // WIN32_FIND_DATA.ftLastWriteTime counts 100 ns intervals since 1601.
-            if(modified)view.setBigUint64(b+20,(BigInt(modified)+11644473600000n)*10000n,true)
+            if(modified)view.setBigUint64(b+20,coreFileTime(modified),true)
             if(wide)for(let i=0;i<name.length;i++)view.setUint16(b+44+i*2,name.charCodeAt(i),true)
             else guest.set(new TextEncoder().encode(name),b+44)
             if(first){value=serial++;handles.set(value,items)}else value=1
@@ -1260,7 +1271,7 @@ export async function load(read,assets,options={}){
             break
         }
         case 'GetThreadTimes':case 'GetProcessTimes':
-            view.setBigUint64(b,(BigInt(Math.floor(performance.timeOrigin+start))+11644473600000n)*10000n,true)
+            view.setBigUint64(b,coreFileTime(Math.floor(performance.timeOrigin+start)),true)
             view.setBigUint64(c,0n,true);view.setBigUint64(d,0n,true)
             view.setBigUint64(arg(4),BigInt(Math.floor((performance.now()-start)*10000)),true)
             value=1;n=5;break
@@ -1585,8 +1596,8 @@ export async function load(read,assets,options={}){
         }
         case 'setlocale':value=!b||str(b)==='C'?text('C'):0;break
         case '__iob_func':value=data._iob;break
-        case 'isdigit':value=+(a>=48&&a<=57);break
-        case 'isspace':value=+(a===32||a>=9&&a<=13);break
+        case 'isdigit':value=coreDigit(a);break
+        case 'isspace':value=coreSpace(a);break
         case 'atoi':case 'atol':value=parseInt(str(a),10)||0;break
         case 'strchr':case 'strrchr':value=findByte(guest,a,b,s==='strrchr');break
         case 'strtok':value=strtok(threads.id,a,b);break
@@ -1608,7 +1619,7 @@ export async function load(read,assets,options={}){
         case '??_V@YAXPAX@Z':release(a);break
         case '_lock':case '_unlock':break
         case 'GetSystemTimeAsFileTime':
-            view.setBigUint64(a,(BigInt(Date.now())+11644473600000n)*10000n,true);n=1;break
+            view.setBigUint64(a,coreFileTime(Date.now()),true);n=1;break
         case 'InitializeCriticalSection':
             guest.fill(0,a,a+24);put(a+4,-1);n=1;break
         case 'DeleteCriticalSection':n=1;break
