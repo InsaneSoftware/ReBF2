@@ -98,7 +98,7 @@ def verify(report,work,scene,seed,build):
     return evidence
 
 
-def run(web,scene,seed,build,*,observe_calls=None):
+def run(web,scene,seed,build,*,observe_calls=None,observe_input=None,sync_input=False):
     if scene not in ROUTES or type(seed) is not int or not 0<=seed<=0xffffffff:
         raise ValueError('unsupported offline scenario or seed')
     if digest(web/'bf2fx.wasm')!=build:
@@ -111,6 +111,14 @@ def run(web,scene,seed,build,*,observe_calls=None):
         for path in (ROOT/'tools').glob('*.mjs'):
             shutil.copyfile(path,work/'tools'/path.name)
         shutil.copytree(ROOT/'web',work/'web')
+        if sync_input:
+            if scene!='return-menu' or not observe_input:
+                raise ValueError('synchronized input requires a traced menu round')
+            from scene_input import synchronize
+            synchronize(work)
+        if observe_input:
+            from scene_input import instrument
+            instrument(work/'web')
         env={k:v for k,v in os.environ.items() if not k.startswith('BF2_') or k=='BF2_GAME'}
         env.update(BF2_WEB_ROOT=str(web),BF2_D3DX='1',BF2_MAP_CACHE='0',TMPDIR=tmp,
                    BF2_CORE_SEED=str(seed),BF2_FUNCTIONAL='1',
@@ -152,6 +160,10 @@ def run(web,scene,seed,build,*,observe_calls=None):
         result=verify(report,work,scene,seed,build)
         if observe_calls:
             observe_calls(dict(cold=report['beforeReload']['calls'],warm=report['calls']))
+        if observe_input:
+            for mode,row in [('cold',report['beforeReload']),('warm',report)]:
+                exe=row['records'][-1]
+                observe_input(mode,exe['inputTrace'],exe['input']['keyboard'])
         return result
 
 
