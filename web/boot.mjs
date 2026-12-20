@@ -1109,7 +1109,8 @@ export async function load(read,assets,options={}){
         threads.finish(code)
     }
     const handles=new Map(),locale=alloc(128),ctype=alloc(514)+2
-    let seed=options.coreSeed==null?1:options.coreSeed>>>0,active=alloc(4),serial=0x200
+    const initialSeed=options.coreSeed==null?1:options.coreSeed>>>0
+    let seed=initialSeed,active=alloc(4),serial=0x200
     for(let i=0;i<128;i++)view.setUint16(ctype+i*2,(i>=65&&i<=90?1:0)|(i>=97&&i<=122?2:0)|(i>=48&&i<=57?4:0)|(i===32||i>=9&&i<=13?8:0)|(i<32||i===127?32:0)|(i===32?64:0)|(/[0-9A-Fa-f]/.test(String.fromCharCode(i))?128:0)|(/[!-/:-@[-`{-~]/.test(String.fromCharCode(i))?16:0),true)
     // Node-only diagnostic checkpoint at the first root factory call. No Wasm
     // code, function table or host pointers are restored from the snapshot.
@@ -2806,6 +2807,7 @@ export async function load(read,assets,options={}){
                 target===0?'null':'outside translated modules'
         }
         if(reason==='guest fault 6'||(options.entryDiagnostics&&!['returned','exit','frame limit'].includes(rec.reason))){
+            rec.seed=initialSeed
             // Keep only bounded candidate return addresses, never raw guest data.
             rec.callers=[]
             for(let i=0;i<64&&rec.callers.length<16&&r[4]+4*i+4<=guest.length;i++){
@@ -2855,6 +2857,7 @@ export async function load(read,assets,options={}){
         return {reuses:w.dispatch_reuses()-(start?.reuses??0),misses:w.dispatch_misses()-(start?.misses??0)}
     }
     return {receive,resume,execute,records,calls,measure,profileFrame,frameCap,clockReads,dispatchStats,
+        initialSeed,
         // BF2 hides and clears the Win32 cursor when switching to relative input.
         mapDetached:()=>moduleEvents.some(([op,dll])=>op==="detach"&&dll==="aidll.dll"),
         wantsPointerLock:()=>cursorCount<0&&!cursor,

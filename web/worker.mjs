@@ -399,6 +399,7 @@ try {
         if(entryDiagnostics&&path===(d3dx?'bf2fx.wasm':'bf2.wasm'))await fingerprint(bytes)
         return bytes
     },{list,read,effects},runtimeOptions)
+    if(entryDiagnostics)startup.guestSeed=vm.initialSeed
     let audioRate=0
     let hosting=false
     self.onmessage=({data})=>{

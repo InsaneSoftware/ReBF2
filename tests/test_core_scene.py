@@ -13,7 +13,7 @@ class SceneTest(unittest.TestCase):
         exe=dict(reason='frame limit',attached=['swiffplayer.dll'],audio=dict(plays=1,signalBuffers=1,errors=0),
                  omanFiles=['levels/gulf_of_oman/client.zip'],
                  moduleEvents=[['attach','aidll.dll'],['detach','aidll.dll']])
-        row=dict(startup=dict(sha='build'),gpu=dict(errors=[],stats=dict(shaderTranslationFailures=0)),
+        row=dict(startup=dict(sha='build',guestSeed=1),gpu=dict(errors=[],stats=dict(shaderTranslationFailures=0)),
                  records=[dict(reason='returned')]*3+[exe],calls={'USER32.dll!DispatchMessageA':1},
                  actions=[dict(type='mousedown',position=[84,343]),dict(type='mousemove',dx=45,dy=0,number=305),
                           dict(type='keydown',code='KeyW',number=351),
@@ -23,6 +23,14 @@ class SceneTest(unittest.TestCase):
 
     def replay(self):
         return verify(self.report,Path.cwd(),'return-menu',1,'build')
+
+    def test_observed_seed(self):
+        for row in (self.report['beforeReload'],self.report):
+            for bad in (0,True,None):
+                row['startup']['guestSeed']=bad
+                with self.assertRaisesRegex(ValueError,'seed mismatch'):
+                    self.replay()
+            row['startup']['guestSeed']=1
 
     def test_history(self):
         self.assertEqual([r['state'] for r in self.replay()],ROUTE*2)

@@ -9,6 +9,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+from bf_routes import ROUTES
 
 from common import BASE, LOCK, ROOT, module
 from lift import emit, kit, translator
@@ -155,7 +156,7 @@ def main():
     parser.add_argument('--wasm-sha256')
     parser.add_argument('--scenario',default='startup')
     parser.add_argument('--step',type=int,default=0)
-    parser.add_argument('--seed',type=int,default=0)
+    parser.add_argument('--seed',type=int,help='expected seed (defaults to the observed guest seed)')
     parser.add_argument('--diagnostics',type=Path,help='deduplicated fault directory outside staging')
     parser.add_argument('--out',required=True,type=Path)
     parser.add_argument('--link',action='store_true')
@@ -168,6 +169,10 @@ def main():
         parser.error('specify both --browser-runner and --release-root')
     if args.release_root and (not args.link or args.fixture):
         parser.error('only a linked, observed fault may be published')
+    if args.release_root and (args.scenario not in ROUTES
+                              or args.seed is not None and not 0<=args.seed<=0xffffffff
+                              or not 0<=args.step<len(ROUTES[args.scenario])):
+        parser.error('unsupported replay scenario, checkpoint or seed')
     out = args.out.resolve()
     cache = (args.object_cache or ROOT/'build/recovery-objects').resolve()
     if args.object_cache and not args.link:
@@ -196,7 +201,12 @@ def main():
         record = json.loads(args.probe.read_text())['records'][-1]
         if args.release_root and record.get('build')!=args.wasm_sha256:
             raise ValueError('publication requires a matching Worker build observation')
-        fault = probe_stop(record,args.wasm_sha256,args.scenario,args.step,args.seed)
+        if args.release_root and 'seed' not in record:
+            raise ValueError('publication requires the observed guest seed')
+        seed=record.get('seed',0) if args.seed is None else args.seed
+        if type(seed) is not int or not 0<=seed<=0xffffffff:
+            raise ValueError('invalid observed guest seed')
+        fault = probe_stop(record,args.wasm_sha256,args.scenario,args.step,seed)
         if args.diagnostics:
             record_fault(args.diagnostics,fault)
         if fault.category!='candidate' or fault.module not in BASE:
@@ -219,6 +229,8 @@ def main():
         if fault:
             result['observation']=asdict(fault)
             result['inherited']=inherited
+            if args.release_root:
+                result['routes']=ROUTES
         if args.link:
             if args.probe and digest(base)!=fault.build:
                 raise ValueError('loaded Wasm changed while staging')
@@ -242,7 +254,7 @@ assert.deepEqual(abi(process.argv[1]),abi(process.argv[2]))
             from recompcore.candidate import browser_runner, promote
             release = promote(folder,args.release_root,ROOT/'build/web/bf2fx.wasm',
                 'web/bf2fx.wasm',['web/codec.wasm','web/vertex.wasm','src/manifest.json',str(Path('src')/TABLE)],
-                ['menu','loading','deployment','battle','return-menu'],
+                list(ROUTES),
                 browser_runner(args.browser_runner,timeout=1860))
             print(len(entries),'entries verified',release)
         else:

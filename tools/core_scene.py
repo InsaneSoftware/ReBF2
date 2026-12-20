@@ -12,8 +12,7 @@ from collections import deque
 import tempfile
 
 ROOT=Path(__file__).resolve().parents[1]
-ROUTE='menu maps selection loading joined selected spawn turn move disconnect returned'.split()
-END={'menu':'selection','loading':'loading','deployment':'selected','battle':'move','return-menu':'returned'}
+from bf_routes import ROUTE, ROUTES
 FIRST='09ed36378a98a3a3d5fa27efa671b7761bb07bdfc495e44fd4424f5c8a1a7981'
 
 
@@ -29,6 +28,9 @@ def verify(report,work,scene,seed,build):
     for i,(mode,row) in enumerate([('cold',report['beforeReload']),('warm',report)]):
         if row['startup']['sha']!=build or row['gpu']['errors'] or row['gpu']['stats']['shaderTranslationFailures']:
             raise ValueError('loaded module or GPU validation mismatch')
+        actual=row['startup'].get('guestSeed')
+        if type(actual) is not int or actual!=seed:
+            raise ValueError('guest seed mismatch')
         reasons=[r['reason'] for r in row['records']]
         if reasons!=['returned']*3+['frame limit']:
             raise RuntimeError(reasons)
@@ -45,7 +47,7 @@ def verify(report,work,scene,seed,build):
             if len(runs)!=2 or runs[i]['ended'] is not True:
                 raise ValueError('incomplete scene')
             history=runs[i]['history']
-            if [x['state'] for x in history]!=ROUTE[:ROUTE.index(END[scene])+1]:
+            if [x['state'] for x in history]!=ROUTES[scene]:
                 raise ValueError('unexpected scene order')
             previous=0
             for frame in history:
@@ -88,7 +90,7 @@ def verify(report,work,scene,seed,build):
                 if events!=(['attach','detach'] if scene=='return-menu' else ['attach']):
                     raise ValueError(('unexpected map lifecycle',mode,events))
         for index,step in enumerate(history):
-            evidence.append(dict(browser=True,passed=True,build=build,seed=seed,scene=scene,
+            evidence.append(dict(browser=True,passed=True,build=build,seed=actual,scene=scene,
                                  mode=mode,index=index,state=step['state'],hash=step['hash']))
         if scene in ('battle','return-menu'):
             # The audio counters cover the whole route, not the final frame.
@@ -97,7 +99,7 @@ def verify(report,work,scene,seed,build):
 
 
 def run(web,scene,seed,build,*,observe_calls=None):
-    if scene not in (*END,'startup') or type(seed) is not int or not 0<=seed<=0xffffffff:
+    if scene not in ROUTES or type(seed) is not int or not 0<=seed<=0xffffffff:
         raise ValueError('unsupported offline scenario or seed')
     if digest(web/'bf2fx.wasm')!=build:
         raise ValueError('stale scene request')
