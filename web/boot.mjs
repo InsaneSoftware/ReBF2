@@ -699,7 +699,7 @@ export async function load(read,assets,options={}){
         threads.finish(code)
     }
     const handles=new Map(),locale=alloc(128),ctype=alloc(514)+2
-    let seed=1,active=alloc(4),serial=0x200
+    let seed=options.coreSeed==null?1:options.coreSeed>>>0,active=alloc(4),serial=0x200
     for(let i=0;i<128;i++)view.setUint16(ctype+i*2,(i>=65&&i<=90?1:0)|(i>=97&&i<=122?2:0)|(i>=48&&i<=57?4:0)|(i===32||i>=9&&i<=13?8:0)|(i<32||i===127?32:0)|(i===32?64:0)|(/[0-9A-Fa-f]/.test(String.fromCharCode(i))?128:0)|(/[!-/:-@[-`{-~]/.test(String.fromCharCode(i))?16:0),true)
     // Node-only diagnostic checkpoint at the first root factory call. No Wasm
     // code, function table or host pointers are restored from the snapshot.

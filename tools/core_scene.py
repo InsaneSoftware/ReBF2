@@ -1,0 +1,119 @@
+"""Trusted offline candidate runner. Read a single RecompCore scene request on stdin."""
+import hashlib
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+from collections import deque
+import tempfile
+
+ROOT=Path(__file__).resolve().parents[1]
+ROUTE='menu maps selection loading joined selected spawn turn move disconnect returned'.split()
+END={'menu':'selection','loading':'loading','deployment':'selected','battle':'move','return-menu':'returned'}
+FIRST='09ed36378a98a3a3d5fa27efa671b7761bb07bdfc495e44fd4424f5c8a1a7981'
+
+
+def digest(path):
+    with path.open('rb') as f:
+        return hashlib.file_digest(f,'sha256').hexdigest()
+
+
+def verify(report,work,scene,seed,build):
+    if 'beforeReload' not in report:
+        raise RuntimeError('cold session terminated: '+str([r['reason'] for r in report.get('records',[])]))
+    evidence=[]
+    for i,(mode,row) in enumerate([('cold',report['beforeReload']),('warm',report)]):
+        if row['startup']['sha']!=build or row['gpu']['errors'] or row['gpu']['stats']['shaderTranslationFailures']:
+            raise ValueError('loaded module or GPU validation mismatch')
+        reasons=[r['reason'] for r in row['records']]
+        if reasons!=['returned']*3+['frame limit']:
+            raise RuntimeError(reasons)
+        if scene=='startup':
+            frame,=row['frames']
+            path=(work/row['directory']/'000000.rgba').resolve()
+            if (not path.is_relative_to(work) or (frame['width'],frame['height'])!=(800,600)
+                    or path.stat().st_size!=800*600*4 or digest(path)!=frame['sha256']
+                    or frame['sha256']!=FIRST):
+                raise ValueError('invalid first frame')
+            history=[dict(state='startup',hash=FIRST)]
+        else:
+            runs=report['coreRuns']
+            if len(runs)!=2 or not runs[i]['ended']:
+                raise ValueError('incomplete scene')
+            history=runs[i]['history']
+            if [x['state'] for x in history]!=ROUTE[:ROUTE.index(END[scene])+1]:
+                raise ValueError('unexpected scene order')
+            exe=row['records'][-1]
+            if ('swiffplayer.dll' not in exe['attached'] or not row['calls'].get('USER32.dll!DispatchMessageA')
+                    or not any(a['type']=='mousedown' and abs(a['position'][1]-343)<9 for a in row['actions'])):
+                raise ValueError('missing menu input')
+            if scene!='menu':
+                if not any('/gulf_of_oman/' in p for p in exe['omanFiles']):
+                    raise ValueError('missing level files')
+            if scene in ('battle','return-menu'):
+                if not row['offlineAudio']['nonzero'] or not exe['audio']['plays']:
+                    raise ValueError(('no audio activity',mode,row['offlineAudio'],exe['audio']))
+                states={x['state']:x for x in history}
+                if len({states[k]['hash'] for k in ('spawn','turn','move')})!=3:
+                    raise ValueError('static gameplay')
+                for kind in ('keydown','keyup'):
+                    if not any(a['type']==kind and a.get('code')=='KeyW' and
+                               states['turn']['number']<=a['number']<=states['move']['number'] for a in row['actions']):
+                        raise ValueError('missing movement')
+                events=[op for op,dll in exe['moduleEvents'] if dll=='aidll.dll']
+                if events!=(['attach','detach'] if scene=='return-menu' else ['attach']):
+                    raise ValueError(('unexpected map lifecycle',mode,events))
+        for index,step in enumerate(history):
+            evidence.append(dict(browser=True,passed=True,build=build,seed=seed,scene=scene,
+                                 mode=mode,index=index,state=step['state'],hash=step['hash']))
+    return evidence
+
+
+def run(web,scene,seed,build):
+    if scene not in (*END,'startup') or type(seed) is not int or not 0<=seed<=0xffffffff:
+        raise ValueError('unsupported offline scenario or seed')
+    if digest(web/'bf2fx.wasm')!=build:
+        raise ValueError('stale scene request')
+    with tempfile.TemporaryDirectory(prefix='bf2-scene-') as tmp:
+        work=Path(tmp).resolve()
+        (work/'build').mkdir()
+        (work/'tools').mkdir()
+        (work/'tools/vendor').symlink_to(ROOT/'tools/vendor')
+        for path in (ROOT/'tools').glob('*.mjs'):
+            shutil.copyfile(path,work/'tools'/path.name)
+        shutil.copytree(ROOT/'web',work/'web')
+        env={k:v for k,v in os.environ.items() if not k.startswith('BF2_') or k=='BF2_GAME'}
+        env.update(BF2_WEB_ROOT=str(web),BF2_D3DX='1',BF2_MAP_CACHE='0',TMPDIR=tmp,
+                   BF2_CORE_SEED=str(seed),BF2_FUNCTIONAL='1',
+                   BF2_TIMEOUT_MS='260000' if scene in ('menu','startup') else '1800000')
+        command=['node','tools/browser.mjs','--entry-diagnostics','--reload']
+        if scene=='startup':
+            env.update(BF2_FRAMES='1')
+        else:
+            command+=['--account','--offline-audio']
+            env.update(BF2_CORE_SCENE=scene,
+                       BF2_CLICKS='[[320,185],[530,414]]',BF2_RELOAD_CLICKS='[[320,185],[530,414]]')
+        tail=deque(maxlen=6)
+        with tempfile.TemporaryFile(mode='w+') as out:
+            with subprocess.Popen(command,env=env,cwd=work,stdout=out,stderr=subprocess.PIPE,
+                                  text=True,errors='replace') as child:
+                for line in child.stderr:
+                    if line.startswith(('CORE_SCENE ','CORE_WAIT ')):
+                        print(line.strip(),file=sys.stderr,flush=True)
+                    else:
+                        tail.append(line[-300:])
+            out.seek(0)
+            text=out.read()
+        if not text:
+            raise RuntimeError('No browser result '+''.join(tail))
+        report=json.loads(text)
+        if child.returncode or report.get('error'):
+            raise RuntimeError(report.get('error') or ''.join(tail))
+        return verify(report,work,scene,seed,build)
+
+
+if __name__=='__main__':
+    request=json.load(sys.stdin)
+    print(json.dumps(run(Path(request['stage'])/'web',request['scene'],request['seed'],request['build'])))

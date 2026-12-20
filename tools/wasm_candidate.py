@@ -187,7 +187,7 @@ assert.deepEqual(abi(process.argv[1]),abi(process.argv[2]))
             release = promote(folder,args.release_root,ROOT/'build/web/bf2fx.wasm',
                 'web/bf2fx.wasm',['web/codec.wasm','web/vertex.wasm','src/manifest.json',str(Path('src')/TABLE)],
                 ['menu','loading','deployment','battle','return-menu'],
-                browser_runner(args.browser_runner))
+                browser_runner(args.browser_runner,timeout=1860))
             print(len(entries),'entries verified',release)
         else:
             folder.rename(out)

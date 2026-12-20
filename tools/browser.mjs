@@ -8,7 +8,6 @@ import {storage,cacheKey,serveEffects} from './effect_cache.mjs'
 import {workerSampler} from './worker_sampler.mjs'
 import {startupRanges,scriptRanges} from '../web/asset_cache.mjs'
 import {optionNames} from '../web/profiles.mjs'
-import {output} from '../web/audio.mjs'
 import {omanControl} from './oman_control.mjs'
 import {tabCandidate as candidate} from '../web/internet_tab.mjs'
 import {menuInput,canvasPointer,captureMouse} from './menu_input.mjs'
@@ -49,7 +48,13 @@ const mapTest=process.argv.includes('--map-test')?omanControl():null
 if(mapTest&&(interactive||omanTest||process.env.BF2_D3DX!=='1'||!process.argv.includes('--account')))
     throw Error('Use BF2_D3DX=1 node tools/browser.mjs --account --map-test')
 let mapStart
-const control=!!mapTest||!!omanTest||process.argv.includes('--control')
+const coreRoute=process.env.BF2_CORE_SCENE
+const coreRuns=[]
+const coreSeed=process.env.BF2_CORE_SEED===undefined?null:Number(process.env.BF2_CORE_SEED)
+if(coreRoute&&(interactive||benchmark||mapTest||omanTest||!Number.isSafeInteger(coreSeed)))
+    throw Error('invalid offline scene mode')
+const createRoute=coreRoute?(await import('./core_scene.mjs')).coreScene:null
+const control=!!coreRoute||!!mapTest||!!omanTest||process.argv.includes('--control')
 const samples=[]
 const timeoutMs=Number(process.env.BF2_TIMEOUT_MS||(interactive?14400000:omanTest?7200000:process.env.BF2_D3DX==='1'?900000:300000))
 if(!Number.isSafeInteger(timeoutMs)||timeoutMs<1000||timeoutMs>86400000)throw Error('invalid timeout')
@@ -92,7 +97,7 @@ let chrome,launchTime,firstFrameMs
 // Sample this test Chrome process tree only. Shared pages can be counted twice.
 const memory={peakTreeRSSKiB:0,samples:0,intervalMs:1000}
 function sample(){
-    if(process.platform==='win32')return
+    if(process.env.BF2_FUNCTIONAL==='1'||process.platform==='win32')return
     try{
         const rows=execFileSync('ps',['-Ao','pid=,ppid=,rss='],{encoding:'utf8',stdio:['ignore','pipe','ignore']})
             .trim().split('\n').map(line=>line.trim().split(/\s+/).map(Number))
@@ -186,7 +191,7 @@ const server=createServer(async(req,res)=>{
         const localRoom=${JSON.stringify(room)}
         const restore=JSON.parse(sessionStorage.getItem('returnToList'))
         sessionStorage.removeItem('returnToList')
-        const audioOut=(${output.toString()})()
+        const audioOut=(await import('./audio.mjs')).output()
         let context
         await launch(null,null)
         // BF2 reads +joinServer at boot. Keep the compiled code, never the guest
@@ -262,7 +267,7 @@ const server=createServer(async(req,res)=>{
             await (await import('./desktop.mjs')).askInstallationValue():null
         if(joining)progress('Checking server directory')
         const canvas=view.transferControlToOffscreen()
-        w.postMessage({canvas,engineModule,installationValue,entryDiagnostics:${process.argv.includes('--entry-diagnostics')},mapTest:${!!mapTest},missingPreviews:${JSON.stringify(previews?.missing||[])},desktop:${interactive},room:localRoom||visitor||joining,netTrace:${process.argv.includes('--net-trace')},useEffects:${!!effects},prefetch:${process.env.BF2_PREFETCH!=='0'},threadedGPU:${threadedGPU},play:${interactive},benchmark:${benchmark},profileClock:${profileClock},sampleWorker:${sampleWorker},splitLoading:${process.argv.includes('--split-loading')},profileCPU:${process.argv.includes('--profile-cpu')},profileTime:${costProfile||process.argv.includes('--profile-time')},costProfile:${costProfile},sceneCapture:${sceneCapture},continueAfterCapture:${spawnTest},audioEnabled:${offlineAudio||process.argv.includes('--audio')},longRun:${interactive||control},control:${control},oman:${process.argv.includes('--oman')},beforeReload:${reloadTest}&&!previous,account:${!!omanTest||process.argv.includes('--account')},frameLimit:${frameLimit},d3dx:${process.env.BF2_D3DX==='1'},replayMode:${replay},smoke:${process.argv.includes('--gpu-test')}},installationValue?[canvas,installationValue.buffer]:[canvas])
+        w.postMessage({canvas,engineModule,installationValue,coreSeed:${coreSeed},entryDiagnostics:${process.argv.includes('--entry-diagnostics')},mapTest:${!!mapTest},missingPreviews:${JSON.stringify(previews?.missing||[])},desktop:${interactive},room:localRoom||visitor||joining,netTrace:${process.argv.includes('--net-trace')},useEffects:${!!effects},prefetch:${process.env.BF2_PREFETCH!=='0'},threadedGPU:${threadedGPU},play:${interactive},benchmark:${benchmark},profileClock:${profileClock},sampleWorker:${sampleWorker},splitLoading:${process.argv.includes('--split-loading')},profileCPU:${process.argv.includes('--profile-cpu')},profileTime:${costProfile||process.argv.includes('--profile-time')},costProfile:${costProfile},sceneCapture:${sceneCapture},continueAfterCapture:${spawnTest},audioEnabled:${offlineAudio||process.argv.includes('--audio')},longRun:${interactive||control},control:${control},oman:${process.argv.includes('--oman')},beforeReload:${reloadTest}&&!previous,account:${!!omanTest||process.argv.includes('--account')},frameLimit:${frameLimit},d3dx:${process.env.BF2_D3DX==='1'},replayMode:${replay},smoke:${process.argv.includes('--gpu-test')}},installationValue?[canvas,installationValue.buffer]:[canvas])
         const targets=previous?${JSON.stringify(afterClicks)}:${JSON.stringify(clicks)}
         const script=(${menuInput.toString()})(view,targets)
         function frame(data){
@@ -279,7 +284,7 @@ const server=createServer(async(req,res)=>{
             local?.stop()
             if(offline){render();data.offlineAudio=await rendered}
             if(script.actions.length)data.actions=script.actions
-            if(${reloadTest}&&!previous&&!data.error&&(data.frames?.length||data.gpu?.stats?.presents)){
+            if(${reloadTest}&&!previous&&!data.error&&(!${!!coreRoute}||data.records?.at(-1)?.reason==="frame limit")&&(data.frames?.length||data.gpu?.stats?.presents)){
                 sessionStorage.setItem('startup',JSON.stringify(data))
                 location.reload()
                 return
@@ -393,6 +398,7 @@ const server=createServer(async(req,res)=>{
         for await(const data of req)body+=data
         res.end()
         const result=JSON.parse(body)
+        if(coreRoute)result.coreRuns=coreRuns.map(run=>({history:run.history,ended:run.ended}))
         if(interactive&&result.error){
             console.error('BF2 stopped',result.error)
             return
@@ -447,6 +453,17 @@ const server=createServer(async(req,res)=>{
             const data=[]
             for await(const part of req)data.push(part)
             const pixels=Buffer.concat(data)
+            if(coreRoute){
+                const number=Number(req.headers['x-frame'])
+                if(!coreRuns.length||coreRuns.at(-1).ended)coreRuns.push(createRoute(coreRoute))
+                if(coreRuns.length>2)throw Error('unexpected extra scene run')
+                const run=coreRuns.at(-1)
+                const reply=run.next(pixels,number,Number(req.headers['x-draws']))
+                const step=run.history.at(-1)
+                if(step?.number===number)console.error('CORE_SCENE',coreRuns.length,step.state,number,step.hash)
+                else if(number%300===0)console.error('CORE_WAIT',coreRuns.length,step?.state,number)
+                return res.end(JSON.stringify(reply))
+            }
             if(!mapTest){
                 writeFileSync(frames+'/latest.tmp',pixels)
                 renameSync(frames+'/latest.tmp',frames+'/latest.rgba')
