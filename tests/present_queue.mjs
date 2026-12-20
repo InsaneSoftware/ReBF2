@@ -33,3 +33,16 @@ jobs[3].reject(Error('GPU failed'))
 await assert.rejects(queue.submit(),/GPU failed/)
 jobs[4].reject(Error('last failure'))
 await assert.rejects(queue.drain(),/last failure/)
+
+// A drain waiting on the old tail must not issue a new-generation checkpoint.
+const tail=Promise.withResolvers()
+let checks=0
+const ex={readbackGeneration:0,checkpointIdle(){checks++;return tail.promise}}
+const old=presentQueue(ex)
+await old.submit()
+const draining=old.drain()
+ex.readbackGeneration++
+tail.resolve()
+await assert.rejects(draining,/closed or lost/)
+assert.equal(checks,1)
+assert.throws(()=>old.submit(),/closed or lost/)

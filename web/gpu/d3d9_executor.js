@@ -1823,17 +1823,18 @@ fn d9_ps_main() -> @location(0) vec4<f32> {
         }
 
         async checkpointIdle() {
-            await this.work;
+            // The work chain itself may stall before any map has started.
             const generation = this.readbackGeneration;
-            while (generation === this.readbackGeneration && this.pendingReadbacks.size) {
-                let cancel;
-                const retired = new Promise(resolve => { cancel = resolve; });
-                this.readbackCancels.add(cancel);
-                try {
+            let cancel;
+            const retired = new Promise(resolve => { cancel = resolve; });
+            this.readbackCancels.add(cancel);
+            try {
+                await Promise.race([this.work, retired]);
+                while (generation === this.readbackGeneration && this.pendingReadbacks.size) {
                     await Promise.race([Promise.all(this.pendingReadbacks), retired]);
-                } finally {
-                    this.readbackCancels.delete(cancel);
                 }
+            } finally {
+                this.readbackCancels.delete(cancel);
             }
         }
 

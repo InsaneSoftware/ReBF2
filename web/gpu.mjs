@@ -97,8 +97,13 @@ export function stateEncoder(protocol){
 // frame's queries. A real surface readback still suspends the guest at the
 // original command. Never reuse or synthesize a query result.
 export function presentQueue(executor){
+    const generation=executor.readbackGeneration
+    function check(){
+        if(executor.readbackGeneration!==generation)throw Error('GPU device closed or lost')
+    }
     let last
     function submit(){
+        check()
         const previous=last
         last=executor.checkpointIdle()
         // Observe rejection immediately, then propagate it at the next
@@ -110,7 +115,9 @@ export function presentQueue(executor){
         const tail=last
         last=undefined
         await tail
+        check()
         await executor.checkpointIdle()
+        check()
     }
     return {submit,drain,get inFlight(){return !!last}}
 }
@@ -327,7 +334,7 @@ export async function initialize(canvas,capture,onDeviceState){
         }
     }
     const errors=[]
-    let queue,pending,pendingName,generation=-1,lost=false,needsCreate=false
+    let deviceEvents,queue,pending,pendingName,generation=-1,lost=false,needsCreate=false
     const hosts=globalThis.V86GPUHost
     const host=hosts.acquireExclusive(canvas,{recoverDevice:true})
     const executor=new BF2Executor(canvas,{host,useShaderWorker:false,onDeviceReady(current){
@@ -338,10 +345,17 @@ export async function initialize(canvas,capture,onDeviceState){
         needsCreate=++generation>0
         if(needsCreate)onDeviceState?.({generation,lost})
         if(!capture)void startWarmup(current)
-        device.addEventListener('uncapturederror',e=>errors.push(e.error.message))
+        deviceEvents?.abort()
+        deviceEvents=new AbortController()
+        device.addEventListener('uncapturederror',e=>errors.push(e.error.message),{signal:deviceEvents.signal})
         device.lost.then(info=>{
             if(current.destroyed||current.device!==device)return
             lost=true
+            deviceEvents.abort()
+            // Adapter replacement may fail or never finish. Release guest waits now.
+            current.retireDevice()
+            current.adapter=current.gpuErrors=null
+            queue=undefined
             onDeviceState?.({generation,lost})
             if(info.reason!=='destroyed')errors.push('device lost '+info.reason+' '+info.message)
         })
@@ -350,6 +364,7 @@ export async function initialize(canvas,capture,onDeviceState){
     function close(){
         if(executor.destroyed)return
         executor.destroyed=true
+        deviceEvents?.abort()
         executor.detachLossHandler?.()
         try{
             executor.retireDevice()
@@ -394,13 +409,21 @@ export async function initialize(canvas,capture,onDeviceState){
         if(!color||fields.enable_auto_depth_stencil&&!state.depthTexture)throw Error('missing render target')
         surfaces.push({id,width:color.width,height:color.height,color:color.format,depth:state.depthTexture?.format})
     }
-    async function verify(){
+    function drain(){
         ensureOpen()
-        const {device,pipelineCache}=executor
         const current=queue
-        await pipelineCache.waitForDevice(device,()=>current.drain())
+        return executor.pipelineCache.waitForDevice(executor.device,()=>current.drain())
+    }
+    async function verify(){
+        const {device,pipelineCache}=executor
+        await drain()
         await pipelineCache.waitForDevice(device,()=>device.queue.onSubmittedWorkDone())
-        const error=await pipelineCache.waitForDevice(device,()=>device.popErrorScope())
+        const error=await pipelineCache.waitForDevice(device,()=>{
+            // Keep the next validation interval open while the result is pending.
+            const checked=device.popErrorScope()
+            device.pushErrorScope('validation')
+            return checked
+        })
         if(executor.device!==device||lost)throw Error('D9WG device lost')
         if(error)errors.push(error.message)
         const {shadersTranslated,shaderTranslationFailures,drawCalls,indexedDrawCalls,presents}=executor.stats
@@ -411,7 +434,7 @@ export async function initialize(canvas,capture,onDeviceState){
                 uniformSlotReuses:executor.stats.uniformSlotReuses,
                 programCacheHits:executor.stats.programCacheHits,programBuilds:executor.stats.programBuilds}}
     }
-    return {create,command,accept,verify,executor,errors,close,drain:()=>{ensureOpen();return queue.drain()},capturing:!!capture,
+    return {create,command,accept,verify,executor,errors,close,drain,capturing:!!capture,
         get generation(){return generation},
         get lost(){return lost},
         get needsCreate(){return needsCreate},

@@ -61,3 +61,21 @@ assert.equal(ex.writeQueryResponse(current,11,456,1,metadata),true)
 assert.equal(ex.writeQueryResponse(current,11,456,1,metadata),false)
 ex.retireDevice()
 assert.deepEqual(sent,[[10,2],[20,2],[11,1]])
+
+// A device can retire before the checkpoint even reaches its readbacks.
+const delayed=new D3D9WebGPUExecutor({}, {})
+const work=Promise.withResolvers()
+delayed.work=work.promise
+const checkpoint=delayed.checkpointIdle()
+delayed.retireDevice()
+const fresh=Promise.withResolvers()
+delayed.trackReadback(fresh.promise)
+await checkpoint
+assert.equal(delayed.readbackCancels.size,0)
+work.resolve()
+await Promise.resolve()
+assert.equal(delayed.readbackCancels.size,0)
+assert.equal(delayed.pendingReadbacks.size,1)
+fresh.resolve()
+await delayed.checkpointIdle()
+assert.equal(delayed.pendingReadbacks.size,0)
