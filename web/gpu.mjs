@@ -225,9 +225,16 @@ class CoreVariants {
             if(this.retired||this.epoch!==this.cache.epoch||!raw || raw.length>65536)return
             const {version,rows}=JSON.parse(raw)
             if(version!==this.version || !Array.isArray(rows))return
-            this.hints=rows.slice(0,128).filter(row=>Array.isArray(row)&&row.length===3&&
-                typeof row[0]==='string'&&typeof row[1]==='string'&&Number.isSafeInteger(row[2])&&row[2]>0)
-                .sort((a,b)=>b[2]-a[2])
+            const seen=new Set()
+            if(rows.length>128)return
+            for(const row of rows){
+                if(!Array.isArray(row)||row.length!==3)return
+                const [id,key,n]=row
+                if(typeof id!=='string'||!/^[0-9a-f]{1,8}$/.test(id)||typeof key!=='string'||!key||
+                   !Number.isSafeInteger(n)||n<=0||seen.has(id+'|'+key))return
+                seen.add(id+'|'+key)
+            }
+            this.hints=rows.sort((a,b)=>b[2]-a[2])
             this.schedule()
         }catch{} // A storage miss only affects prewarming.
     }
@@ -299,7 +306,7 @@ async function startWarmup(executor){
             read:async()=>{const row=await db.match(key);return row?.text()},
             write:data=>db.put(key,new Response(data))
         }
-        const version=JSON.stringify(['d9wg-1',executor.format,[...device.features].sort()])
+        const version=JSON.stringify(['core-pipelines-1','d9wg-1',executor.format,[...device.features].sort()])
         const hints=executor.variantHints=new CoreVariants(pipelineCache,version,storage,
             (program,...args)=>executor.pipelineFor(program,...args,true))
         await hints.load()
