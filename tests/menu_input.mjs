@@ -40,6 +40,11 @@ doc.exitPointerLock=()=>{
     doc.dispatchEvent(new Event('pointerlockchange'))
 }
 const setRelative=captureMouse(canvas,e=>released.push(e))
+for(const repeat of [false,true]){
+    const tab=new Event('keydown',{cancelable:true})
+    handlers.keydown(Object.assign(tab,{code:'Tab',repeat}))
+    assert.equal(tab.defaultPrevented,true)
+}
 const down={button:0,isTrusted:true}
 await handlers.mousedown({...down,isTrusted:false})
 assert.equal(requests,0)

@@ -114,6 +114,9 @@ export function captureMouse(canvas,send,signal){
     })
     canvas.addEventListener('mouseup',e=>held.delete(e.button))
     canvas.addEventListener('keydown',e=>{
+        // Repeated keydowns are dropped by the game input queue, but each
+        // Tab still has a browser focus action. Keep this scoped to the canvas.
+        if(e.code==='Tab'&&e.cancelable)e.preventDefault()
         if(e.code==='Escape'&&relative&&!e.repeat){
             paused=true
             unlock()
