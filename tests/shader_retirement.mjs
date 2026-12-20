@@ -102,3 +102,25 @@ for(const clear of [false,true]){
         assert.equal(live.compile(tokens,low,high).ok,true)
     }
 }
+
+// A manual retirement can precede GPUDevice.lost by an arbitrary interval.
+{
+    let lose
+    const e=new D3D9WebGPUExecutor({},{})
+    const cache=e.pipelineCache
+    e.device={lost:new Promise(resolve=>lose=resolve)}
+    cache.bind(e.device)
+    cache.set('scene',{})
+    e.retireDevice()
+    assert.equal(cache.device,null)
+    assert.equal(cache.size,0)
+    await assert.rejects(cache.request('render','scene',()=>assert.fail('detached compile')),/retired/)
+    e.device={}
+    cache.bind(e.device)
+    const replacement={}
+    cache.set('scene',replacement)
+    lose()
+    await Promise.resolve()
+    assert.equal(cache.get('scene'),replacement)
+    assert.equal(cache.device,e.device)
+}
