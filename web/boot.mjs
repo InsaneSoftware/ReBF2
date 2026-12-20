@@ -635,6 +635,32 @@ function coreMixerUnavailable(api,guest,object,output,flags){
     if(handle)return 5
     return object===0&&api==='mixerOpen'?6:2
 }
+
+// Operate on a guest volume only. The adapter commits after every path,
+// sharing and destination check has succeeded.
+function coreFileChange(op,source,target,exclusive,{stat,dir,locked,commit}){
+    if(!['delete','move','copy'].includes(op))return 87
+    const remove=op==='delete',copy=op==='copy'
+    for(const path of remove?[source]:[source,target]){
+        if(!path)return 2
+        if(/[<>:"|?*\x00-\x1f]/.test(path.replace(/^[a-z]:/i,'')))return 123
+        if(dir(path))return 5
+        if(path.endsWith('/')||!dir(path.slice(0,path.lastIndexOf('/'))+'/'))return 3
+    }
+    const file=stat(source)
+    if(!file)return 2
+    if(locked(file,copy))return 32
+    if(!remove){
+        const existing=stat(target)
+        if(existing){
+            if(copy&&exclusive)return 80
+            if(!copy&&existing!==file)return 183
+            if(copy&&existing===file)return 32
+            if(locked(existing,false))return 32
+        }
+    }
+    return commit(op,source,target)
+}
 // End RecompCore
 import {localJoinArgs} from './transport.mjs'
 import {isFrameLimiter} from './timing.mjs'
@@ -1887,6 +1913,34 @@ export async function load(read,assets,options={}){
             n=2;value=corePathResult(view,wide?'D:\\BF2':'D:/BF2',b,a,wide,0,code=>put(teb+52,code))
             break
         }
+        case 'MoveFileA':case 'MoveFileW':case 'DeleteFileA':case 'DeleteFileW':case 'CopyFileW':{
+            const op=s.startsWith('Delete')?'delete':s.startsWith('Move')?'move':'copy'
+            n=op==='delete'?1:op==='move'?2:3
+            const readPath=ptr=>{
+                if(!ptr)return ''
+                const path=s.endsWith('W')?wideStr(ptr):str(ptr)
+                return path?fullPath(path):''
+            }
+            let source,target
+            try{
+                source=readPath(a)
+                if(n>1)target=readPath(b)
+            }catch{put(teb+52,998);break}
+            const error=coreFileChange(op,source,target,c,{
+                stat:fs.stat,
+                dir:path=>fs.dir(path)||dirs.has(norm(path)),
+                locked(file,reading){
+                    for(const h of handles.values())if(h?.f===file&&(!reading||!(h.share&1)))return true
+                    return false
+                },
+                commit:(...args)=>fs.change(...args,entries=>{
+                    if(options.profiles)saving=options.profiles.write(entries)
+                })
+            })
+            if(error)put(teb+52,error)
+            else value=1
+            break
+        }
         case 'CreateFileW':case 'CreateFileA':{
             const path=s.endsWith('W')?wideStr(a):str(a)
             trace.latest().push(path)
@@ -1896,7 +1950,7 @@ export async function load(read,assets,options={}){
             if(disposition===5&&!(b&0x50000002)){value=-1;put(teb+52,5);break}
             const file=fs.open(path,disposition)
             if(file){
-                file.access=b;value=serial++;handles.set(value,file)
+                file.access=b;file.share=c;value=serial++;handles.set(value,file)
                 if(exists&&(disposition===2||disposition===4))put(teb+52,183)
             }else{value=-1;put(teb+52,exists?80:2)}
             break
@@ -2268,7 +2322,7 @@ export async function load(read,assets,options={}){
             if(s.startsWith('Create')){
                 n=2
                 if(dirs.has(p)||fs.dir(p))put(teb+52,183)
-                else{dirs.add(p);value=1}
+                else{dirs.add(p);dirs.add(norm(fullPath(p)));value=1}
             }else{
                 n=1;value=dirs.has(p)||fs.dir(p)?16:fs.stat(p)?32:-1
                 if(value===-1)put(teb+52,2)

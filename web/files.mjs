@@ -80,6 +80,35 @@ export function mount({list,read,effects}){
             for(const [k,data] of entries){parents(k);files.set(k,{size:data.length,data:data.slice()})}
         },
         stat:p=>files.get(norm(p)),dir:p=>!!p&&dirs.has(norm(p)),
+        change(op,source,target,save){
+            const from=norm(source),to=target&&norm(target),file=files.get(from)
+            if(!file)return 2
+            const remove=op==='delete',copy=op==='copy'
+            if(!remove&&!copy&&op!=='move')return 87
+            // Assets and the separate shader store are never renamed or erased.
+            if(!copy&&(!file.data||effectPath(from)))return 5
+            if(!remove){
+                const prior=files.get(to)
+                if(effectPath(to)||prior&&(!prior.data||!copy&&prior!==file))return 5
+                if(file.size>16777216)return 112
+                let next=file
+                if(copy){
+                    // Stage all bytes before replacing an existing destination.
+                    let data
+                    try{data=this.read({f:file,pos:0},file.size)}catch{return 30}
+                    next={size:data.length,data}
+                }
+                files.set(to,next)
+                spelling.set(to,target.slice(target.lastIndexOf('/')+1))
+                parents(to)
+            }
+            if(!copy&&from!==to){
+                files.delete(from)
+                spelling.delete(from)
+            }
+            if(!copy&&profilePath(from)||to&&profilePath(to))save?.(this.saveProfiles())
+            return 0
+        },
         find(p){
             const k=norm(p),j=k.lastIndexOf('/')+1,base=k.slice(0,j),mask=k.slice(j)
             record('find',k)

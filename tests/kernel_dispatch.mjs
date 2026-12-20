@@ -247,6 +247,46 @@ assert.equal(get(teb+52),2)
     failure(18,'FindNextFileA',first,buf)
     assert.equal(call('FindClose',first),1)
     failure(6,'FindNextFileA',first,buf)
+
+    const name=(ptr,s,wide=true)=>{
+        guest.set(Buffer.from(s+'\0',wide?'utf16le':'ascii'),ptr)
+        return ptr
+    }
+    const to=p+256
+    const change=(api,...args)=>{
+        assert.equal(call(api,...args),1,api)
+        assert.equal(get(teb+52),0xabcd,api)
+    }
+    text('TestFolder/one.dat')
+    const writer=open(3)
+    guest.set([17,33],buf)
+    change('WriteFile',writer,buf,2,num,0)
+    name(to,'TestFolder/from.dat',false)
+    failure(32,'MoveFileA',path,to)
+    failure(32,'DeleteFileA',path)
+    close(writer)
+    failure(183,'MoveFileA',path,name(to,'TestFolder/two.dat',false))
+    change('MoveFileA',path,name(to,'TestFolder/from.dat',false))
+    failure(2,'DeleteFileA',path)
+    name(path,'TestFolder/FROM.dat')
+    failure(80,'CopyFileW',path,name(to,'TestFolder/two.dat'),1)
+    change('CopyFileW',path,to,0)
+    failure(32,'CopyFileW',path,path,0)
+    failure(3,'CopyFileW',path,name(to,'Missing/target.dat'),0)
+    failure(998,'CopyFileW',path,guest.length-1,0)
+    change('MoveFileW',path,name(to,'TestFolder/测试.dat'))
+    failure(2,'MoveFileW',path,to)
+    change('DeleteFileW',to)
+    failure(2,'DeleteFileW',to)
+    failure(5,'DeleteFileW',name(to,'TestFolder'))
+    failure(123,'DeleteFileW',name(to,'TestFolder/*.dat'))
+    text('TestFolder/two.dat')
+    const copied=open(3)
+    change('ReadFile',copied,buf,3,num,0)
+    assert.equal(get(num),2)
+    assert.deepEqual([...guest.subarray(buf,buf+2)],[17,33])
+    close(copied)
+    change('DeleteFileA',path)
 }
 {
     const original=Date.now
