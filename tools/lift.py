@@ -1,5 +1,5 @@
 """Test real instructions against the pinned translator. Keep every rejected address."""
-from common import BASE, MODULES, module, save
+from common import CORE, BASE, MODULES, module, save
 import translate as kit
 import json, os, re, struct
 from types import SimpleNamespace
@@ -26,15 +26,19 @@ def translator(image):
     engine=PETranslator(image,set(),SimpleNamespace(eager_flags=True,x87_direct=True,
         allow_unmodelled='record all gaps in the audit'))
 
-    engine.slots=set()
-    pos,size=image.reloc_dir
-    end=pos+size
-    while pos<end:
-        page,length=struct.unpack_from('<II',image.data,pos)
-        if length<8 or pos+length>end:raise ValueError('invalid relocations')
-        engine.slots.update(page+(v&4095) for v, in struct.iter_unpack(
-            '<H',image.data[pos+8:pos+length]) if v>>12==3)
-        pos+=length
+    if CORE:
+        from recompcore.pe import highlow
+        engine.slots=set(highlow(image))
+    else:
+        engine.slots=set()
+        pos,size=image.reloc_dir
+        end=pos+size
+        while pos<end:
+            page,length=struct.unpack_from('<II',image.data,pos)
+            if length<8 or pos+length>end:raise ValueError('invalid relocations')
+            engine.slots.update(page+(v&4095) for v, in struct.iter_unpack(
+                '<H',image.data[pos+8:pos+length]) if v>>12==3)
+            pos+=length
     for slot,symbol in image.iat_names.items():
         if symbol=='_CxxThrowException':
             thunk=b'\xff\x25'+slot.to_bytes(4,'little')
@@ -57,7 +61,11 @@ def emit(engine,run):
 
 def lift(job):
     name,index,runs=job
-    engine=translator(kit.Image(module(name),BASE[name]))
+    if CORE:
+        from recompcore.pe import load_image
+        engine=translator(load_image(kit,module(name),BASE[name]))
+    else:
+        engine=translator(kit.Image(module(name),BASE[name]))
     folder=Path('analysis/bf2-150')/name
     errors=[]
     with (folder/f'{index:05}.cpp').open('w') as dst:

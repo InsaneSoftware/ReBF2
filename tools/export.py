@@ -1,8 +1,10 @@
 """Build a local source snapshot from reviewed translation products."""
-from common import BASE, KIT, LOCK, MODULES, digest, module, save
+from common import CORE, BASE, KIT, LOCK, MODULES, digest, module, save
 from pathlib import Path
 import json,pefile,re,shutil,sys,translate as kit
 
+if CORE:
+    from recompcore.pe import imports
 out=Path(sys.argv[1])
 out.mkdir(parents=True,exist_ok=False)
 (out/'include').mkdir()
@@ -24,7 +26,7 @@ for name in MODULES:
     if hasattr(p,'DIRECTORY_ENTRY_DELAY_IMPORT'):raise ValueError('delay imports')
     (out/'memory'/(name+'.bin')).write_bytes(image.data)
     summary[name]=dict(base=base,size=len(image.data),entry=p.OPTIONAL_HEADER.AddressOfEntryPoint,
-        imports=[[j.address-image.preferred_base,i.dll.decode(),j.name.decode() if j.name else j.ordinal]
+        imports=imports(p,image.preferred_base) if CORE else [[j.address-image.preferred_base,i.dll.decode(),j.name.decode() if j.name else j.ordinal]
                  for i in p.DIRECTORY_ENTRY_IMPORT for j in i.imports],
         exports=[[s.address,s.name.decode() if s.name else None,s.ordinal] for s in
                  (p.DIRECTORY_ENTRY_EXPORT.symbols if hasattr(p,'DIRECTORY_ENTRY_EXPORT') else [])])
