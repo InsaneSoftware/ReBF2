@@ -127,6 +127,7 @@
                         this.retireGPUObject(entry && entry.texture);
                     resource.ddSampleViews.clear();
                 }
+                this.pendingQueries?.delete(resource);
                 resource.destroyed = true;
             },
 

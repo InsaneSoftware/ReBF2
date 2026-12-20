@@ -1300,6 +1300,9 @@ fn d9_ps_main() -> @location(0) vec4<f32> {
             this.frameReplayer = new FrameReplayer(this);
             this.readyPromise = null;
             this.pendingReadbacks = new Set();
+            this.readbackCancels = new Set();
+            this.pendingQueries = new Map();
+            this.readbackGeneration = 0;
             this.textureViewFormats = new WeakMap();
             this.work = Promise.resolve();
             // Host exceptions, kept in strict mode for tests to assert on
@@ -1727,8 +1730,17 @@ fn d9_ps_main() -> @location(0) vec4<f32> {
 
         async checkpointIdle() {
             await this.work;
-            while (this.pendingReadbacks.size)
-                await Promise.all(Array.from(this.pendingReadbacks));
+            const generation = this.readbackGeneration;
+            while (generation === this.readbackGeneration && this.pendingReadbacks.size) {
+                let cancel;
+                const retired = new Promise(resolve => { cancel = resolve; });
+                this.readbackCancels.add(cancel);
+                try {
+                    await Promise.race([Promise.all(this.pendingReadbacks), retired]);
+                } finally {
+                    this.readbackCancels.delete(cancel);
+                }
+            }
         }
 
         createSnapshotTexture(descriptor) {
@@ -2442,6 +2454,15 @@ fn d9_ps_main() -> @location(0) vec4<f32> {
             // destroyed or reused; dropping the references is all that is
             // possible and all that is needed.
             this.discardFrame();
+            // A map or queue fence may complete after its response slot has
+            // been reused. Complete outstanding requests before retiring it.
+            for (const [query, metadata] of this.pendingQueries)
+                this.writeQueryResponse(query, query.requestId, 0, D9WG_RESPONSE_FAILED, metadata);
+            this.pendingQueries.clear();
+            ++this.readbackGeneration;
+            for (const cancel of this.readbackCancels) cancel();
+            this.readbackCancels.clear();
+            this.pendingReadbacks.clear();
             this.sessionStates.clear();
             this.ownerSessions.clear();this.ownerSessionScopes.clear();
             this.devices = new Map();
@@ -2522,7 +2543,8 @@ fn d9_ps_main() -> @location(0) vec4<f32> {
             // A released query can have its guest response slot recycled while
             // an older GPU map is still completing. Never let that late map
             // overwrite the new owner's slot.
-            if (query.destroyed) return false;
+            if (query.destroyed || query.generation !== this.readbackGeneration ||
+                    query.requestId !== requestId || !this.pendingQueries.delete(query)) return false;
             const writer = metadata && metadata.writeGuestMemory;
             if (typeof writer !== "function") {
                 ++this.stats.responseWriteFailures;
@@ -2560,7 +2582,7 @@ fn d9_ps_main() -> @location(0) vec4<f32> {
                 return;
             }
             this.resources.set(handle, { kind: RESOURCE_QUERY, type,
-                responseOffset, active: false, requestId: 0 });
+                generation: this.readbackGeneration, responseOffset, active: false, requestId: 0 });
             ++this.stats.queriesCreated;
         }
 
@@ -2570,6 +2592,7 @@ fn d9_ps_main() -> @location(0) vec4<f32> {
             const responseOffset = view.getUint32(offset + D9WG.F.QueryIssue.response_offset, true);
             const requestId = view.getUint32(offset + D9WG.F.QueryIssue.request_id, true);
             if (responseOffset !== query.responseOffset) return;
+            this.pendingQueries.delete(query);
             query.active = true;
             if (query.type === D3DQUERYTYPE_OCCLUSION) this.recordingOcclusion = query;
             query.requestId = requestId;
@@ -2588,6 +2611,7 @@ fn d9_ps_main() -> @location(0) vec4<f32> {
             if (responseOffset !== query.responseOffset) return;
             query.requestId = requestId;
             const resultMetadata = metadata || query.metadata || {};
+            this.pendingQueries.set(query, resultMetadata);
             const frame = this.ensureFrame();
             frame.record({ kind: "query-end", query, requestId,
                 metadata: resultMetadata });
@@ -2738,6 +2762,7 @@ fn d9_ps_main() -> @location(0) vec4<f32> {
             let buffer = null;
             let mapped = false;
             const depthTransients = [];
+            let cancel, retired = false;
             try {
                 const resource = textureHandle
                     ? this.resources.get(textureHandle) : null;
@@ -2845,6 +2870,15 @@ fn d9_ps_main() -> @location(0) vec4<f32> {
                 await Promise.race([
                     buffer.mapAsync(MAP_MODE_READ),
                     new Promise((_, reject) => {
+                        cancel = () => {
+                            retired = true;
+                            reject(new Error("readback device retired"));
+                            try {
+                                this.writeReadbackResponse(responseOffset, requestId, null,
+                                    D9WG_RESPONSE_FAILED, metadata);
+                            } catch (_) { ++this.stats.responseWriteFailures; }
+                        };
+                        this.readbackCancels.add(cancel);
                         mapTimer = setTimeout(() => reject(new Error(
                             "readback map did not complete within " +
                             this.readbackTimeoutMs + "ms; the device is " +
@@ -2852,6 +2886,7 @@ fn d9_ps_main() -> @location(0) vec4<f32> {
                             this.readbackTimeoutMs);
                     }),
                 ]).finally(() => { if (mapTimer !== null) clearTimeout(mapTimer); });
+                if (retired) throw new Error("readback device retired");
                 mapped = true;
                 const mappedBytes = new Uint8Array(buffer.getMappedRange());
                 const packed = new Uint8Array(destinationBytes);
@@ -2888,8 +2923,9 @@ fn d9_ps_main() -> @location(0) vec4<f32> {
                     }
                     try { buffer.destroy(); } catch (_) {}
                 }
-                fail(error);
+                if (!retired) fail(error);
             } finally {
+                this.readbackCancels.delete(cancel);
                 for (const object of depthTransients) object.destroy();
             }
         }
