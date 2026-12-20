@@ -356,4 +356,12 @@ function virtual(ptr,slot,name,...args){
         handles.delete(id) // Test cleanup only. DeleteObject is unavailable.
     }
 }
+{
+    const expected='C:/Documents and Settings/Player/My Documents\0'
+    guest.fill(0xcc,p,p+128)
+    assert.equal(invoke('shell32.dll!SHGetFolderPathW',0,5,0,0,p),0)
+    const end=p+2*expected.length
+    assert.equal(Buffer.from(guest.slice(p,end)).toString('utf16le'),expected)
+    assert.equal(guest[end],0xcc)
+}
 console.log(JSON.stringify({wasm:build,counts,words,trace:digest(JSON.stringify(rows))}))

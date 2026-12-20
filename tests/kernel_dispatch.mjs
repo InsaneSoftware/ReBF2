@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict'
 import {serialize,deserialize} from 'node:v8'
 import {dispatcher,digest} from './guest_dispatch.mjs'
-const {w,r,guest,view,put,get,host,symbols,handles,threads,cpuBytes,teb,processMemory,pendingDelay,build,finishThread,tls,apartments,strtok}=await dispatcher()
+let now=100
+Object.defineProperty(performance,'timeOrigin',{value:1700000000000})
+const {w,r,guest,view,put,get,host,symbols,handles,threads,cpuBytes,teb,processMemory,pendingDelay,build,finishThread,tls,apartments,strtok}=await dispatcher({now:()=>now})
 const ret=0xfdfff00,p=0x3000,bad=guest.length-3
 const counts={},words={},rows=[]
 function call(name,...args){
@@ -470,6 +472,8 @@ assert.equal(get(teb+52),2)
     const expected=[2024,2,4,29,23,59,59,987]
     try{
         Date.now=()=>utc
+        call('GetSystemTimeAsFileTime',p)
+        assert.equal(view.getBigUint64(p,true),(BigInt(utc)+11644473600000n)*10000n)
         call('GetSystemTime',p)
         assert.deepEqual(fields(p),expected)
     }finally{Date.now=original}
@@ -486,6 +490,128 @@ assert.equal(get(teb+52),2)
     assert.deepEqual(fields(p+32),[2024,3,5,1,0,59,59,987])
     failure(87,'SystemTimeToTzSpecificLocalTime',bad,p,p+32)
     assert.equal(get(p+32),2024+3*65536)
+}
+{
+    assert.equal(call('GetCurrentProcess'),0xffffffff)
+    assert.equal(call('GetCurrentThread'),0xfffffffe)
+    assert.equal(call('GetCurrentProcessId'),get(teb+32))
+    assert.equal(call('GetLastError'),0xabcd)
+    failure(50,'SetProcessWorkingSetSize',0xffffffff,4096,8192)
+    guest.fill(0xcc,p,p+69)
+    call('GetStartupInfoA',p)
+    assert.equal(get(p),68)
+    assert(guest.slice(p+4,p+68).every(v=>!v))
+    assert.equal(guest[p+68],0xcc)
+    guest.fill(0xcc,p,p+33)
+    call('GlobalMemoryStatus',p)
+    assert.equal(get(p),32)
+    assert(get(p+4)<=100 && get(p+12)>0 && get(p+12)<=guest.length)
+    for(const i of [8,16,24]){
+        assert.equal(get(p+i),guest.length)
+        assert.equal(get(p+i+4),get(p+12))
+    }
+    assert.equal(guest[p+32],0xcc)
+    assert.equal(call('GetTickCount'),0)
+    now+=17.5
+    assert.equal(call('GetTickCount'),17)
+    assert.equal(call('GetThreadTimes',0xfffffffe,p,p+8,p+16,p+24),1)
+    assert.deepEqual([0,8,16,24].map(i=>view.getBigUint64(p+i,true)),
+        [(1700000000100n+11644473600000n)*10000n,0n,0n,175000n])
+    now+=2**32
+    assert.equal(call('GetTickCount'),17)
+    now=100
+}
+{
+    const addr=0x31000
+    const name=s=>{guest.set(Buffer.from(s+'\0'),addr);return addr}
+    const exe=call('GetModuleHandleA',0)
+    assert(exe && exe===call('GetModuleHandleA',name('D:\\BF2\\bf2.EXE')))
+    assert.equal(call('DisableThreadLibraryCalls',exe),1)
+    for(const [api,extra] of [['LoadLibraryA',[]],['LoadLibraryExA',[0,0]]]){
+        failure(126,api,name('no_such_fixture.dll'),...extra)
+        const module=call(api,name('PSAPI.DLL'),...extra)
+        assert(module && module===call('GetModuleHandleA',addr))
+        const pc=call('GetProcAddress',module,name('GetProcessMemoryInfo'))
+        assert(pc && pc===symbols.get('psapi.dll!GetProcessMemoryInfo'))
+        failure(127,'GetProcAddress',module,name('NoSuchExport'))
+        failure(127,'GetProcAddress',module,65535)
+    }
+    failure(126,'GetModuleHandleA',name('no_such_fixture.dll'))
+}
+{
+    const q=p+64,out=p+128
+    guest.set([65,0,66,0],p)
+    const wide=(n,size)=>call('MultiByteToWideChar',0,0,p,n,size?q:0,size)
+    const narrow=(n,size)=>call('WideCharToMultiByte',0,0,q,n,size?out:0,size,0,0)
+    guest.fill(0xcc,q,out+16)
+    assert.equal(wide(-1,0),2)
+    assert.equal(wide(3,0),3)
+    assert.equal(guest[q],0xcc)
+    assert.equal(wide(3,2),0);assert.equal(get(teb+52),122)
+    assert.equal(wide(3,3),3)
+    assert.deepEqual([...guest.slice(q,q+7)],[65,0,0,0,66,0,0xcc])
+    assert.equal(narrow(-1,0),2)
+    assert.equal(narrow(3,0),3)
+    assert.equal(guest[out],0xcc)
+    assert.equal(narrow(3,2),0);assert.equal(get(teb+52),122)
+    assert.deepEqual([...guest.slice(out,out+3)],[65,0,0xcc])
+    assert.equal(narrow(3,3),3)
+    assert.deepEqual([...guest.slice(out,out+4)],[65,0,66,0xcc])
+    const used=p+160
+    guest.set([0x80,0xe9,0],p)
+    assert.equal(wide(-1,3),3)
+    assert.deepEqual([0,2,4].map(i=>view.getUint16(q+i,true)),[0x20ac,0xe9,0])
+    assert.equal(call('WideCharToMultiByte',1252,0x400,q,-1,out,3,0,used),3)
+    assert.equal(get(used),0)
+    assert.deepEqual([...guest.slice(out,out+3)],[0x80,0xe9,0])
+    guest.set(Buffer.from('中😀'),p)
+    assert.equal(call('MultiByteToWideChar',65001,8,p,7,q,3),3)
+    assert.equal(Buffer.from(guest.slice(q,q+6)).toString('utf16le'),'中😀')
+    assert.equal(call('WideCharToMultiByte',65001,0x80,q,3,out,7,0,0),7)
+    assert.deepEqual(guest.slice(out,out+7),guest.slice(p,p+7))
+    guest[p]=33
+    assert.equal(call('WideCharToMultiByte',0,0,q,1,out,1,p,used),1)
+    assert.equal(guest[out],33);assert.equal(get(used),1)
+    guest[p]=0xff
+    failure(1113,'MultiByteToWideChar',65001,8,p,1,q,3)
+    failure(87,'WideCharToMultiByte',65001,0,q,1,out,3,0,used)
+    failure(998,'WideCharToMultiByte',1252,0,bad,2,out,2,0,0)
+    failure(1004,'MultiByteToWideChar',65001,1,p,1,q,1)
+}
+{
+    const data=p+128
+    const wide=s=>{guest.set(Buffer.from(s+'\0','utf16le'),p);return p}
+    const read=(a,n)=>Buffer.from(guest.slice(a,a+2*n)).toString('utf16le')
+    assert.equal(call('GetCurrentDirectoryW',0,0),7)
+    failure(998,'GetCurrentDirectoryW',7,bad)
+    assert.equal(call('GetCurrentDirectoryW',7,data),6)
+    assert.equal(read(data,7),'D:\\BF2\0')
+    assert.equal(call('CreateDirectoryW',wide('目录'),0),1)
+    failure(183,'CreateDirectoryW',p,0)
+    const open=(s,mode)=>call('CreateFileW',wide('目录/'+s),0xc0000000,0,0,mode,0,0)
+    assert.equal(open('不存在',3),0xffffffff)
+    assert.equal(get(teb+52),2)
+    for(const name of ['一.dat','二.dat']){
+        const h=open(name,1)
+        assert.notEqual(h,0xffffffff)
+        assert.equal(call('CloseHandle',h),1)
+        failure(6,'CloseHandle',h)
+    }
+    wide('目录/*.dat')
+    guest.fill(0xcc,data,data+593)
+    const h=call('FindFirstFileW',p,data)
+    assert.notEqual(h,0xffffffff)
+    assert.equal(guest[data+592],0xcc)
+    const names=[read(data+44,6)]
+    failure(6,'CloseHandle',h)
+    failure(998,'FindNextFileW',h,bad)
+    assert.equal(call('FindNextFileW',h,data),1)
+    names.push(read(data+44,6))
+    assert.deepEqual(names.sort(),['一.dat\0','二.dat\0'])
+    failure(18,'FindNextFileW',h,data)
+    assert.equal(call('FindClose',h),1)
+    failure(6,'FindClose',h)
+    failure(6,'FindNextFileW',h,data)
 }
 assert.equal(pendingDelay(),null)
 call('Sleep',0)

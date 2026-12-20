@@ -1,7 +1,7 @@
 // Exercise the actual guest cdecl entry points without the game filesystem.
 import assert from 'node:assert/strict'
 import {dispatcher,digest} from './guest_dispatch.mjs'
-const {w,r,guest,view,put,get,host,symbols,handles,threads,cpuBytes,teb,build,live,finishThread}=await dispatcher({guestEnvironment:{TZ:'UTC0',Game:'BF2'},guestPid:42})
+const {w,r,guest,view,put,get,host,symbols,handles,threads,cpuBytes,teb,build,live,finishThread,callbacks:exitCallbacks}=await dispatcher({guestEnvironment:{TZ:'UTC0',Game:'BF2'},guestPid:42})
 const ret=0xfdfff00,a=0x3000,b=a+128,c=b+128,d=c+128,e=d+128
 const counts={},words={},rows=[],errno=teb+0x400,cmp=0x401080
 const double=x=>[...new Uint32Array(Float64Array.of(x).buffer)]
@@ -23,6 +23,12 @@ function invoke(dll,name,args,fp){
     put(teb+52,91)
     if(fp){w.push_float(123);for(const x of fp.inputs??[])w.push_float(x)}
     host()
+    if(name==='_initterm'){
+        for(const fn of [cmp+16,cmp+32]){
+            assert.equal(r[8],fn)
+            r[8]=get(r[4]);r[4]+=4
+        }
+    }
     let callbacks=0
     while(r[8]===cmp){
         assert.equal(name,'qsort')
@@ -315,7 +321,7 @@ assert.equal(str(b),'002A')
 assert.equal(crt('vsprintf',b,a,c),4)
 assert.equal(str(b),'002A')
 for(const n of [3,4,5]){
-    for(const format of [()=>crt('_snprintf',b,n,a,42),()=>old('_vsnprintf',b,n,a,c)]){
+    for(const format of [()=>crt('_snprintf',b,n,a,42),()=>old('_vsnprintf',b,n,a,c),()=>crt('_vsnprintf',b,n,a,c)]){
         guest.fill(127,b,b+6)
         assert.equal(format()|0,n<4?-1:4)
         assert.equal(Buffer.from(guest.slice(b,b+Math.min(n,4))).toString(),'002A'.slice(0,n))
@@ -376,6 +382,14 @@ assert.equal(crt('_stat',a,b),0)
 assert.equal(get(b+20),10)
 assert.equal(crt('_fstat',h,b),0)
 assert.equal(get(b+20),10)
+assert.equal(crt('ftell',h),10)
+assert.equal(crt('fseek',h,-3,2),0)
+assert.equal(crt('ftell',h),7)
+assert.equal(crt('fseek',h,-8,1)|0,-1)
+assert.equal(crt('ftell',h),7)
+assert.equal(crt('fseek',h,1,0),0)
+assert.equal(crt('fseek',h,9,1),0)
+assert.equal(crt('ftell',h),10)
 assert.equal(crt('ungetc',100,h),100)
 assert.equal(stream.pos,9)
 assert.equal(crt('ungetc',-1,h)|0,-1)
@@ -400,6 +414,10 @@ for(const [name,args] of [['_fileno',[h]],['_fstat',[h,b]],['fflush',[h]],['fput
 assert.equal(crt('_getpid'),42)
 assert.equal(get(teb+32),42);assert.equal(get(teb+36),1)
 assert.equal(crt('__getmainargs',a,b,c,0,d),0)
+assert.equal(get(a),5)
+assert.deepEqual(Array.from({length:5},(_,i)=>str(get(get(b)+4*i))),
+    ['BF2.exe','+modPath','mods/bf2','+fullscreen','0'])
+assert.equal(get(get(b)+20),0)
 const env=get(c)
 assert.equal(str(get(env)),'TZ=UTC0')
 assert.equal(str(get(env+4)),'Game=BF2')
@@ -426,6 +444,9 @@ assert.deepEqual(calendar(),[0,0,16,31,11,69,3,364,0])
 const liveNow=Date.now
 try{
     Date.now=()=>3723456
+    assert.equal(crt('time',0),3723)
+    assert.equal(crt('time',a),3723)
+    assert.equal(get(a),3723)
     guest.fill(0xcc,c,c+14)
     crt('_ftime',c)
     assert.deepEqual([...guest.slice(c,c+12)],[139,14,0,0,200,1,224,1,0,0,204,204])
@@ -462,4 +483,41 @@ assert.equal(crt('localtime',a),0)
 assert.equal(get(errno),22)
 assert.equal(crt('localtime',guest.length-3),0)
 assert.equal(get(errno),22)
+{
+    const control=new Uint16Array(w.memory.buffer,w.control_addr(),1)
+    const saved=control[0],initial=crt('_controlfp',0,0)
+    for(const mode of [0,0x100,0x200,0x300]){
+        assert.equal(crt('_controlfp',mode,0x300),(initial&~0x300)|mode)
+        assert.equal(control[0]&0xc00,mode<<2)
+        assert.equal(crt('_controlfp',0,0)&0x300,mode)
+    }
+    crt('_controlfp',initial,0x300)
+    assert.equal(control[0],saved)
+    for(const [input,expected,n] of [[' -1.25e2X',-125,8],['.5!',0.5,2],['Z',0,0],['1e999',Infinity,5]]){
+        text(a,input)
+        math('strtod',[a,b],expected)
+        assert.equal(get(b),a+n)
+        assert.equal(get(errno),Number.isFinite(expected)?0:34)
+    }
+    wide(a,'  -123x')
+    assert.equal(crt('_wtoi',a)|0,-123)
+    wide(a,'X')
+    assert.equal(crt('_wtoi',a),0)
+    assert.equal(str(crt('setlocale',0,0)),'C')
+    text(a,'C')
+    assert.equal(str(crt('setlocale',0,a)),'C')
+    text(a,'unknown')
+    assert.equal(crt('setlocale',0,a),0)
+    const fields=crt('localeconv')
+    assert(fields && crt('localeconv')===fields)
+    assert.equal(str(get(fields)),'.')
+    for(let i=1;i<10;i++)assert.equal(str(get(fields+4*i)),'')
+    assert(guest.subarray(fields+40,fields+48).every(x=>x===127))
+    crt('__set_app_type',1)
+    put(a,cmp+16);put(a+4,0);put(a+8,cmp+32)
+    for(const invokeInit of [crt,old])invokeInit('_initterm',a,a+12)
+    const start=exitCallbacks.length
+    for(const fn of [cmp,cmp+4])assert.equal(crt('_onexit',fn),fn)
+    assert.deepEqual(exitCallbacks.slice(start),[cmp,cmp+4])
+}
 console.log(JSON.stringify({wasm:build,counts,words,trace:digest(JSON.stringify(rows))}))
