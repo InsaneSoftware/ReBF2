@@ -2,8 +2,12 @@
 // queue; destination copies are replayed between draws in guest command order.
 (function(global) {
     "use strict";
+    // RecompCore: pitch
+    function corePitch(bytes) { return Math.ceil(bytes / 256) * 256 }
+    // End RecompCore
+    // RecompCore: uploads
     const align = (n, a) => Math.ceil(n / a) * a;
-    class D9WGUploads {
+    class OrderedUploads {
         constructor(device, retire, stats) {
             this.device = device;
             this.retire = retire;
@@ -26,7 +30,7 @@
             if (!chunk || size > chunk.data.length) {
                 if (chunk) this.retire(chunk.buffer);
                 const capacity = Math.max(4 << 20, align(size, 256));
-                chunk = { buffer: this.device.createBuffer({ label: "D3D9 ordered upload staging",
+                chunk = { buffer: this.device.createBuffer({ label: "ordered upload staging",
                     size: capacity, usage: 0x4 | 0x8 }), data: new Uint8Array(capacity), used: 0, uploaded: 0 };
                 this.chunks[this.index] = chunk;
                 this.stats.uploadChunksAllocated = (this.stats.uploadChunksAllocated || 0) + 1;
@@ -43,7 +47,7 @@
                 destination, destinationOffset, size: allocation.data.length };
         }
         texture(destination, source, layout, size) {
-            const pitch = align(layout.bytesPerRow, 256), rows = layout.rowsPerImage;
+            const pitch = corePitch(layout.bytesPerRow), rows = layout.rowsPerImage;
             const allocation = this.reserve(pitch * rows * size.depthOrArrayLayers);
             allocation.data.fill(0);
             for (let slice = 0; slice < size.depthOrArrayLayers; ++slice) {
@@ -81,6 +85,8 @@
             this.reset();
         }
     }
+    // End RecompCore
+    const D9WGUploads = OrderedUploads;
     global.D9WGUploads = D9WGUploads;
     if (typeof module !== "undefined" && module.exports) module.exports = D9WGUploads;
 })(typeof globalThis !== "undefined" ? globalThis : this);
