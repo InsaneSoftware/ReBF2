@@ -454,15 +454,21 @@ const server=createServer(async(req,res)=>{
             for await(const part of req)data.push(part)
             const pixels=Buffer.concat(data)
             if(coreRoute){
-                const number=Number(req.headers['x-frame'])
-                if(!coreRuns.length||coreRuns.at(-1).ended)coreRuns.push(createRoute(coreRoute))
-                if(coreRuns.length>2)throw Error('unexpected extra scene run')
-                const run=coreRuns.at(-1)
-                const reply=run.next(pixels,number,Number(req.headers['x-draws']))
-                const step=run.history.at(-1)
-                if(step?.number===number)console.error('CORE_SCENE',coreRuns.length,step.state,number,step.hash)
-                else if(number%300===0)console.error('CORE_WAIT',coreRuns.length,step?.state,number)
-                return res.end(JSON.stringify(reply))
+                try{
+                    const number=Number(req.headers['x-frame'])
+                    if(!coreRuns.length||coreRuns.at(-1).ended)coreRuns.push(createRoute(coreRoute))
+                    if(coreRuns.length>2)throw Error('unexpected extra scene run')
+                    const run=coreRuns.at(-1)
+                    const reply=run.next(pixels,number,Number(req.headers['x-draws']),req.headers['x-map-detached']==='true')
+                    const step=run.history.at(-1)
+                    if(step?.number===number)console.error('CORE_SCENE',coreRuns.length,step.state,number,step.hash)
+                    else if(number%300===0||(['move','disconnect'].includes(step?.state)&&number%60===0)){
+                        console.error('CORE_WAIT',coreRuns.length,step?.state,number,req.headers['x-scene-cursor'],req.headers['x-map-detached'])
+                    }
+                    return res.end(JSON.stringify(reply))
+                }catch(error){
+                    return res.end(JSON.stringify({sceneError:String(error)}))
+                }
             }
             if(!mapTest){
                 writeFileSync(frames+'/latest.tmp',pixels)
@@ -596,11 +602,16 @@ chrome=spawn(process.env.CHROME||'/Applications/Google Chrome.app/Contents/MacOS
     ...(cpuSampling?['--remote-debugging-pipe']:[]),
     ...(wasmFlags?['--js-flags='+wasmFlags]:[]),
     '--user-data-dir='+temporaryProfile,'http://127.0.0.1:'+server.address().port+prefix],
-    {stdio:['ignore','ignore','inherit',...(cpuSampling?['pipe','pipe']:[])]})
+    {stdio:['ignore','ignore',coreRoute?'ignore':'inherit',...(cpuSampling?['pipe','pipe']:[])]})
+// A controller exception must not leave the private browser running or
+// keep the Python supervisor's stderr pipe open via Chrome descendants.
+const stopSceneBrowser=()=>chrome.kill()
+if(coreRoute)process.once('exit',stopSceneBrowser)
 if(cpuSampling)sampler=workerSampler(chrome,'http://127.0.0.1:'+server.address().port+prefix+'worker.mjs')
 const sampling=setInterval(sample,memory.intervalMs)
 sampling.unref()
 chrome.once('exit',()=>{
+    process.off('exit',stopSceneBrowser)
     clearInterval(sampling);clearTimeout(timeout);server.close()
     // Only the private directory created for this child, never a user profile.
     try{rmSync(temporaryProfile,{recursive:true,force:true,maxRetries:3})}

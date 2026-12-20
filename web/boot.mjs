@@ -2411,6 +2411,7 @@ export async function load(read,assets,options={}){
     }
     return {receive,resume,execute,records,calls,measure,profileFrame,frameCap,clockReads,dispatchStats,
         // BF2 hides and clears the Win32 cursor when switching to relative input.
+        mapDetached:()=>moduleEvents.some(([op,dll])=>op==="detach"&&dll==="aidll.dll"),
         wantsPointerLock:()=>!cursorVisible&&!cursor,
         caseStats:()=>w.folded_bytes&&w.hashed_bytes?{folded:w.folded_bytes(),hashed:w.hashed_bytes(),nodes:w.compared_nodes?.()??0}:null,
         batchedCharacters:()=>w.batched_characters?.()??0,steps:()=>w.count(),heapBytes:()=>pool.used(),imports:imports.size,elapsed:()=>Math.round(performance.now()-start)}

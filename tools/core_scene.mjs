@@ -9,7 +9,7 @@ export function coreScene(scene,route=omanControl(true,true)){
     if(!last || typeof last!=='string')throw Error('unknown scene '+scene)
     const history=[]
     let previous=0,ended=false
-    function next(pixels,number,draws){
+    function next(pixels,number,draws,detached=false){
         if(ended||number<=previous||!Number.isSafeInteger(number)||pixels.length!==800*600*4)
             throw Error('invalid scene snapshot')
         previous=number
@@ -35,10 +35,19 @@ export function coreScene(scene,route=omanControl(true,true)){
         }
         if(prior?.state==='move'){
             if(age<90)return []
+            if(!omanControl().next(pixels,number).length){
+                if(age>=450)throw Error('pause menu did not open')
+                return age===180||age===330?[{code:'Escape',frames:5}]:[]
+            }
             return mark('disconnect',[[733,584]])
         }
         if(prior?.state==='disconnect'){
-            if(age>=75&&omanControl().next(pixels,number).length)return mark('returned',[])
+            // The pause screen can share the menu's tab and footer pixels.
+            if(age>=75&&omanControl().next(pixels,number).length){
+                if(detached)return mark('returned',[])
+                if(age===150||age===300)return [[733,584]]
+            }
+            if(age>=600)throw Error('map did not unload and return to menu')
             return []
         }
         const ops=route.next(pixels,number)

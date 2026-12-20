@@ -244,11 +244,14 @@ try {
                 headers['X-Bytes']=String(demand.bytes)
                 headers['X-Read-Ms']=String(demand.readMs+ahead.waitMs)
             }
+            if(entryDiagnostics)headers['X-Scene-Cursor']=String(cursor)
+            if(entryDiagnostics)headers['X-Map-Detached']=String(vm.mapDetached())
             if(mapTest){
                 headers['X-Map-Gap']=String(mapGap)
                 mapGap=0
             }
             clicks=await (await fetch('./snapshot',{method:'POST',headers,body})).json()
+            if(clicks?.sceneError)throw Error(clicks.sceneError)
             if(clicks==='stop')return true
             // Optional CPU sampling windows, relative to selection. Keep
             // the ordinary layout-training profile as a single loading stage.
