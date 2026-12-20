@@ -335,10 +335,13 @@ export async function initialize(canvas,capture,onDeviceState){
     }
     const errors=[]
     let deviceEvents,queue,pending,pendingName,generation=-1,lost=false,needsCreate=false
+    // A verification report describes surfaces on one device generation.
+    let surfaces=[]
     const hosts=globalThis.V86GPUHost
     const host=hosts.acquireExclusive(canvas,{recoverDevice:true})
     const executor=new BF2Executor(canvas,{host,useShaderWorker:false,onDeviceReady(current){
         const {device}=current
+        surfaces=[]
         queue=presentQueue(current)
         pending=pendingName=undefined
         lost=false
@@ -370,13 +373,13 @@ export async function initialize(canvas,capture,onDeviceState){
             executor.retireDevice()
             executor.pipelineCache.bind(null)
             executor.adapter=executor.gpuErrors=null
+            surfaces=[]
             queue=pending=pendingName=undefined
         }finally{hosts.releaseExclusive(host)}
     }
     try{await executor.initialize()}catch(e){close();throw e}
     const dispatch=directDispatch(executor,globalThis.D9WGProtocol.OP,globalThis.D9WGProtocol.F)
     const encodeState=!capture&&stateEncoder(globalThis.D9WGProtocol)
-    const surfaces=[]
     const encode=commandEncoder(accept,encodeState,capture?null:dispatch)
     function ensureOpen(){
         if(executor.destroyed)throw Error("D9WG executor closed")

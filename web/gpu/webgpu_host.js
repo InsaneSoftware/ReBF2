@@ -227,6 +227,26 @@
         }
     }
 
+    // RecompCore: gpu_request
+    // WebGPU acquisition cannot be aborted. Release the caller immediately,
+    // but retain a cleanup path for a device that arrives after cancellation.
+    function coreGpuRequest(signal,start,discard){
+        return new Promise((resolve,reject)=>{
+            if(signal.aborted){reject(signal.reason);return}
+            const cancel=()=>reject(signal.reason)
+            signal.addEventListener('abort',cancel,{once:true})
+            const finish=()=>signal.removeEventListener('abort',cancel)
+            let request
+            try{request=start()}catch(error){finish();reject(error);return}
+            Promise.resolve(request).then(value=>{
+                finish()
+                if(signal.aborted)discard?.(value)
+                else resolve(value)
+            },error=>{finish();reject(error)})
+        })
+    }
+    // End RecompCore
+
     class V86GPUHost {
         constructor(canvas, options) {
             this.canvas = canvas;
@@ -258,9 +278,10 @@
                 if (!this.device) {
                     if (!this.gpu || typeof this.gpu.requestAdapter !== "function")
                         throw new Error("WebGPU is unavailable");
-                    const adapter = this.adapter || await this.gpu.requestAdapter({
-                        powerPreference: "high-performance",
-                    });
+                    this.acquisition = new AbortController();
+                    const { signal } = this.acquisition;
+                    const adapter = this.adapter || await coreGpuRequest(signal,
+                        () => this.gpu.requestAdapter({ powerPreference: "high-performance" }));
                     if (retired()) throw new Error("WebGPU host retired");
                     this.adapter = adapter;
                     if (!this.adapter)
@@ -278,14 +299,15 @@
                     for (const name of RAISED_LIMITS) {
                         if (typeof limits[name] === "number") requiredLimits[name] = limits[name];
                     }
-                    const device = await this.adapter.requestDevice({
+                    const device = await coreGpuRequest(signal, () => this.adapter.requestDevice({
                         ...(requested.length ? { requiredFeatures: requested } : {}),
                         requiredLimits,
-                    });
+                    }), late => late.destroy());
                     if (retired()) {
                         device.destroy();
                         throw new Error("WebGPU host retired");
                     }
+                    this.acquisition = null;
                     this.device = device;
                 }
                 this.errors = GPUErrorLog.forDevice(this.device);
@@ -293,11 +315,17 @@
                 this.deviceFeatures = this.featureFlags();
                 this.limits = this.device.limits || (this.adapter && this.adapter.limits) || {};
                 this.configureCanvas();
+                this.failed = null;
                 this.watchForDeviceLoss();
                 return this;
             })().catch(error => {
                 if (!retired()) {
                     this.failed = error;
+                    if (this.options.exclusive) {
+                        const device = this.device;
+                        try { this.detachDevice(); }
+                        finally { device?.destroy(); }
+                    }
                     console.error("[webgpu-host] initialization failed", error);
                 }
                 throw error;
@@ -403,40 +431,65 @@
             return () => this.deviceLostHandlers.delete(handler);
         }
 
+        detachDevice() {
+            this.acquisition?.abort(new Error("WebGPU host retired"));
+            this.acquisition = null;
+            const context = this.context;
+            // The error log also owns its GPUDevice. Drop it before requesting
+            // an adapter, even if the replacement never arrives.
+            this.device = this.context = this.errors = this.readyPromise = null;
+            if (this.gpu?.requestAdapter) this.adapter = null;
+            this.deviceFeatures = this.swapchainSrgbFormat = this.limits = null;
+            this.format = this.options.format || null;
+            context?.unconfigure?.();
+        }
+
         watchForDeviceLoss() {
             const device = this.device;
             if (!device || !device.lost || typeof device.lost.then !== "function")
                 return;
             device.lost.then(info => {
                 if (this.device !== device) return;   // already replaced
+                this.detachDevice();
                 if (info && info.reason === "destroyed") return;
                 console.error("[webgpu-host] GPUDevice lost", info && info.message);
-                if (this.options.recoverDevice !== false) return this.recover();
+                if (this.options.recoverDevice === false) return;
+                if (this.recovering) {
+                    this.recoverAgain = true;
+                    return;
+                }
+                return this.recover();
             }).catch(() => { /* a destroyed device rejecting is not an error */ });
         }
 
         async recover() {
             if (this.destroyed) return;
             if (this.recovering) return this.recovering;
+            this.detachDevice();
             this.recovering = (async () => {
-                this.device = null;
-                // Browsers may consume the adapter after requestDevice(). A
-                // replacement must be obtained from a fresh adapter as well.
-                if (this.gpu && this.gpu.requestAdapter) this.adapter = null;
-                this.context = null;
-                this.format = this.options.format || null;
-                this.readyPromise = null;
-                ++this.generation;
-                await this.initialize();
-                for (const handler of Array.from(this.deviceLostHandlers)) {
-                    try {
-                        await handler(this);
-                    } catch (error) {
-                        console.error("[webgpu-host] device-loss handler failed",
-                            error);
-                    }
+                try {
+                    // Coalesce callers, but never swallow loss of the device
+                    // just acquired while the executors are rebuilding.
+                    do {
+                        this.recoverAgain = false;
+                        ++this.generation;
+                        await this.initialize();
+                        for (const handler of Array.from(this.deviceLostHandlers)) {
+                            if (this.destroyed || !this.device) break;
+                            if (!this.deviceLostHandlers.has(handler)) continue;
+                            try {
+                                await handler(this);
+                            } catch (error) {
+                                console.error("[webgpu-host] device-loss handler failed",
+                                    error);
+                            }
+                        }
+                    } while (!this.destroyed && this.recoverAgain);
+                } finally {
+                    // Clear the marker in the same turn as the final check.
+                    this.recovering = null;
                 }
-            })().finally(() => { this.recovering = null; });
+            })();
             return this.recovering;
         }
 
@@ -491,10 +544,10 @@
         reset(host.canvas);
         host.destroyed = true;
         host.deviceLostHandlers.clear();
-        host.context?.unconfigure();
-        host.device?.destroy();
-        host.context = host.device = host.adapter = host.errors = null;
-        host.readyPromise = null;
+        const device = host.device;
+        host.adapter = null;
+        try { host.detachDevice(); }
+        finally { device?.destroy(); }
     }
 
     const api = { V86GPUHost, GPUErrorLog, GPUResourceRegistry, acquire, reset,

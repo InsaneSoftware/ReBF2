@@ -16,7 +16,7 @@ def main():
         parser.error('install the pinned RecompCore checkout or set RECOMP_CORE_ROOT')
     web = Path(__file__).resolve().parents[1]/'web'
     files = [web/name for name in ('boot.mjs', 'threads.mjs', 'audio.mjs', 'input.mjs', 'gpu.mjs',
-                                    'gpu/d9wg_uploads.js', 'gpu/d3d9_executor.js')]
+                                    'gpu/d9wg_uploads.js', 'gpu/webgpu_host.js', 'gpu/d3d9_executor.js')]
     command = [sys.executable, core/'tools/sync_web.py']
     if args.write:
         command.append('--write')
