@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {installationRegistry} from '../web/boot.mjs'
+import {bf2Registration,installationRegistry} from '../web/boot.mjs'
 const handles=new Map(),guest=new Uint8Array(512),view=new DataView(guest.buffer)
 const put=(p,v)=>view.setUint32(p,v,true),get=p=>view.getUint32(p,true)
 const root='SOFTWARE\\Electronic Arts\\EA Games\\Battlefield 2'
@@ -25,3 +25,23 @@ assert.equal(reg.close(leaf),0)
 assert.equal(reg.query(leaf,0,16,24,20),6)
 assert.equal(reg.close(parent),0)
 assert.equal(handles.size,0)
+
+// Synthetic input tests presentation to BF2 only, never sent to any server.
+const serial=new TextEncoder().encode('AAAA1111BBBB2222CCCC')
+const record=bf2Registration(serial)
+assert.ok(serial.every(b=>b===0))
+assert.throws(()=>bf2Registration(new Uint8Array(20)),/format/)
+let reads=0
+const installed=installationRegistry(record,{handles,next:()=>++id,str:i=>names[i],get,put,guest,onRead:()=>reads++})
+assert.equal(installed.open(0x80000002,4,8),0)
+const h=get(8)
+assert.equal(installed.query(h,0,16,0,20),0)
+assert.equal(get(20),30)
+put(20,29)
+assert.equal(installed.query(h,0,16,24,20),234)
+assert.equal(reads,0)
+for(let i=0;i<2;i++)assert.equal(installed.query(h,0,16,24,20),0)
+assert.equal(reads,1)
+assert.equal(new TextDecoder().decode(guest.slice(24,53)),'x9392AAAA-1111-BBBB-2222-CCCC')
+assert.equal(guest[53],0)
+installed.close(h)

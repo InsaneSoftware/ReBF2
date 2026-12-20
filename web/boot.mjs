@@ -496,7 +496,7 @@ export async function load(read,assets,options={}){
     // branch only once the actual Internet handshake has started.
     let joiningInternet=false
     const installation=options.internet&&options.installationValue?.length?
-        installationRegistry(options.installationValue,{handles,next:()=>serial++,str,put,get,guest}):null
+        installationRegistry(bf2Registration(options.installationValue),{handles,next:()=>serial++,str,put,get,guest,onRead:options.onRegistrationRead}):null
     let emptyReceives=0
     const sockets=offline({block:threads.block,lan:options.lan,attachLan:options.attachLan,trace:options.network,guest,view,get,put,str,handles,alloc,teb,next:()=>serial++})
     // Import addresses remain bound for this VM. Defer formatting until
@@ -2003,8 +2003,19 @@ export async function load(read,assets,options={}){
         batchedCharacters:()=>w.batched_characters?.()??0,steps:()=>w.count(),heapBytes:()=>pool.used(),imports:imports.size,elapsed:()=>Math.round(performance.now()-start)}
 }
 
+// BF2 base game manual repair format, not a Windows DPAPI blob.
+// https://forums.ea.com/discussions/battlefield-franchise-discussion-en/battlefield-2-invalid-cd-key/6002912
+export function bf2Registration(serial){
+    if(!(serial instanceof Uint8Array)||serial.length!==20||
+        !serial.every(b=>b>=48&&b<=57||b>=65&&b<=90))throw Error('Invalid BF2 serial format')
+    const record=new TextEncoder().encode('x9392XXXX-XXXX-XXXX-XXXX-XXXX')
+    for(let i=0;i<5;i++)record.set(serial.subarray(i*4,i*4+4),5+i*5)
+    serial.fill(0)
+    return record
+}
+
 // Read-only HKLM view for the original client. No access to host registry.
-export function installationRegistry(bytes,{handles,next,str,put,get,guest}){
+export function installationRegistry(bytes,{handles,next,str,put,get,guest,onRead}){
     const root='software\\electronic arts\\ea games\\battlefield 2'
     const leaf=root+'\\ergc'
     return {
@@ -2032,6 +2043,8 @@ export function installationRegistry(bytes,{handles,next,str,put,get,guest}){
                 if(capacity<required)return 234
                 guest.set(bytes,data)
                 guest[data+bytes.length]=0
+                onRead?.()
+                onRead=undefined
             }
             return 0
         },

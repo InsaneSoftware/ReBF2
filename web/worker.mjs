@@ -368,6 +368,7 @@ try {
     const network=netTrace?{}:undefined
     let reportedMissingPB=false
     const runtimeOptions={gpu,lan,
+        onRegistrationRead(){postMessage({registrationRead:true})},
         onMissingPunkBuster(){
             if(desktop&&room?.internet&&!reportedMissingPB){
                 reportedMissingPB=true
