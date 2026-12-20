@@ -4,7 +4,7 @@ import {serialize,deserialize} from 'node:v8'
 import {dispatcher,digest} from './guest_dispatch.mjs'
 let now=100
 Object.defineProperty(performance,'timeOrigin',{value:1700000000000})
-const {execute,records,receive,trace,w,r,guest,view,put,get,host,symbols,handles,threads,cpuBytes,teb,processMemory,pendingDelay,build,finishThread,tls,apartments,strtok}=await dispatcher({now:()=>now,guestEnvironment:{TMP:'D:\\BF2',TEMP:'C:\\windows',Game:'BF2'}})
+const {attached,execute,records,receive,trace,w,r,guest,view,put,get,host,symbols,handles,threads,cpuBytes,teb,processMemory,pendingDelay,build,finishThread,tls,apartments,strtok}=await dispatcher({now:()=>now,guestEnvironment:{TMP:'D:\\BF2',TEMP:'C:\\windows',Game:'BF2'}})
 const ret=0xfdfff00,p=0x3000,bad=guest.length-3
 const counts={},words={},rows=[]
 function call(name,...args){
@@ -900,6 +900,52 @@ assert.equal(threads.count,7)
     failure(87,'CompareStringA',0,0,0,1,q,1)
     failure(87,'CompareStringA',0,0,bad,4,q,1)
     failure(1004,'CompareStringA',0,8,p,1,q,1)
+}
+{
+    const exe=call('GetModuleHandleA',0),text=0x70000
+    const check=(module,kind,name,rva,size,hash)=>{
+        const handle=call('FindResourceA',module,name,kind)
+        assert(handle)
+        assert.equal(get(teb+52),0xabcd)
+        guest.set(Buffer.from('#'+name+'\0','utf16le'),text)
+        guest.set(Buffer.from('#'+kind+'\0','utf16le'),text+64)
+        assert.equal(call('FindResourceW',module,text,text+64),handle)
+        guest.set(Buffer.from('#'+name+'\0'),text)
+        assert.equal(call('FindResourceA',module,text,kind),handle)
+        assert.equal(call('SizeofResource',module,handle),size)
+        const data=call('LoadResource',module,handle)
+        assert.equal(data,(module||exe)+rva)
+        assert.equal(call('LockResource',data),data)
+        assert.equal(digest(guest.subarray(data,data+size)),hash)
+        rows.push(['resource',handle,data,size,hash])
+        assert.equal(call('FreeResource',data),0)
+        assert.equal(get(teb+52),0xabcd)
+        assert.equal(call('LockResource',data),data)
+        failure(1812,'LoadResource',module,handle+1)
+        failure(1812,'SizeofResource',module,data)
+        failure(1812,'LockResource',data+1)
+        return handle
+    }
+    const icon=check(0,3,1,6533328,872,'adc6f5bb39fb01f4b10c889e7db58ae5114b12c90b624bdc79d1c862a5e028c3')
+    check(exe,3,2,6534200,3240,'c8e66cf3d3d695874b2d44642ff1eef06ce452e1d30c2fdb2f47a6888ecf2ea5')
+    check(exe,14,101,6537440,34,'f588ba66d920fa9b3ad5af4bf6ecfa12b487a53c02f9e93558f844847f7f6be7')
+    failure(1813,'FindResourceA',0,1,16)
+    failure(1814,'FindResourceW',exe,3,3)
+    failure(126,'FindResourceA',exe+1,1,3)
+    failure(87,'FindResourceW',0,0xffffffff,3)
+    for(const [lib,base,rva,size,hash] of [
+        ['bf2audio.dll',83886080,299104,784,'b7b5202db35f53b2313f91c9055e3741d218bdc416d222497cb7e7e6626193d0'],
+        ['msvcp71.dll',12582912,483424,860,'3c76114e4b474a49b3269a0fa3467a5528116e1a207bd02eafb5eb920d57f188'],
+        ['d3dx9_25.dll',138412032,2367584,804,'be3f69f09c104d6136ca021cb06cb7c0e3d4d94416bf3ef4ac9ddfaf66b7b854'],
+        ['d3dx9_24.dll',142606336,2256992,804,'eff6a826e13512c1141ea60f36168fe420c77525e776af24ac2fddfd131012d3']]){
+        failure(126,'FindResourceA',base,1,16)
+        attached.add(lib)
+        const version=check(base,16,1,rva,size,hash)
+        failure(1812,'LoadResource',base,icon)
+        attached.delete(lib)
+        failure(126,'SizeofResource',base,version)
+        failure(1812,'LockResource',base+rva)
+    }
 }
 const vectors=process.argv[2]==='--mapping-cases'?readFileSync(0):null
 {
