@@ -46,6 +46,33 @@ To build the player ZIP, run `python3 tools/package_web.py` after compilation.
 
 The build writes `bf2fx.wasm`, `codec.wasm`, and `vertex.wasm` to `build/web/`. To limit parallel compilation, run `JOBS=2 ./build.sh wasm`.
 
+## Using RecompCore
+
+From this repository, point the offline installer at a sibling checkout of
+[RecompCore](https://github.com/MapleRecompile/RecompCore) containing the commit in
+[tools/recompcore.rev](tools/recompcore.rev). Use Python 3.11+ with the Core tools.
+
+```sh
+python3 ../RecompCore/tools/install.py .
+python3 tools/check_core.py
+./build.sh wasm
+```
+
+The installer checks out the pinned commit under the ignored
+`third_party/RecompCore` directory. The loader checks its revision and clean
+working tree. An exported source snapshot can still build without this directory.
+The build checks CPU headers, and maintainer scripts use the shared Python modules.
+The browser loads the bundled JS files directly and needs no Core checkout.
+
+For local development, use `RECOMP_CORE_ROOT="$(cd ../RecompCore && pwd)" ./build.sh wasm`.
+This overrides the Python checkout for that command. It does not change the bundled
+browser code. To refresh the marked JS blocks after editing Core, run
+`RECOMP_CORE_ROOT="$(cd ../RecompCore && pwd)" python3 tools/check_core.py --write`
+and review the diff. For an upgrade, commit Core first, update the pin with
+`git -C ../RecompCore rev-parse HEAD > tools/recompcore.rev`, reinstall, sync JS,
+test and commit the pin with the reviewed consumer changes. Publish the referenced
+Core commit before publishing a new consumer pin.
+
 ## Project Structure
 
 | Path | Purpose |
