@@ -381,7 +381,7 @@ try {
     if(effects)startup.effects=effects.stats
     const network=netTrace?{}:undefined
     let reportedMissingPB=false
-    const runtimeOptions={gpu,lan,coreSeed,
+    const runtimeOptions={gpu,lan,coreSeed,entryDiagnostics,
         onRegistrationRead(){postMessage({registrationRead:true})},
         onMissingPunkBuster(){
             if(desktop&&room?.internet&&!reportedMissingPB){
@@ -444,7 +444,7 @@ try {
     }
     await effects?.flush()
     if(entryDiagnostics)for(const record of vm.records){
-        if(record.reason==='guest fault 6')record.build=startup.sha
+        if(!['returned','exit','frame limit'].includes(record.reason))record.build=startup.sha
     }
     const saved=await settings()
     store.close()

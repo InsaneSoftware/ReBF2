@@ -10,11 +10,11 @@ import subprocess
 import sys
 import tempfile
 
-from common import BASE, ROOT, module
+from common import BASE, LOCK, ROOT, module
 from lift import emit, kit, translator
 from chain import block, extra_entry, extra_table
 from recompcore.diagnostics import decode, record_fault
-from recompcore.pe import load_image
+from recompcore.pe import Module, load_image
 from recompcore.release import digest
 from recompcore.wasm_abi import check_abi
 
@@ -43,19 +43,22 @@ def successors(pc,size,mnemonic,text):
     return sorted(result)
 
 
-def stage(root, name, target, fixture):
-    manifest = json.loads((SOURCE/'manifest.json').read_text())
+def stage(root, name, target, fixture, source=SOURCE, inherited=()):
+    source = source.resolve(strict=True)
+    manifest = json.loads((source/'manifest.json').read_text())
     for rel, sha in manifest.items():
-        path = SOURCE/rel
-        if not path.resolve().is_relative_to(SOURCE) or digest(path)!=sha:
+        path = source/rel
+        if not path.resolve().is_relative_to(source) or digest(path)!=sha:
             raise ValueError('source mismatch '+rel)
     image = load_image(kit,module(name),BASE[name])
     engine = translator(image)
     cfg = json.loads((ROOT/'analysis/bf2-150'/name/'cfg.json').read_text())
     widths = {image.base+off:size for run in cfg['runs'] for off,size in run}
     seeds = {image.base+int(off) for off in cfg['seeds']}
-    linked = {int(pc,16) for pc,_ in extra_entry.findall((SOURCE/TABLE).read_text())}
-    for unit in (SOURCE/'main/units').rglob('*.cpp'):
+    linked = {int(pc,16) for pc,_ in extra_entry.findall((source/TABLE).read_text())}
+    if not {int(pc,16) for pc in inherited}<=linked:
+        raise ValueError('missing inherited supplemental entries')
+    for unit in (source/'main/units').rglob('*.cpp'):
         linked.update(int(pc,16) for pc in re.findall(rb'^void fn_([0-9a-f]{8})\(',unit.read_bytes(),re.M))
     if fixture:
         linked.remove(FIXTURE)
@@ -83,7 +86,7 @@ def stage(root, name, target, fixture):
             raise ValueError(f'unsupported instruction at {pc:08x}')
         bodies[pc] = text
         pending.extend(successors(pc,size,mnemonic,text))
-    shutil.copytree(SOURCE,root)
+    shutil.copytree(source,root)
     if fixture:
         src = (root/UNIT).read_text()
         first = block.search(src)
@@ -112,12 +115,43 @@ def stage(root, name, target, fixture):
     return sorted(bodies)
 
 
+def observed_modules():
+    """Use the same address ranges as the guest, including callers in other DLLs."""
+    init = SOURCE/'initializers'
+    table = init/'modules.inc'
+    if digest(table)!=json.loads((init/'manifest.json').read_text())[table.name]:
+        raise ValueError('module table changed')
+    files = json.loads(LOCK.read_text())['files']
+    rows = re.findall(r'\{"([^"]+)", (\d+), (\d+), \d+, imports_\d+,',table.read_text())
+    modules = {}
+    for name,base,size in rows:
+        if name in modules or name not in files or int(base)!=BASE.get(name,int(base)):
+            raise ValueError('unexpected module '+name)
+        modules[name] = Module(name,files[name],int(base),int(size))
+    if not BASE.keys()<=modules.keys():
+        raise ValueError('incomplete module table')
+    return modules
+
+
+def probe_stop(record,build,scenario,step,seed):
+    reason = record.get('reason','')
+    if (len(record.get('regs',[]))!=9 or not isinstance(reason,str) or
+            not (reason in ('guest fault 2','guest fault 3','guest fault 6','guest fault 7',
+                            'blocked guest callback','budget') or reason.startswith('unimplemented '))):
+        raise ValueError('expected an x86 diagnostic stop')
+    modules = observed_modules()
+    fault = decode(record,modules.values(),build,scenario,step,seed)
+    if fault.module in BASE and load_image(kit,module(fault.module),BASE[fault.module]).core_module!=modules[fault.module]:
+        raise ValueError('unexpected guest image')
+    return fault
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument('--fixture',action='store_true')
     mode.add_argument('--probe',type=Path)
-    parser.add_argument('--module',default='BF2.exe',choices=BASE)
+    parser.add_argument('--module',choices=BASE,help='require the observed target to belong to this module')
     parser.add_argument('--wasm-sha256')
     parser.add_argument('--scenario',default='startup')
     parser.add_argument('--step',type=int,default=0)
@@ -125,6 +159,8 @@ def main():
     parser.add_argument('--diagnostics',type=Path,help='deduplicated fault directory outside staging')
     parser.add_argument('--out',required=True,type=Path)
     parser.add_argument('--link',action='store_true')
+    parser.add_argument('--object-cache',type=Path,
+                        help='use a separate object cache for this link (default: build/recovery-objects)')
     parser.add_argument('--browser-runner',type=Path,help='trusted project Python scene adapter')
     parser.add_argument('--release-root',type=Path,help='isolated directory for verified releases')
     args = parser.parse_args()
@@ -133,33 +169,48 @@ def main():
     if args.release_root and (not args.link or args.fixture):
         parser.error('only a linked, observed fault may be published')
     out = args.out.resolve()
+    cache = (args.object_cache or ROOT/'build/recovery-objects').resolve()
+    if args.object_cache and not args.link:
+        parser.error('--object-cache requires --link')
+    if args.link and (cache.is_relative_to(SOURCE) or cache.is_relative_to(out)
+                      or out.is_relative_to(cache) or cache.is_relative_to(ROOT/'build/web')):
+        parser.error('keep object cache separate from candidate, source snapshot and active output')
     fault = None
     if args.diagnostics and args.diagnostics.resolve().is_relative_to(out):
         parser.error('keep diagnostic evidence outside the candidate')
     if out.exists() or out.is_relative_to(SOURCE):
         parser.error('choose a new directory outside the source snapshot')
     target = FIXTURE
+    base,source,inherited = ROOT/'build/web/bf2fx.wasm',SOURCE,[]
+    if args.release_root:
+        from recompcore.candidate import active_candidate
+        base,inherited = active_candidate(args.release_root,base,'web/bf2fx.wasm')
+        if inherited:
+            release = base.parent.parent
+            if any(path.resolve().is_relative_to(release) for path in (out,cache,args.diagnostics) if path):
+                parser.error('keep staging, diagnostics and cache outside the active release')
+            source = release/'src'
     if args.probe:
-        if not args.wasm_sha256 or digest(ROOT/'build/web/bf2fx.wasm')!=args.wasm_sha256:
+        if not args.wasm_sha256 or digest(base)!=args.wasm_sha256:
             parser.error('provide the SHA-256 of the Wasm observed in this run')
-        mod = load_image(kit,module(args.module),BASE[args.module]).core_module
         record = json.loads(args.probe.read_text())['records'][-1]
-        if record.get('reason')!='guest fault 6' or len(record.get('regs',[]))!=9:
-            raise ValueError('expected an x86 missing-entry stop')
         if args.release_root and record.get('build')!=args.wasm_sha256:
             raise ValueError('publication requires a matching Worker build observation')
-        fault = decode(record,[mod],args.wasm_sha256,args.scenario,args.step,args.seed)
+        fault = probe_stop(record,args.wasm_sha256,args.scenario,args.step,args.seed)
         if args.diagnostics:
             record_fault(args.diagnostics,fault)
-        if fault.category!='candidate':
+        if fault.category!='candidate' or fault.module not in BASE:
+            raise ValueError('not a repairable missing entry: '+fault.category)
+        if args.module and args.module!=fault.module:
             raise ValueError('not a missing entry in the requested image')
+        args.module = fault.module
         target = fault.target
-    elif args.module!='BF2.exe':
+    elif args.module and args.module!='BF2.exe':
         parser.error('the fixture belongs to BF2.exe')
     out.parent.mkdir(parents=True,exist_ok=True)
     with tempfile.TemporaryDirectory(dir=out.parent) as tmp:
         folder = Path(tmp)
-        entries = stage(folder/'src',args.module,target,args.fixture)
+        entries = stage(folder/'src',args.module or 'BF2.exe',target,args.fixture,source,inherited)
         if not entries:
             print('Already present in source. Check loaded Wasm and module identity.')
             return
@@ -167,14 +218,15 @@ def main():
                       original=args.wasm_sha256,status='pending-browser')
         if fault:
             result['observation']=asdict(fault)
+            result['inherited']=inherited
         if args.link:
-            if args.probe and digest(ROOT/'build/web/bf2fx.wasm')!=fault.build:
+            if args.probe and digest(base)!=fault.build:
                 raise ValueError('loaded Wasm changed while staging')
             env = os.environ.copy()
             if env.get('EMSDK'):
                 env['PATH'] = str(Path(env['EMSDK'])/'upstream/bin')+os.pathsep+env['PATH']
             subprocess.run([sys.executable,ROOT/'tools/build_client.py','--src',folder/'src',
-                            '--out',folder/'web','-j','1','--object-cache',ROOT/'build/recovery-objects'],env=env,check=True)
+                            '--out',folder/'web','-j','1','--object-cache',cache],env=env,check=True)
             subprocess.run(['node','-e',"""
 const fs=require('node:fs'), assert=require('node:assert/strict')
 function abi(path){
@@ -182,8 +234,8 @@ function abi(path){
     return [WebAssembly.Module.imports(m),WebAssembly.Module.exports(m)]
 }
 assert.deepEqual(abi(process.argv[1]),abi(process.argv[2]))
-""",ROOT/'build/web/bf2fx.wasm',folder/'web/bf2fx.wasm'],check=True)
-            check_abi(ROOT/'build/web/bf2fx.wasm',folder/'web/bf2fx.wasm')
+""",base,folder/'web/bf2fx.wasm'],check=True)
+            check_abi(base,folder/'web/bf2fx.wasm')
             result['build'] = digest(folder/'web/bf2fx.wasm')
         (folder/'candidate.json').write_text(json.dumps(result,indent=2)+'\n')
         if args.release_root:

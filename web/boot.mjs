@@ -2377,14 +2377,15 @@ export async function load(read,assets,options={}){
         const rec={name,reason:reason||'budget',steps:w.count(),last:hex(w.last()),regs:Array.from(r,hex),tail:recent()}
         if(reason==='exit')rec.exitCode=exitCode
         if(reason==='guest fault 6'){
-            // Keep only candidate return addresses in translated modules.
-            // Exclude arbitrary stack contents and profile data from reports.
             const target=r[8]>>>0
             const owner=Object.entries(modules).find(([,m])=>target>=m.base&&target<m.base+m.size)
             rec.missingBlock=owner?owner[0]+'+'+hex(target-owner[1].base)+' ('+hex(target)+')':
                 target===0?'null':'outside translated modules'
+        }
+        if(reason==='guest fault 6'||(options.entryDiagnostics&&!['returned','exit','frame limit'].includes(rec.reason))){
+            // Keep only bounded candidate return addresses, never raw guest data.
             rec.callers=[]
-            for(let i=0;i<64&&r[4]+4*i+4<=guest.length;i++){
+            for(let i=0;i<64&&rec.callers.length<16&&r[4]+4*i+4<=guest.length;i++){
                 const addr=get(r[4]+4*i)
                 if(Object.values(modules).some(m=>addr>=m.base&&addr<m.base+m.size))
                     rec.callers.push([i,hex(addr)])
