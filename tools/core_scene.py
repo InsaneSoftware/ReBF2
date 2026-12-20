@@ -54,8 +54,12 @@ def verify(report,work,scene,seed,build):
                 if not any('/gulf_of_oman/' in p for p in exe['omanFiles']):
                     raise ValueError('missing level files')
             if scene in ('battle','return-menu'):
-                if not row['offlineAudio']['nonzero'] or not exe['audio']['plays']:
-                    raise ValueError(('no audio activity',mode,row['offlineAudio'],exe['audio']))
+                audio=exe['audio']
+                signal=(row['offlineAudio']['nonzero'],audio.get('plays'),audio.get('signalBuffers'))
+                if (any(type(n) is not int or n<=0 for n in signal)
+                        or type(audio.get('errors')) is not int or audio['errors']!=0
+                        or audio.get('errorCalls')):
+                    raise ValueError(('invalid audio evidence',mode,row['offlineAudio'],audio))
                 states={x['state']:x for x in history}
                 if len({states[k]['hash'] for k in ('spawn','turn','move')})!=3:
                     raise ValueError('static gameplay')

@@ -10,7 +10,7 @@ from core_scene import ROUTE, verify
 
 class SceneTest(unittest.TestCase):
     def setUp(self):
-        exe=dict(reason='frame limit',attached=['swiffplayer.dll'],audio=dict(plays=1),
+        exe=dict(reason='frame limit',attached=['swiffplayer.dll'],audio=dict(plays=1,signalBuffers=1,errors=0),
                  omanFiles=['levels/gulf_of_oman/client.zip'],
                  moduleEvents=[['attach','aidll.dll'],['detach','aidll.dll']])
         row=dict(startup=dict(sha='build'),gpu=dict(errors=[],stats=dict(shaderTranslationFailures=0)),
@@ -39,6 +39,16 @@ class SceneTest(unittest.TestCase):
             target[field]=[]
             with self.assertRaises((ValueError,RuntimeError)):
                 self.replay()
+
+    def test_audio_requires_clean_signal_in_both_runs(self):
+        for cold in [True,False]:
+            for bad in [dict(errors=1),dict(errors=False),dict(errorCalls={'alBufferData/a003':1}),
+                        dict(signalBuffers=0),dict(plays=-1)]:
+                self.setUp()
+                row=self.report['beforeReload'] if cold else self.report
+                row['records'][-1]['audio'].update(bad)
+                with self.assertRaisesRegex(ValueError,'invalid audio evidence'):
+                    self.replay()
 
     def test_lifecycle(self):
         self.report['records'][-1]['moduleEvents'].pop()
