@@ -930,7 +930,7 @@ export async function load(read,assets,options={}){
         r[4]=sp-16;r[8]=base+m.entry
     }
     const classes=new Map()
-    let focus=0,cursor=0,cursorCount=0,cursorVisible=true
+    let focus=0,cursor=0,cursorCount=0
     const tls=new CoreTLS(()=>threads.id,code=>put(teb+52,code))
     const apartments=new CoreApartments()
     function finishThread(code){
@@ -1391,7 +1391,7 @@ export async function load(read,assets,options={}){
             break
         }
         case 'InflateRect':case 'OffsetRect':
-            if(a){
+            if(writable(a,16)){
                 const sign=s==='InflateRect'?-1:1
                 put(a,get(a)+sign*b);put(a+4,get(a+4)+sign*c)
                 put(a+8,get(a+8)+b);put(a+12,get(a+12)+c)
@@ -1445,8 +1445,10 @@ export async function load(read,assets,options={}){
             n=3
             const mode=video.modes[b>=0xfffffffe?1:b]
             if(!mode)break
+            if(!writable(c,38)){put(teb+52,998);break}
             const size=view.getUint16(c+36,true)
-            if(size<124)throw Error('DEVMODEA '+size)
+            if(size<124){put(teb+52,87);break}
+            if(!writable(c,Math.min(156,size))){put(teb+52,998);break}
             guest.fill(0,c,c+Math.min(156,size));view.setUint16(c+36,size,true)
             guest.set(new TextEncoder().encode('WebGPU'),c)
             put(c+40,0x5c0000);put(c+104,32);put(c+108,mode[0]);put(c+112,mode[1]);put(c+120,60)
@@ -1523,6 +1525,8 @@ export async function load(read,assets,options={}){
         }
         case 'SetWindowPos':{
             const win=handles.get(a),flags=arg(6)
+            n=7
+            if(!win?.proc){put(teb+52,1400);break}
             if(!(flags&1)){
                 const border=win.height-(win.clientHeight??win.height)
                 win.width=arg(4);win.height=arg(5)
@@ -1531,15 +1535,19 @@ export async function load(read,assets,options={}){
             if(!(flags&2)){win.x=c;win.y=d}
             if(flags&64)win.visible=true
             if(flags&128)win.visible=false
-            value=1;n=7;break
+            value=1;break
         }
         case 'MapVirtualKeyExA':
-            if(b!==1)throw Error('unsupported key mapping '+b)
-            n=3;value=virtualKey(a);break
+            n=3
+            if(b===1)value=virtualKey(a)
+            else if(b===2)value=a>=65&&a<=90?a:asciiKey(a,0,[])
+            break
         case 'ToAsciiEx':{
+            n=6
+            if(!writable(c,256)||!writable(d,2)){put(teb+52,998);break}
             const ch=asciiKey(a,b,guest.subarray(c,c+256))
             if(ch)view.setUint16(d,ch,true)
-            n=6;value=Number(!!ch);break
+            value=Number(!!ch);break
         }
         case 'GetKeyboardLayout':n=1;value=0x4090409;break
         case 'mixerOpen':n=5;value=6;break
@@ -1573,7 +1581,11 @@ export async function load(read,assets,options={}){
         case 'CreateWindowExA':{
             const proc=b<65536?[...classes.values()][b-1]:classes.get(str(b))
             if(!proc)throw Error('unknown window class')
-            n=12;value=serial++;handles.set(value,{proc,width:arg(6),height:arg(7),clientHeight:arg(7)-((d&0xc00000)===0xc00000?24:0),visible:false})
+            n=12
+            const end=c?guest.indexOf(0,c):0
+            if(end<0){put(teb+52,998);break}
+            const title=guest.slice(c,end)
+            value=serial++;handles.set(value,{proc,title,width:arg(6),height:arg(7),clientHeight:arg(7)-((d&0xc00000)===0xc00000?24:0),visible:false})
             focus=value;break
         }
         case 'ShowWindow':{
@@ -1597,6 +1609,7 @@ export async function load(read,assets,options={}){
             n=1;events.post(0,18,a,0);break
         case 'PeekMessageA':{
             n=5
+            if(!writable(a,28)){put(teb+52,998);break}
             const m=events.peek(b,c,d,arg(4)&1)
             if(m){
                 ;[m.hwnd,m.msg,m.w,m.l,m.time,m.x,m.y].forEach((v,i)=>put(a+i*4,v))
@@ -1605,23 +1618,46 @@ export async function load(read,assets,options={}){
             break
         }
         case 'TranslateMessage':{
-            n=1;const char=translated.get(a)
+            n=1
+            if(!writable(a,28)){put(teb+52,998);break}
+            const char=translated.get(a)
             if(get(a+4)===256&&char)events.post(get(a),258,char,get(a+12))
             value=+[256,257,260,261].includes(get(a+4));break
         }
         case 'DispatchMessageA':{
-            const hwnd=get(a),proc=handles.get(hwnd)?.proc
             n=1
+            if(!writable(a,28)){put(teb+52,998);break}
+            const hwnd=get(a),proc=handles.get(hwnd)?.proc
             if(!proc)break
             r[4]+=8;r[8]=ret
             callback(proc,[hwnd,get(a+4),get(a+8),get(a+12)],v=>{r[0]=v})
             return
         }
-        case 'DefWindowProcA':n=4;break
+        case 'DefWindowProcA':{
+            n=4
+            const win=handles.get(a)
+            if(!win?.proc)break
+            // Keep ANSI bytes intact. The caller owns the original string.
+            if(b===12){
+                const end=d?guest.indexOf(0,d):0
+                if(end<0){put(teb+52,998);break}
+                win.title=guest.slice(d,end);value=1
+            }else if(b===14)value=win.title?.length??0
+            else if(b===13&&c){
+                if(!writable(d,c)){put(teb+52,998);break}
+                value=Math.min(c-1,win.title?.length??0)
+                if(value)guest.set(win.title.subarray(0,value),d)
+                guest[d+value]=0
+            }
+            break
+        }
         case 'SetCursor':n=1;value=cursor;cursor=a;break
-        case 'ShowCursor':n=1;cursorVisible=!!a;cursorCount+=a?1:-1;value=cursorCount;break
+        case 'ShowCursor':n=1;cursorCount+=a?1:-1;value=cursorCount;break
         case 'GetAsyncKeyState':case 'GetKeyState':n=1;value=events.key(a,s==='GetAsyncKeyState');break
-        case 'GetKeyboardState':guest.set(events.keys,a);n=1;value=1;break
+        case 'GetKeyboardState':
+            n=1
+            if(!writable(a,256)){put(teb+52,998);break}
+            guest.set(events.keys,a);value=1;break
         case 'MessageBoxA':throw Error('MessageBox '+str(b).slice(0,3000))
         case '_wcsicmp':case 'wcscmp':case '_wcsnicmp':case 'wcsncmp':{
             let x=wideStr(a),y=wideStr(b)
@@ -2607,7 +2643,7 @@ export async function load(read,assets,options={}){
     return {receive,resume,execute,records,calls,measure,profileFrame,frameCap,clockReads,dispatchStats,
         // BF2 hides and clears the Win32 cursor when switching to relative input.
         mapDetached:()=>moduleEvents.some(([op,dll])=>op==="detach"&&dll==="aidll.dll"),
-        wantsPointerLock:()=>!cursorVisible&&!cursor,
+        wantsPointerLock:()=>cursorCount<0&&!cursor,
         caseStats:()=>w.folded_bytes&&w.hashed_bytes?{folded:w.folded_bytes(),hashed:w.hashed_bytes(),nodes:w.compared_nodes?.()??0}:null,
         batchedCharacters:()=>w.batched_characters?.()??0,steps:()=>w.count(),heapBytes:()=>pool.used(),imports:imports.size,elapsed:()=>Math.round(performance.now()-start)}
 }
