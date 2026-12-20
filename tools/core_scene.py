@@ -95,6 +95,11 @@ def verify(report,work,scene,seed,build):
         if scene in ('battle','return-menu'):
             # The audio counters cover the whole route, not the final frame.
             evidence[-1]['routeAudio']=True
+            evidence[-1]['routeChecks']=dict(
+                nonzero=signal[0],plays=signal[1],signalBuffers=signal[2],audioErrors=audio['errors'],
+                modules=events,walk=[n for _,n in walk],
+                frames={s:states[s]['number'] for s in ('spawn','turn','move')},
+                draws={s:states[s]['draws'] for s in ('selected','spawn','turn','move')})
     return evidence
 
 

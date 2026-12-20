@@ -38,6 +38,16 @@ class SceneTest(unittest.TestCase):
         self.report['coreRuns'][1]['history'].pop()
         self.assertRaises(ValueError,self.replay)
 
+    def test_route_checks(self):
+        self.report['offlineAudio']['nonzero']=9
+        result=[(r['mode'],r['routeChecks']) for r in self.replay() if 'routeChecks' in r]
+        self.assertEqual([mode for mode,_ in result],['cold','warm'])
+        for (_,checks),n in zip(result,[1,9]):
+            self.assertEqual(checks,dict(nonzero=n,plays=1,signalBuffers=1,audioErrors=0,
+                modules=['attach','detach'],walk=[351,381],
+                frames=dict(spawn=301,turn=351,move=401),
+                draws=dict(selected=5,spawn=6,turn=7,move=8)))
+
     def test_reject(self):
         for path in ('beforeReload.startup.sha','offlineAudio.nonzero','actions','records'):
             self.setUp()
