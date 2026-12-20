@@ -7,10 +7,10 @@ export function scheduler({cpu,blank,guest,teb,get,put,stats,now=()=>performance
     const tasks=[main]
     let next=2,current=main
     function create(entry,arg,size,suspended){
-        if(size>0x100000)throw Error('guest stack too large')
+        if(size>0x100000)return null
         let top=main.bottom
         while(tasks.some(t=>t.top===top))top-=0x100000
-        if(top<=0xe800000)throw Error('guest stack limit')
+        if(top<=0xe800000)return null
         const bottom=top-0x100000,id=next++,saved=blank.slice(),local=new Uint8Array(area.length)
         const r=new Uint32Array(saved.buffer,saved.byteOffset,9),words=new Uint32Array(local.buffer)
         words[0]=0xffffffff;words[1]=top;words[2]=bottom;words[6]=teb;words[8]=1;words[9]=id

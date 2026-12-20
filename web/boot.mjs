@@ -163,6 +163,25 @@ function coreMemory(guest,{alloc,release},error){
         try{return alloc(size)}
         catch(e){if(!e.message.startsWith('heap exhausted'))throw e;return 0}
     }
+    // Wasm linear memory cannot enforce page faults. Track guest commitment
+    // per page so recommitting a mixed range preserves live pages only.
+    const page=4096
+    function changePages(a,b,commit){
+        for(const [base,region] of regions){
+            if(a<base||a>=base+region.size)continue
+            if(!b&&a===base&&!commit)b=region.size
+            if(!b||b>base+region.size-a)return fail(487)
+            // Older checkpoints zeroed reservations eagerly.
+            const pages=region.pages??=new Uint8Array(region.size/page).fill(1)
+            const first=Math.floor((a-base)/page),end=Math.ceil((a+b-base)/page)
+            for(let i=first;i<end;i++){
+                if(!commit||!pages[i])guest.fill(0,base+i*page,base+(i+1)*page)
+                pages[i]=+commit
+            }
+            return commit?base+first*page:1
+        }
+        return fail(487)
+    }
     return {
         regions,blocks,
         heapAlloc(heap,flags,n){
@@ -180,33 +199,25 @@ function coreMemory(guest,{alloc,release},error){
         },
         virtualAlloc(a,b,c,d){
             if(!b||d!==4||!c||c&~0x3000)return fail(87)
-            if(a){
-                if(c===0x1000)for(const [base,{size}] of regions)
-                    if(a>=base&&a+b<=base+size)return a&~4095
-                return fail(487)
-            }
-            const size=Math.ceil(b/4096)*4096
+            if(a)return c===0x1000?changePages(a,b,true):fail(487)
+            const size=Math.ceil(b/page)*page
+            if(size>guest.length)return fail(8)
             const raw=reserve(size+65535)
             if(!raw)return fail(8)
             const value=Math.ceil(raw/65536)*65536
-            regions.set(value,{raw,size})
+            if(value+size>guest.length){release(raw);return fail(8)}
+            const pages=new Uint8Array(size/page)
+            if(c&0x1000)pages.fill(1)
+            regions.set(value,{raw,size,pages})
             guest.fill(0,value,value+size)
             return value
         },
         virtualFree(a,b,c){
-            if(c===0x8000&&!b&&regions.has(a)){
-                release(regions.get(a).raw)
-                regions.delete(a)
-                return 1
-            }
-            if(c===0x4000)for(const [base,{size}] of regions){
-                if(!b&&a===base)b=size
-                if(b&&a>=base&&a+b<=base+size){
-                    guest.fill(0,Math.floor(a/4096)*4096,Math.ceil((a+b)/4096)*4096)
-                    return 1
-                }
-            }
-            return fail(487)
+            if(c===0x4000)return changePages(a,b,false)
+            if(c!==0x8000||b||!regions.has(a))return fail(87)
+            release(regions.get(a).raw)
+            regions.delete(a)
+            return 1
         }
     }
 }
@@ -782,6 +793,7 @@ export async function load(read,assets,options={}){
     const strtok=tokenizer(guest)
     const view=new DataView(guest.buffer,guest.byteOffset,guest.length)
     const get=a=>view.getUint32(a,true), put=(a,v)=>view.setUint32(a,v,true)
+    const writable=(ptr,size)=>ptr!==0&&size<=guest.length-ptr
     const r=new Uint32Array(w.memory.buffer,w.regs(),9)
     const symbols=new Map(),imports=new Map(),lookup=new Map()
     for(const [name,m] of Object.entries(modules)){
@@ -1760,7 +1772,11 @@ export async function load(read,assets,options={}){
             guest.fill(0,a,a+36)
             ;[0,4096,0x10000,guest.length-1,1,1,586,65536,6].forEach((x,i)=>put(a+4*i,x))
             n=1;break
-        case 'GetProcessAffinityMask':put(b,1);put(c,1);value=1;n=3;break
+        case 'GetProcessAffinityMask':
+            n=3
+            if(a!==0xffffffff){put(teb+52,6);break}
+            if(!writable(b,4)||!writable(c,4)){put(teb+52,998);break}
+            put(b,1);put(c,1);value=1;break
         case 'SetThreadAffinityMask':value=b===1?1:0;n=2;break
         case 'GetThreadPriority':n=1;break
         case 'GetPriorityClass':n=1;value=32;break
@@ -2027,8 +2043,11 @@ export async function load(read,assets,options={}){
         case '___mb_cur_max_func':value=1;break
         case '__pctype_func':value=ctype;break
         case 'CreateThread':{
+            n=6
+            if(arg(5)&&!writable(arg(5),4)){put(teb+52,998);break}
             const task=threads.create(c,d,b,!!(arg(4)&4))
-            n=6;value=serial++;handles.set(value,task)
+            if(!task){put(teb+52,8);break}
+            value=serial++;handles.set(value,task)
             if(arg(5))put(arg(5),task.id)
             break
         }
@@ -2047,6 +2066,7 @@ export async function load(read,assets,options={}){
             const task=handles.get(a)
             n=2
             if(task?.kind!=='thread'){put(teb+52,6);break}
+            if(!writable(b,4)){put(teb+52,998);break}
             put(b,task.done?task.code:259);value=1;break
         }
         case 'CreateMutexA':case 'CreateEventA':case 'CreateSemaphoreA':{
@@ -2131,9 +2151,16 @@ export async function load(read,assets,options={}){
         case 'GetCurrentThread':value=-2;break
         case 'GetModuleFileNameA':{
             const file=Object.keys(modules).find(x=>modules[x].base===(a||0x400000))
-            if(!file)throw Error('module '+hex(a))
+            n=3
+            if(!file){put(teb+52,126);break}
+            if(!c){put(teb+52,122);break}
+            if(!writable(b,c)){put(teb+52,998);break}
             const path='D:/BF2/'+file
-            value=Math.min(path.length,c-1);guest.set(new TextEncoder().encode(path.slice(0,value)),b);guest[b+value]=0;n=3;break
+            // XP returns the capacity and omits the terminator on truncation.
+            value=Math.min(path.length,c)
+            guest.set(new TextEncoder().encode(path.slice(0,value)),b)
+            if(value<c)guest[b+value]=0
+            break
         }
         case '__dllonexit':{
             const old=get(b),size=get(c)-old
