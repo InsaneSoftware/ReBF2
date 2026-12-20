@@ -56,6 +56,29 @@ if (load.mnemonic!='mov' or load.op_str.split(',')[0]!='eax' or load.operands[1]
     raise ValueError('unexpected commit mode accessor')
 words={delete:inputs('free'),mode:0,'__set_app_type':inputs('__set_app_type',X86_REG_ESP),
        '__dllonexit':inputs('__dllonexit'),'__getmainargs':inputs('__getmainargs')}
+# Anchor the synthetic VC71 vtables to the locked DLL. Both tables use
+# exception::what in slot 1, and the vector deleting destructors use
+# 12-byte elements preceded by an element count.
+base=pe.OPTIONAL_HEADER.ImageBase
+what='?what@exception@@UBEPBDXZ'
+fallback=next(i.operands[1].imm for i in instructions(what) if i.mnemonic=='mov'
+              and i.operands[1].type==X86_OP_IMM)
+if pe.get_string_at_rva(fallback-base,32)!=b'Unknown exception':
+    raise ValueError('unexpected exception fallback')
+for cls in ('exception','bad_cast'):
+    vt=exports['??_7'+cls+'@@6B@']
+    if pe.get_dword_at_rva(vt+4)!=base+exports[what]:
+        raise ValueError('unexpected what slot '+cls)
+    addr=pe.get_dword_at_rva(vt)-base
+    destructor=exports['??1'+cls+'@@UAE@XZ']
+    pushes=[]
+    for ins in decoder.disasm(pe.get_data(addr,100),addr):
+        if ins.mnemonic=='ret':break
+        if ins.mnemonic=='push' and ins.operands[0].type==X86_OP_IMM:
+            pushes.append(ins.operands[0].imm)
+    if pushes!=[base+destructor,12] or ins.mnemonic!='ret' or ins.op_str!='4':
+        raise ValueError('unexpected deleting destructor '+cls)
+
 # Compare guest English error text to the locked VC71 table, including
 # the fallback entry immediately following the valid errno range.
 if pe.get_data(exports['_HUGE'],8)!=bytes.fromhex('000000000000f07f'):

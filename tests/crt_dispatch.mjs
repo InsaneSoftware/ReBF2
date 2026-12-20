@@ -1015,21 +1015,35 @@ for(const isWide of [false,true]){
 }
 // A fresh VM for each non-returning path. Drive an actual cdecl import as
 // the onexit handler, including the return through the continuation PC.
-for(const [dll,api,code,run] of [['msvcr71','exit',0xf0000001,true],['msvcrt','exit',12,false],
-                                 ['msvcr71','_exit',97,false],['msvcr71','abort',3,false]]){
+for(const [dll,api,code,run,params=[code]] of [['msvcr71','exit',0xf0000001,true],['msvcrt','exit',12,false],
+                                 ['msvcr71','_exit',97,false],['msvcr71','abort',3,false,[]],
+                                 ['msvcr71','_assert',3,false,[a,b,19]],
+                                 ['msvcr71','_amsg_exit',255,false,[12]],
+                                 ...['msvcr71','msvcrt'].flatMap(lib=>[
+                                     [lib,'?terminate@@YAXXZ',3,false,[]],
+                                     [lib,'_purecall',255,false,[]]])]){
     const vm=await dispatcher({now:testClock})
-    const key=dll+'.dll!'+api,sp=0xefffe00,n=api==='abort'?0:1
+    const key=dll+'.dll!'+api,sp=0xefffe00,n=params.length
     const cb=vm.symbols.get('msvcr71.dll!___lc_handle_func')
     assert(cb && vm.symbols.get(key))
     vm.callbacks.push(cb)
     vm.w.enter(vm.symbols.get(key),sp)
-    vm.put(sp,ret);vm.put(sp+4,code)
+    vm.put(sp,ret)
+    params.forEach((v,i)=>vm.put(sp+4+4*i,v))
+    if(api==='_assert'){
+        vm.guest.set(Buffer.from('size > 0\0'),a)
+        vm.guest.set(Buffer.from('stream.cpp\0'),b)
+    }
     await vm.execute('BF2.exe',true)
     const rec=vm.records.at(-1)
     assert.equal(rec.reason,'exit')
     assert.equal(rec.exitCode>>>0,code)
     assert.equal(vm.r[4],sp+4)
     assert.equal(vm.callbacks.length,run?0:1)
+    const diagnostic=vm.trace.latest().slice(3)
+    if(api==='_assert')assert.deepEqual(diagnostic,['size > 0','stream.cpp',19])
+    if(api==='_amsg_exit')assert.deepEqual(diagnostic,[12])
+    if(api==='_purecall')assert.deepEqual(diagnostic,[25])
     counts[key]=1;words[key]=n
     rows.push([key,rec.reason,rec.exitCode,digest(vm.cpuBytes)])
 }

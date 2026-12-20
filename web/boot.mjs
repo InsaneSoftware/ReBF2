@@ -900,6 +900,67 @@ function coreCrtExit(callbacks,invoke,handles,flush,done){
     }
     advance()
 }
+
+// VC71 x86 exception: vptr, ANSI message, ownership flag. The guest sees
+// callable slots rather than host pointers. No RTTI or native unwinder.
+function coreCrtExceptions(guest,base,get,put,alloc,release,whatPC,deletePC){
+    const fallback=base+32,handler=base+64
+    function valid(p,n){
+        if(!p||p>guest.length-n)throw Error('invalid CRT object')
+        return p
+    }
+    function initialize(){
+        valid(base,68)
+        guest.fill(0,base,base+68)
+        for(let i=0;i<3;i++){
+            put(base+8*i,deletePC+16*i)
+            if(i!==2)put(base+8*i+4,whatPC)
+        }
+        guest.set(new TextEncoder().encode('Unknown exception\0'),fallback)
+    }
+    function construct(self,kind,message,owned){
+        valid(self,12)
+        if(owned && message){
+            const end=guest.indexOf(0,valid(message,1))
+            if(end<0)throw Error('unterminated CRT message')
+            const dest=alloc(end-message+1)
+            if(dest)guest.copyWithin(dest,message,end+1)
+            message=dest
+        }
+        put(self,base+8*kind)
+        put(self+4,message)
+        put(self+8,owned)
+        return self
+    }
+    function copy(self,kind,src){
+        valid(src,12)
+        return construct(self,kind,get(src+4),get(src+8))
+    }
+    function destroy(self,kind){
+        valid(self,kind===2?8:12)
+        const p=get(self+4)
+        if(p && (kind===2||get(self+8)))release(p)
+        put(self,kind===2?base+16:base)
+    }
+    function deleting(self,kind,flags){
+        if(flags&2){
+            if(kind===2)throw Error('unsupported type_info array')
+            const start=valid(self-4,4),length=get(start)
+            valid(self,12*length)
+            for(let i=length;i>0;i--)destroy(self+12*(i-1),kind)
+            if(flags&1)release(start)
+            return start
+        }
+        destroy(self,kind)
+        if(flags&1)release(self)
+        return self
+    }
+    return {initialize,construct,copy,destroy,deleting,
+        indirect(self,ref){return construct(self,0,get(valid(ref,4)),1)},
+        what(self){return get(valid(self,12)+4)||fallback},
+        exchange(fn){const previous=get(handler);put(handler,fn);return previous},
+        current(){return get(handler)}}
+}
 // End RecompCore
 // RecompCore: win32
 function coreFileTime(ms) {
@@ -2720,6 +2781,11 @@ export async function load(read,assets,options={}){
         }
         put(m.base+off,symbols.get(key))
     }
+    // Adjacent to the process-wide CRT data, outside the swapped TEB.
+    const deletePC=0xfff0020
+    const exceptions=coreCrtExceptions(guest,teb+0x4800,get,put,crtAlloc,release,
+        symbols.get('msvcr71.dll!?what@exception@@UBEPBDXZ'),deletePC)
+    exceptions.initialize()
     const sound=options.audio&&audio({guest,get,put,view,str,text,send:options.audio})
     const device=sound&&{guid:text('BF2-WebAudio-001'),name:text('Web Audio'),driver:text('web-audio'),primary:text('Primary Sound Driver'),empty:text('')}
     if(sound)for(const name of audioFunctions){
@@ -2843,7 +2909,7 @@ export async function load(read,assets,options={}){
     function saveRoot(){
         if(attaching.length)throw Error('busy loader')
         options.save({cpu:cpuBytes,guest,profiles:fs.saveProfiles(),collections,
-            root:{dynamicExports,crtGlobals:true,crtHuge:true,west,importCount:imports.size,steps:w.count()+restoredSteps,moduleEvents,
+            root:{dynamicExports,crtGlobals:true,crtHuge:true,crtObjects:true,west,importCount:imports.size,steps:w.count()+restoredSteps,moduleEvents,
                 references,unloadedImages,profileAccess:fs.profileAccess},
             counters:[pool.top,focus,cursor,cursorCount,seed,active,serial],callbacks,records,trace:recent(),calls})
     }
@@ -2860,6 +2926,7 @@ export async function load(read,assets,options={}){
             restoredSteps=root.steps
         }
         guest.set(state.guest);cpuBytes.set(state.cpu)
+        if(!state.root?.crtObjects)exceptions.initialize()
         if(state.root?.crtGlobals){
             west=state.root.west
             if(!state.root.crtHuge){
@@ -2972,6 +3039,12 @@ export async function load(read,assets,options={}){
             r.set(args)
             if(lib!==requested)return attach(requested,requested,cleanup)
             r[0]=base;r[4]=sp+cleanup;r[8]=ret
+            return
+        }
+        if(r[8]>=deletePC && r[8]<=deletePC+32 && !(r[8]&15)){
+            const sp=r[4],ret=get(sp)
+            r[0]=exceptions.deleting(r[1],(r[8]-deletePC)/16,get(sp+4))
+            r[4]=sp+8;r[8]=ret
             return
         }
         const bound=binding(r[8])
@@ -3637,7 +3710,19 @@ export async function load(read,assets,options={}){
             break
         case 'UpdateWindow':value=+!!handles.get(a)?.proc;n=1;break
         case '_exit':exitCode=a|0;break
-        case 'abort':exitCode=3;break
+        case '_assert':{
+            const diagnostic=p=>{
+                if(!p||p>=guest.length)return ''
+                const bytes=guest.subarray(p,p+256),end=bytes.indexOf(0)
+                return dec.decode(end<0?bytes:bytes.subarray(0,end))
+            }
+            trace.latest().push(diagnostic(a),diagnostic(b),c)
+            exitCode=3;break
+        }
+        case '_purecall':case '_amsg_exit':
+            trace.latest().push(s==='_purecall'?25:a)
+            exitCode=255;break
+        case '?terminate@@YAXXZ':case 'abort':exitCode=3;break
         case '_c_exit':break // quick cleanup returns without callbacks or flushing
         case '_cexit':case 'exit':{
             const registered=dll.toLowerCase()==='msvcr71.dll'?callbacks:[]
@@ -4467,6 +4552,22 @@ export async function load(read,assets,options={}){
         case 'strcpy':value=coreStringCopy(guest,a,b);break
         case '??_U@YAPAXI@Z':value=alloc(a);break
         case '??_V@YAXPAX@Z':release(a);break
+        case '??0exception@@QAE@XZ':value=exceptions.construct(r[1],0,0,0);break
+        case '??0exception@@QAE@ABQBD@Z':n=1;value=exceptions.indirect(r[1],a);break
+        case '??0exception@@QAE@ABV0@@Z':n=1;value=exceptions.copy(r[1],0,a);break
+        case '??0bad_cast@@QAE@PBD@Z':n=1;value=exceptions.construct(r[1],1,a,1);break
+        case '??0bad_cast@@QAE@ABV0@@Z':n=1;value=exceptions.copy(r[1],1,a);break
+        case '??1exception@@UAE@XZ':exceptions.destroy(r[1],0);break
+        case '??1bad_cast@@UAE@XZ':exceptions.destroy(r[1],1);break
+        case '??1type_info@@UAE@XZ':exceptions.destroy(r[1],2);break
+        case '?what@exception@@UBEPBDXZ':value=exceptions.what(r[1]);break
+        case '?_set_new_handler@@YAP6AHI@ZP6AHI@Z@Z':value=exceptions.exchange(a);break
+        case '_callnewh':{
+            const fn=exceptions.current()
+            if(!fn)break
+            callback(fn,[a],result=>{r[0]=+!!result;r[4]=sp+4;r[8]=ret},true)
+            return
+        }
         case '_beginthread':value=crtThreads.begin(false,a,b,c,0,0,0);break
         case '_beginthreadex':value=crtThreads.begin(true,c,b,d,arg(4),arg(5),a);break
         case '_endthread':
