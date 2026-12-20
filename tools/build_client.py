@@ -198,7 +198,12 @@ with tempfile.TemporaryDirectory(dir=out) as tmp:
         # every run, and publish only completed object files.
         if args.object_cache and i and path.parent!=work:
             signature = inputs.copy()
-            signature.update(str((path, opt, flags, manifest[str(path.relative_to(src))])).encode())
+            # Repair staging roots are disposable. Include paths relative to
+            # the locked tree keep unchanged objects reusable across attempts.
+            rel = str(path.relative_to(src))
+            normalized = [str(f.relative_to(src)) if isinstance(f, Path) and f.is_relative_to(src)
+                          else str(f) for f in flags]
+            signature.update(json.dumps([rel, opt, normalized, manifest[rel]]).encode())
             if translated is not None:
                 signature.update(translated)
             cached = cache/(signature.hexdigest()+'.o')
