@@ -4,6 +4,7 @@ import json
 import os
 from pathlib import Path
 import shutil
+import signal
 import subprocess
 import sys
 from collections import deque
@@ -98,12 +99,23 @@ def run(web,scene,seed,build):
         tail=deque(maxlen=6)
         with tempfile.TemporaryFile(mode='w+') as out:
             with subprocess.Popen(command,env=env,cwd=work,stdout=out,stderr=subprocess.PIPE,
-                                  text=True,errors='replace') as child:
-                for line in child.stderr:
-                    if line.startswith(('CORE_SCENE ','CORE_WAIT ')):
-                        print(line.strip(),file=sys.stderr,flush=True)
-                    else:
-                        tail.append(line[-300:])
+                                  text=True,errors='replace',start_new_session=True) as child:
+                try:
+                    for line in child.stderr:
+                        if line.startswith(('CORE_SCENE ','CORE_WAIT ')):
+                            print(line.strip(),file=sys.stderr,flush=True)
+                        else:
+                            tail.append(line[-300:])
+                finally:
+                    if child.poll() is None:
+                        try:
+                            child.wait(timeout=2)
+                        except subprocess.TimeoutExpired:
+                            os.killpg(child.pid,signal.SIGTERM)
+                            try:
+                                child.wait(timeout=10)
+                            except subprocess.TimeoutExpired:
+                                os.killpg(child.pid,signal.SIGKILL)
             out.seek(0)
             text=out.read()
         if not text:
@@ -115,5 +127,8 @@ def run(web,scene,seed,build):
 
 
 if __name__=='__main__':
+    def cancelled(signum,frame):
+        raise SystemExit(128+signum)
+    signal.signal(signal.SIGTERM,cancelled)
     request=json.load(sys.stdin)
     print(json.dumps(run(Path(request['stage'])/'web',request['scene'],request['seed'],request['build'])))

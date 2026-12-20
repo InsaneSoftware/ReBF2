@@ -145,6 +145,8 @@ def main():
         record = json.loads(args.probe.read_text())['records'][-1]
         if record.get('reason')!='guest fault 6' or len(record.get('regs',[]))!=9:
             raise ValueError('expected an x86 missing-entry stop')
+        if args.release_root and record.get('build')!=args.wasm_sha256:
+            raise ValueError('publication requires a matching Worker build observation')
         fault = decode(record,[mod],args.wasm_sha256,args.scenario,args.step,args.seed)
         if args.diagnostics:
             record_fault(args.diagnostics,fault)
