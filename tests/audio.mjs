@@ -9,10 +9,19 @@ function call(name,...args){
     assert(functions.includes(name))
     return vm.invoke(name,i=>{assert(i<args.length,name+' read slot '+i);return args[i]})
 }
-const started=[]
+const started=[],panners=[],gains=[]
 const ctx={
-    currentTime:1,createGain:()=>({gain:{},connect(){}}),
-    createPanner:()=>({setPosition(){},connect(){}}),
+    currentTime:1,listener:{positionX:{},forwardZ:{}},
+    createGain(){
+        const node={gain:{},connect(){}}
+        gains.push(node)
+        return node
+    },
+    createPanner(){
+        const node={setPosition(){},connect(){}}
+        panners.push(node)
+        return node
+    },
     createBuffer(n,count,rate){
         const channels=Array.from({length:n},()=>new Float32Array(count))
         return {duration:count/rate,getChannelData:i=>channels[i]}
@@ -22,6 +31,9 @@ const ctx={
     }
 }
 sink.unlock(ctx)
+const device=call('alcOpenDevice',0)
+const context=call('alcCreateContext',device,0)
+assert.equal(call('alcMakeContextCurrent',context),1)
 call('alGenSources',1,4);call('alGenBuffers',2,8)
 const src=get(4),a=get(8),b=get(12)
 guest.set([0,128,255,127],64)
@@ -119,3 +131,45 @@ assert.equal(prop(0x1016),1)
 assert.equal(prop(0x1010),0x1012)
 t+=1064
 assert.equal(prop(0x1010),0x1014)
+
+// Listener, source and sink lifetimes must all end at context destruction.
+call('alDistanceModel',0xd004)
+assert.equal(panners.at(-1).distanceModel,'linear')
+call('alDistanceModel',0)
+assert.equal(panners.at(-1).rolloffFactor,0)
+call('alDistanceModel',0xd006)
+assert.equal(panners.at(-1).distanceModel,'exponential')
+assert.equal(panners.at(-1).rolloffFactor,1)
+call('alDistanceModel',1)
+assert.equal(call('alGetError'),0xa003)
+assert.equal(call('alGetInteger',0xd000),0xd006)
+call('alDopplerFactor',0x40000000)
+assert.equal(call('alGetInteger',0xc000),2)
+call('alListener3f',0x1004,0x40000000,0,0)
+assert.equal(ctx.listener.positionX.value,2)
+call('alListenerf',0x100a,0x3f000000)
+assert.equal(gains[0].gain.value,0.5)
+call('alGetListenerfv',0x100a,guest.length-4)
+assert.equal(get(guest.length-4),0x3f000000)
+call('alSourcefv',src,0x100a,guest.length-4)
+call('alGetSourcefv',src,0x100a,guest.length-4)
+assert.equal(get(guest.length-4),0x3f000000)
+call('alSourcePlay',src)
+const playing=started.at(-1)[2]
+assert.equal(call('alcCloseDevice',device),0)
+assert.equal(call('alcGetError',device),0xa001)
+call('alcDestroyContext',context)
+assert(playing.stopped)
+assert.equal(ctx.listener.positionX.value,0)
+assert.equal(ctx.listener.forwardZ.value,-1)
+assert.equal(gains[0].gain.value,1)
+assert.equal(call('alcMakeContextCurrent',context),0)
+assert.equal(call('alcGetError',device),0xa002)
+assert.equal(call('alcCloseDevice',device),1)
+const second=call('alcOpenDevice',0)
+assert.notEqual(second,device)
+assert.equal(call('alcMakeContextCurrent',call('alcCreateContext',second,0)),1)
+call('alSourcePlay',src)
+assert.equal(call('alGetError'),0xa001)
+assert.equal(call('alGetInteger',0xd000),0xd002)
+assert.equal(call('alGetInteger',0xc000),1)

@@ -8,7 +8,7 @@ import {fileURLToPath,pathToFileURL} from 'node:url'
 const root=fileURLToPath(new URL('../',import.meta.url))
 export const digest=b=>createHash('sha256').update(b).digest('hex')
 
-export async function dispatcher(){
+export async function dispatcher({audio}={}){
     const dir=mkdtempSync(join(tmpdir(),'bf2-abi-'))
     try{
         const source=join(root,'web')
@@ -22,7 +22,7 @@ export async function dispatcher(){
         const read=name=>readFileSync(join(root,'build/web',name))
         const binary=read('bf2fx.wasm')
         Object.defineProperty(performance,'now',{value:()=>4294968.25})
-        const vm=await load(name=>name==='bf2fx.wasm'?binary:read(name),{list:[]},{d3dx:true})
+        const vm=await load(name=>name==='bf2fx.wasm'?binary:read(name),{list:[]},{d3dx:true,audio})
         return {...vm,build:digest(binary)}
     }finally{rmSync(dir,{recursive:true,force:true})}
 }

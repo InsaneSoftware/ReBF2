@@ -10,6 +10,61 @@ function corePCM(context,b) {
     }
     return decoded
 }
+
+// Guest IDs are process-local. A released context cannot become valid again
+// when the single browser output device is reopened.
+function coreAudioDevice(reset){
+    let next=1,device=0,context=0,current=0,error=0
+    const fail=code=>{error||=code;return 0}
+    return {
+        fail,
+        get active(){return !!current},
+        valid:id=>!!device&&id===device,
+        open(){
+            if(device)return fail(0xa001)
+            return device=next++
+        },
+        create(id){
+            if(!device||id!==device)return fail(0xa001)
+            if(context)return fail(0xa002)
+            return context=next++
+        },
+        select(id){
+            if(id&&id!==context)return fail(0xa002)
+            current=id
+            return 1
+        },
+        destroy(id){
+            if(!context||id!==context)return fail(0xa002)
+            current=context=0
+            reset()
+            return 0
+        },
+        close(id){
+            if(!device||id!==device||context)return fail(0xa001)
+            device=0
+            return 1
+        },
+        takeError(){const code=error;error=0;return code}
+    }
+}
+
+function coreAudioSpan(guest,ptr,count,width=4){
+    return Number.isInteger(count)&&count>=0&&(!count||
+        Number.isInteger(ptr)&&ptr>0&&count*width<=guest.byteLength-ptr)
+}
+
+// Validate the whole guest list before changing any host objects.
+function coreAudioNames(guest,get,ptr,count,objects){
+    if(count>65536||!coreAudioSpan(guest,ptr,count))return {error:0xa003}
+    const ids=[]
+    for(let i=0;i<count;i++){
+        const id=get(ptr+i*4)
+        if(!objects.has(id))return {error:0xa001}
+        ids.push(id)
+    }
+    return {ids}
+}
 // End RecompCore
 // BF2Audio loads the software OpenAL entry points dynamically. The worker
 // owns guest identifiers and queue state. Only copied PCM crosses to Web Audio.
@@ -30,15 +85,26 @@ export const functions=Object.keys(audioWords)
 
 export function audio({guest,view,get,put,str,text,send,now=()=>performance.now()}){
     const buffers=new Map(),sources=new Map(),strings=new Map(),listener=new Map()
-    const stats={uploads:0,bytes:0,plays:0,errors:0,signalBuffers:0,listenerGain:1,maxPlayingGain:0,parameterWrites:0,parameterSkips:0}
-    let serial=1,error=0,distanceModel=0xd002
+    const stats={uploads:0,bytes:0,plays:0,errors:0,errorCalls:{},signalBuffers:0,listenerGain:1,maxPlayingGain:0,parameterWrites:0,parameterSkips:0}
+    let serial=1,error=0,distanceModel=0xd002,doppler=1
+    const device=coreAudioDevice(()=>{
+        sources.clear();buffers.clear();listener.clear()
+        error=0;distanceModel=0xd002;doppler=stats.listenerGain=1
+        send({op:'reset'})
+    })
+    function detach(s){
+        for(const id of s.queue)buffers.get(id).users--
+        s.queue=[]
+    }
+    const span=(ptr,count=1)=>coreAudioSpan(guest,ptr,count)
+    const listenerWidth=param=>param===0x100a?1:param===0x100f?6:[0x1004,0x1006].includes(param)?3:0
+    const sourceWidth=param=>[0x1004,0x1005,0x1006].includes(param)?3:1
     const f32=new Float32Array(1),u32=new Uint32Array(f32.buffer)
     const number=v=>{u32[0]=v;return f32[0]}
     function string(v){
         if(!strings.has(v))strings.set(v,text(v))
         return strings.get(v)
     }
-    const invalid=code=>{error||=code;stats.errors++;return 0}
     function emit(id,s,restart=false){
         const gain=s.props.get(0x100a)??1,pitch=s.props.get(0x1003)??1
         const loop=!!s.props.get(0x1007),position=s.props.get(0x1004)
@@ -71,44 +137,67 @@ export function audio({guest,view,get,put,str,text,send,now=()=>performance.now(
     }
     function invoke(name,arg){
         if(!Object.hasOwn(audioWords,name))throw Error('unimplemented OpenAL '+name)
+        function invalid(code){
+            error||=code
+            stats.errors++
+            const key=name+'/'+code.toString(16)
+            stats.errorCalls[key]=(stats.errorCalls[key]??0)+1
+            return 0
+        }
         const n=audioWords[name]
         const a=n>0?arg(0):0,b=n>1?arg(1):0,c=n>2?arg(2):0,d=n>3?arg(3):0,e=n>4?arg(4):0
         const generate=(map,make)=>{
-            if(a>65536||b+4*a>guest.length)return invalid(0xa003)
+            if(a>65536||!span(b,a))return invalid(0xa003)
             for(let i=0;i<a;i++){map.set(serial,make());put(b+4*i,serial++)}
             return 0
         }
         const vector=(ptr,n)=>Array.from({length:n},(_,i)=>view.getFloat32(ptr+i*4,true))
         const floats=(ptr,v)=>v.forEach((f,i)=>view.setFloat32(ptr+i*4,f,true))
         switch(name){
-        case 'alcOpenDevice':return 1
-        case 'alcCreateContext':return a===1?2:0
-        case 'alcMakeContextCurrent':return +(a===0||a===2)
-        case 'alcCloseDevice':return +(a===1)
-        case 'alcDestroyContext':send({op:'reset'});sources.clear();buffers.clear();return 0
-        case 'alcGetError':case 'alcIsExtensionPresent':return 0
-        case 'alcGetString':return string(b===0x1006?'':a?'Generic Software':'Generic Software\0')
-        case 'alcGetIntegerv':if(c)put(d,({4096:1,4097:1,4103:48000,4112:128,4113:8})[b]??0);return 0
+        case 'alcOpenDevice':return device.open()
+        case 'alcCreateContext':return device.create(a)
+        case 'alcMakeContextCurrent':return device.select(a)
+        case 'alcCloseDevice':return device.close(a)
+        case 'alcDestroyContext':return device.destroy(a)
+        case 'alcGetError':return device.takeError()
+        case 'alcIsExtensionPresent':return 0
+        case 'alcGetString':
+            if(a&&!device.valid(a))return device.fail(0xa001)
+            return string(b===0x1006?'':a?'Generic Software':'Generic Software\0')
+        case 'alcGetIntegerv':{
+            if(!device.valid(a))return device.fail(0xa001)
+            if((c|0)<1||!span(d))return device.fail(0xa004)
+            const value=({4096:1,4097:1,4103:48000,4112:128,4113:8})[b]
+            if(value===undefined)return device.fail(0xa003)
+            put(d,value);return 0
+        }
+        }
+        if(!device.active)return name==='alGetError'?0xa004:0
+        switch(name){
         case 'alGetError':{const v=error;error=0;return v}
         case 'alGetString':return string(({0xb001:'Web Audio',0xb002:'1.1',0xb003:'Generic Software'})[a]??'')
         case 'alIsExtensionPresent':case 'alGetProcAddress':return 0
         case 'alGetEnumValue':return ({AL_FORMAT_MONO8:0x1100,AL_FORMAT_MONO16:0x1101,AL_FORMAT_STEREO8:0x1102,AL_FORMAT_STEREO16:0x1103})[str(a)]??0
         case 'alGenSources':return generate(sources,()=>({props:new Map(),state:0x1011,queue:[],elapsed:0,done:0}))
-        case 'alGenBuffers':return generate(buffers,()=>({}))
-        case 'alDeleteSources':case 'alDeleteBuffers':
-            if(a>65536)return invalid(0xa003)
-            for(let i=0;i<a;i++){
-                const id=get(b+i*4)
-                if(name==='alDeleteSources'){sources.delete(id);send({op:'stop',id})}
+        case 'alGenBuffers':return generate(buffers,()=>({users:0}))
+        case 'alDeleteSources':case 'alDeleteBuffers':{
+            const deletingSources=name==='alDeleteSources'
+            const list=coreAudioNames(guest,get,b,a,deletingSources?sources:buffers)
+            if(list.error)return invalid(list.error)
+            if(!deletingSources&&list.ids.some(id=>buffers.get(id).users))return invalid(0xa004)
+            for(const id of new Set(list.ids)){
+                if(deletingSources){detach(sources.get(id));sources.delete(id);send({op:'stop',id})}
                 else {buffers.delete(id);send({op:'free',id})}
             }
             return 0
+        }
         case 'alBufferData':{
             if(!buffers.has(a))return invalid(0xa001)
             if(b<0x1100||b>0x1103)return invalid(0xa002)
             const bits=(b&1)?16:8,channels=(b&2)?2:1
-            if(!e||c+d>guest.length||d%(channels*bits/8))return invalid(0xa003)
-            buffers.set(a,{bits,channels,rate:e,size:d,duration:d*8000/(channels*bits*e)})
+            if(buffers.get(a).users)return invalid(0xa004)
+            if((e|0)<=0||!coreAudioSpan(guest,c,d,1)||d%(channels*bits/8))return invalid(0xa003)
+            buffers.set(a,{users:0,bits,channels,rate:e,size:d,duration:d*8000/(channels*bits*e)})
             const pcm=guest.slice(c,c+d)
             if(pcm.some(x=>x!==(bits===8?128:0)))stats.signalBuffers++
             send({op:'buffer',id:a,bits,channels,rate:e,pcm})
@@ -118,36 +207,66 @@ export function audio({guest,view,get,put,str,text,send,now=()=>performance.now(
         case 'alGetBufferi':{
             const buf=buffers.get(a)
             if(!buf)return invalid(0xa001)
+            if(!span(c))return invalid(0xa003)
+            if(b<0x2001||b>0x2004)return invalid(0xa002)
             put(c,[buf.rate,buf.bits,buf.channels,buf.size][b-0x2001]??0);return 0
         }
         case 'alListenerf':case 'alListenerfv':case 'alListener3f':{
-            const v=name==='alListenerf'?[number(b)]:name==='alListener3f'?[b,c,d].map(number):vector(b,a===0x100f?6:3)
+            const width=listenerWidth(a)
+            if(!width||name==='alListenerf'&&width!==1||name==='alListener3f'&&width!==3)return invalid(0xa002)
+            if(name==='alListenerfv'&&!span(b,width))return invalid(0xa003)
+            const v=name==='alListenerf'?[number(b)]:name==='alListener3f'?[b,c,d].map(number):vector(b,width)
+            if(!v.every(Number.isFinite)||a===0x100a&&v[0]<0)return invalid(0xa003)
             if(a===0x100a)stats.listenerGain=v[0]
             listener.set(a,v);send({op:'listener',property:a,v});return 0
         }
-        case 'alGetListenerfv':floats(b,listener.get(a)??(a===0x100f?[0,0,-1,0,1,0]:[0,0,0]));return 0
-        case 'alGetInteger':return a===0xd000?distanceModel:0
-        case 'alDistanceModel':distanceModel=a;return 0
-        case 'alDopplerFactor':return 0
+        case 'alGetListenerfv':{
+            const width=listenerWidth(a)
+            if(!width)return invalid(0xa002)
+            if(!span(b,width))return invalid(0xa003)
+            floats(b,listener.get(a)??(width===6?[0,0,-1,0,1,0]:width===1?[1]:[0,0,0]));return 0
+        }
+        case 'alGetInteger':return a===0xd000?distanceModel:a===0xc000?Math.round(doppler):0
+        case 'alDistanceModel':
+            if(a!==0&&(a<0xd001||a>0xd006))return invalid(0xa003)
+            distanceModel=a;send({op:'distance',model:a});return 0
+        case 'alDopplerFactor':
+            if(!Number.isFinite(number(a))||number(a)<0)return invalid(0xa003)
+            doppler=number(a);return 0
         }
         const s=sources.get(a)
         if(!s)return invalid(0xa001)
         sync(s)
         switch(name){
-        case 'alSourcei':case 'alSourcef':case 'alSourcefv':
+        case 'alSourcei':case 'alSourcef':case 'alSourcefv':{
+            const width=sourceWidth(b)
+            if(width===3&&name!=='alSourcefv'||b===0x1009&&name!=='alSourcei')return invalid(0xa002)
+            if(name==='alSourcefv'&&!span(c,width))return invalid(0xa003)
+            const v=name==='alSourcei'?c:name==='alSourcef'?number(c):width===3?vector(c,3):view.getFloat32(c,true)
+            if(!(Array.isArray(v)?v.every(Number.isFinite):Number.isFinite(v))||
+                b===0x1003&&v<=0||b===0x100a&&v<0)return invalid(0xa003)
             if(b===0x1009){
                 if(c&&!buffers.has(c))return invalid(0xa003)
                 // Rebinding must not leave the old page-side voice alive.
                 if(s.state===0x1012)send({op:'stop',id:a})
+                detach(s)
+                if(c)buffers.get(c).users++
                 s.queue=c?[c]:[];s.done=s.elapsed=0;s.state=0x1011
             }
-            s.props.set(b,name==='alSourcei'?c:name==='alSourcef'?number(c):vector(c,3))
+            s.props.set(b,v)
             if(s.state===0x1012)emit(a,s)
             break
+        }
         case 'alGetSourcei':
+            if(!span(c))return invalid(0xa003)
             put(c,b===0x1010?s.state:b===0x1015?s.queue.length:b===0x1016?s.done:s.props.get(b)??0);break
-        case 'alGetSourcef':floats(c,[s.props.get(b)??(b===0x100a||b===0x1003?1:0)]);break
-        case 'alGetSourcefv':floats(c,s.props.get(b)??[0,0,0]);break
+        case 'alGetSourcef':case 'alGetSourcefv':{
+            const width=sourceWidth(b)
+            if(width===3&&name==='alGetSourcef')return invalid(0xa002)
+            if(!span(c,width))return invalid(0xa003)
+            const value=s.props.get(b)??(width===3?[0,0,0]:b===0x100a||b===0x1003?1:0)
+            floats(c,width===3?value:[value]);break
+        }
         case 'alSourcePlay':
             if(!s.queue.length){s.state=0x1014;break}
             s.state=0x1012;s.done=s.elapsed=0;s.time=now()
@@ -156,16 +275,16 @@ export function audio({guest,view,get,put,str,text,send,now=()=>performance.now(
             s.state=name==='alSourceStop'?0x1014:0x1011;s.done=s.state===0x1014?s.queue.length:0;s.elapsed=0
             send({op:'stop',id:a});break
         case 'alSourceQueueBuffers':{
-            if(b>65536)return invalid(0xa003)
-            const queue=Array.from({length:b},(_,i)=>get(c+4*i))
-            if(queue.some(id=>!buffers.has(id)))return invalid(0xa001)
-            s.queue.push(...queue)
+            const list=coreAudioNames(guest,get,c,b,buffers)
+            if(list.error)return invalid(list.error)
+            const queue=list.ids
+            for(const id of queue){buffers.get(id).users++;s.queue.push(id)}
             if(s.state===0x1012)send({op:'play',id:a,queue})
             break
         }
         case 'alSourceUnqueueBuffers':
-            if(b>s.done)return invalid(0xa003)
-            s.queue.splice(0,b).forEach((id,i)=>put(c+i*4,id));s.done-=b;break
+            if(b>s.done||!span(c,b))return invalid(0xa003)
+            s.queue.splice(0,b).forEach((id,i)=>{buffers.get(id).users--;put(c+i*4,id)});s.done-=b;break
         default:throw Error('unimplemented OpenAL '+name)
         }
         return 0
@@ -176,7 +295,12 @@ export function audio({guest,view,get,put,str,text,send,now=()=>performance.now(
 // Runs on the page. The trusted input handler owns context creation/resume.
 export function output(){
     const buffers=new Map(),sources=new Map()
-    let context,master
+    let context,master,model=0xd002
+    function distance(pan){
+        if(!pan)return
+        pan.distanceModel=model>=0xd005?'exponential':model>=0xd003?'linear':'inverse'
+        pan.rolloffFactor=model?1:0
+    }
     let at=0
     const stop=s=>{if(s)for(const node of s.nodes)node.stop(at)}
     function set(param,value){
@@ -187,14 +311,28 @@ export function output(){
         at=time??context?.currentTime??0
         if(m.op==='reset'){
             for(const s of sources.values())stop(s)
-            sources.clear();buffers.clear();return
+            sources.clear();buffers.clear();model=0xd002
+            if(master)set(master.gain,1)
+            if(context?.listener){
+                for(const [key,values] of [['position',[0,0,0]],['forward',[0,0,-1]],['up',[0,1,0]]])
+                    values.forEach((value,i)=>{
+                        const param=context.listener[key+'XYZ'[i]]
+                        if(param)set(param,value)
+                    })
+            }
+            return
+        }
+        if(m.op==='distance'){
+            model=m.model
+            for(const s of sources.values())distance(s.pan)
+            return
         }
         if(m.op==='buffer'){buffers.set(m.id,m);return}
         if(m.op==='free'){buffers.delete(m.id);return}
         if(m.op==='listener'){
             if(!context)return
             if(m.property===0x100a)set(master.gain,m.v[0])
-            const spatial=(key,v)=>{if(context.listener[key])set(context.listener[key],v)}
+            const spatial=(key,v)=>{if(context.listener?.[key])set(context.listener[key],v)}
             if(m.property===0x1004||m.property===0x100f){
                 m.v.forEach((v,i)=>spatial((m.property===0x1004?'position':i<3?'forward':'up')+'XYZ'[i%3],v))
             }
@@ -220,6 +358,7 @@ export function output(){
             s.gain.gain.value=s.params.gain
             if(s.params.position){
                 s.pan=context.createPanner()
+                distance(s.pan)
                 s.pan.setPosition(...s.params.position)
                 s.pan.connect(s.gain)
             }
