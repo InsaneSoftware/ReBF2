@@ -106,12 +106,48 @@ export function scheduler({cpu,blank,guest,teb,get,put,stats,now=()=>performance
         }
         throw Error('unexpected wait object')
     }
+
+    // Hold the guest turn for the entire transaction. The wait-all probe runs
+    // against snapshots so an unavailable later object cannot consume a signal.
+    function signalMany(objects,id,all){
+        if(!all){
+            for(const [i,h] of objects.entries()){
+                const result=signal(h,id)
+                if(result!==undefined)return result+i
+            }
+            return
+        }
+        const staged=new Map()
+        let result=0
+        for(const h of objects){
+            if(!staged.has(h))staged.set(h,{...h})
+            const status=signal(staged.get(h),id)
+            if(status===undefined)return
+            result|=status
+        }
+        for(const [h,next] of staged)if(h.kind!=='thread')Object.assign(h,next)
+        return result
+    }
+
+    function waitable(object){
+        return ['thread','CreateEventA','CreateMutexA','CreateSemaphoreA'].includes(object?.kind)
+    }
     // End RecompCore
     return {get id(){return current.id},get count(){return tasks.length},
         get blocked(){return !!(current.wait||current.done)},block,create,schedule,
         sleep(timeout){block(null,timeout,null)},
         finish(code){current.done=true;current.code=code},
+        waitMany(objects,all,timeout){
+            if(!objects.length||objects.length>64||!objects.every(waitable))return -1
+            const test=id=>signalMany(objects,id,all)
+            const value=test(current.id)
+            if(value!==undefined)return value
+            if(!timeout)return 258
+            block(test,timeout)
+            return 0
+        },
         wait(h,timeout){
+            if(!waitable(h))return -1
             const value=signal(h,current.id)
             if(value!==undefined)return value
             if(!timeout)return 258

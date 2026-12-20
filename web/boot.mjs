@@ -1824,7 +1824,18 @@ export async function load(read,assets,options={}){
             const h=handles.get(a)
             n=2
             if(!h){value=-1;put(teb+52,6);break}
-            value=threads.wait(h,b);break
+            value=threads.wait(h,b)
+            if(value===-1)put(teb+52,6)
+            break
+        }
+        case 'WaitForMultipleObjects':{
+            n=4
+            if(!a||a>64||!b||b+4*a>guest.length){value=-1;put(teb+52,87);break}
+            const ids=Array.from({length:a},(_,i)=>get(b+4*i))
+            if(new Set(ids).size!==a){value=-1;put(teb+52,87);break}
+            value=threads.waitMany(ids.map(id=>handles.get(id)),!!c,d)
+            if(value===-1)put(teb+52,6)
+            break
         }
         case 'ReleaseMutex':{
             const h=handles.get(a)

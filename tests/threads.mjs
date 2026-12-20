@@ -153,3 +153,36 @@ assert.throws(()=>threads.schedule(),/no runnable/)
     ms=32
     assert.ok(turn() instanceof Promise)
 }
+
+{
+    let clock=0
+    const vm=scheduler({cpu,blank:cpu.slice(),teb,guest,get,put,now:()=>clock})
+    r[4]=0xeffff00
+    const event={kind:'CreateEventA',signaled:true}
+    const sem={kind:'CreateSemaphoreA',count:0}
+    assert.equal(vm.waitMany([event,undefined],false,0),-1)
+    assert.equal(vm.waitMany([event,sem],true,0),258)
+    assert(event.signaled)
+    const peer=vm.create(0x402000,0,0,false)
+    put(teb+52,43)
+    vm.waitMany([event,sem],true,50)
+    assert(vm.schedule())
+    assert.equal(vm.id,peer.id)
+    assert(event.signaled)
+    sem.count=1
+    put(teb+52,12)
+    assert(vm.schedule())
+    assert.equal(vm.id,1)
+    assert.equal(get(teb+52),43)
+    assert.equal(r[0],0)
+    assert(!event.signaled)
+    assert.equal(sem.count,0)
+    vm.waitMany([sem,event],false,5)
+    assert(vm.schedule())
+    assert.equal(get(teb+52),12)
+    clock=5
+    assert(vm.schedule())
+    assert.equal(r[0],258)
+    event.signaled=true
+    assert.equal(vm.waitMany([sem,event],false,0),1)
+}
