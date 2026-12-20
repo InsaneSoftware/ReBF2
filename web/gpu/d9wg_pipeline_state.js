@@ -400,8 +400,11 @@
                           sampler: { type: unfilterable
                               ? "non-filtering" : "filtering" } });
                 }
-                const bindGroupLayout = this.device.createBindGroupLayout(
-                    { entries: bindGroupEntries });
+                const layoutKey = JSON.stringify(bindGroupEntries);
+                const createGroup = () => this.device.createBindGroupLayout({entries:bindGroupEntries});
+                const bindGroupLayout = this.pipelineCache.resource
+                    ? this.pipelineCache.resource("group", layoutKey, createGroup) : createGroup();
+                const createLayout = () => this.device.createPipelineLayout({bindGroupLayouts:[bindGroupLayout]});
 
                 // D3DRS_COLORWRITEENABLE1/2/3 mask the extra MRT attachments; slot
                 // 0 uses D3DRS_COLORWRITEENABLE. An attachment the fragment shader
@@ -460,8 +463,8 @@
                 // indexed strip draw; it must be absent for every other topology.
                 if (stripIndexFormat) primitive.stripIndexFormat = stripIndexFormat;
                 const descriptor = {
-                    layout: this.device.createPipelineLayout(
-                        { bindGroupLayouts: [bindGroupLayout] }),
+                    layout: this.pipelineCache.resource
+                        ? this.pipelineCache.resource("layout", layoutKey, createLayout) : createLayout(),
                     vertex: {
                         module: program.vertexModule, entryPoint: "d9_vs_main",
                         buffers: program.vertexBuffers.map(layout =>
