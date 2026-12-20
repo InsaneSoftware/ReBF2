@@ -4544,6 +4544,7 @@ fn d9_ps_main() -> @location(0) vec4<f32> {
             if (module) return module;
             module = this.device.createShaderModule({ label, code: wgsl });
             module._d9wgSource = wgsl;
+            module._d9wgBinding = this.pipelineCache.binding;
             ++this.stats.shaderModulesCreated;
             this.moduleCache.set(wgsl, module);
             if (typeof module.getCompilationInfo === "function") {

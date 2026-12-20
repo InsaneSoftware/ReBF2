@@ -94,3 +94,23 @@ rejectOld(Error('obsolete'))
 await Promise.resolve()
 assert.equal(draw(),fresh)
 assert.equal(target.pipelineCache.stats.failed,1)
+const vs={},ps={}
+const original=variant({vertexModule:vs,fragmentModule:ps})
+assert.equal(variant({vertexModule:vs,fragmentModule:ps}),original)
+assert.notEqual(variant({vertexModule:vs,fragmentModule:{}}),original)
+assert.notEqual(variant({vertexModule:{},fragmentModule:ps}),original)
+const attrs=[{shaderLocation:0,offset:0,format:'float32'}]
+const vb=stride=>[{arrayStride:stride,attributes:attrs}]
+assert.notEqual(variant({vertexBuffers:vb(4)}),variant({vertexBuffers:vb(8)}))
+const dynamic=draw()
+for(const patch of [{scissor:[0,0,4,4]},{uniform:123},{texture:{}},{stencilRef:2}])
+    assert.equal(draw(program,{...state,...patch}),dynamic)
+const multisample={...state,sampleCount:4,sampleMask:15,alphaToCoverage:false}
+for(const patch of [{sampleMask:7},{alphaToCoverage:true}])
+    assert.notEqual(draw(program,multisample),draw(program,{...multisample,...patch}))
+const depth={...state,hasDepth:true,depthEnabled:true,depthCompare:'less',depthWrite:true}
+for(const patch of [{depthCompare:'equal'},{depthWrite:false},{depthBias:1},{depthBiasSlopeScale:1}])
+    assert.notEqual(draw(program,depth),draw(program,{...depth,...patch}))
+const retired={_d9wgBinding:target.pipelineCache.binding}
+target.pipelineCache.bind({})
+assert.throws(()=>variant({vertexModule:retired}),/retired shader/)

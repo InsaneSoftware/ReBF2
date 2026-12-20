@@ -2,6 +2,16 @@
 // carried by recorded draws and shader constants, outside immutable cache keys.
 (function(global) {
     "use strict";
+    // moduleFor interns the exact translated WGSL. A logical shader name
+    // alone cannot distinguish a changed translation or a rejected module.
+    const shaderIds = new WeakMap();
+    let nextShaderId = 1;
+    function shaderId(module) {
+        if (!module) return 0;
+        if (!shaderIds.has(module)) shaderIds.set(module, nextShaderId++);
+        return shaderIds.get(module);
+    }
+
     function createMethods(dependencies) {
         const {
             D3DRS_ZENABLE, D3DZB_FALSE, D3DRS_ZWRITEENABLE, COMPARE_FUNCS,
@@ -325,7 +335,12 @@
                 // and binding-layout signatures once, then use a short state
                 // tuple per draw. The authoritative global cache is checked on
                 // hits so deletion/clearing never resurrects a retired pipeline.
+                for (const module of [program.vertexModule, program.fragmentModule]) {
+                    if (module?._d9wgBinding && module._d9wgBinding !== this.pipelineCache.binding)
+                        throw Error("retired shader module");
+                }
                 if (!program.pipelineVariants) {
+                    program.pipelineShaderKey = shaderId(program.vertexModule) + ":" + shaderId(program.fragmentModule);
                     program.pipelineVariants = new Map();
                     program.pipelineLayoutKey = JSON.stringify([
                         program.vertexKey, program.fragmentKey, program.vertexBuffers,
@@ -342,7 +357,7 @@
                 const variantKey = topology + "|" + (stripIndexFormat || "") + "|" + staticStateKey(pipelineState);
                 let key = program.pipelineVariants.get(variantKey);
                 if (!key) {
-                    key = program.pipelineLayoutKey + "|" + variantKey;
+                    key = program.pipelineShaderKey + "|" + program.pipelineLayoutKey + "|" + variantKey;
                     program.pipelineVariants.set(variantKey, key);
                 }
                 if (!warm && this.variantHints)
