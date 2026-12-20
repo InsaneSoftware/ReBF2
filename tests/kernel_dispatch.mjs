@@ -3,7 +3,7 @@ import {serialize,deserialize} from 'node:v8'
 import {dispatcher,digest} from './guest_dispatch.mjs'
 let now=100
 Object.defineProperty(performance,'timeOrigin',{value:1700000000000})
-const {w,r,guest,view,put,get,host,symbols,handles,threads,cpuBytes,teb,processMemory,pendingDelay,build,finishThread,tls,apartments,strtok}=await dispatcher({now:()=>now})
+const {trace,w,r,guest,view,put,get,host,symbols,handles,threads,cpuBytes,teb,processMemory,pendingDelay,build,finishThread,tls,apartments,strtok}=await dispatcher({now:()=>now,guestEnvironment:{TMP:'D:\\BF2',TEMP:'C:\\windows',Game:'BF2'}})
 const ret=0xfdfff00,p=0x3000,bad=guest.length-3
 const counts={},words={},rows=[]
 function call(name,...args){
@@ -517,6 +517,18 @@ assert.equal(get(teb+52),2)
     assert.equal(call('GetThreadTimes',0xfffffffe,p,p+8,p+16,p+24),1)
     assert.deepEqual([0,8,16,24].map(i=>view.getBigUint64(p+i,true)),
         [(1700000000100n+11644473600000n)*10000n,0n,0n,175000n])
+    const expected=guest.slice(p,p+32)
+    const processHandle=0x4832
+    assert(!handles.has(processHandle));handles.set(processHandle,{process:1})
+    for(const h of [0xffffffff,processHandle]){
+        guest.fill(0xcc,p,p+32)
+        assert.equal(call('GetProcessTimes',h,p,p+8,p+16,p+24),1)
+        assert.deepEqual(guest.slice(p,p+32),expected)
+    }
+    assert.equal(call('CloseHandle',processHandle),1)
+    failure(6,'GetProcessTimes',processHandle,p,p+8,p+16,p+24)
+    put(p,42);failure(998,'GetProcessTimes',0xffffffff,p,p+8,p+16,bad)
+    assert.equal(get(p),42)
     now+=2**32
     assert.equal(call('GetTickCount'),17)
     now=100
@@ -612,6 +624,78 @@ assert.equal(get(teb+52),2)
     assert.equal(call('FindClose',h),1)
     failure(6,'FindClose',h)
     failure(6,'FindNextFileW',h,data)
+}
+{
+    const src=p+32,pre=p+128,out=p+256
+    const write=(ptr,s,wide=false)=>guest.set(Buffer.from(s+'\0',wide?'utf16le':'utf8'),ptr)
+    const check=(ptr,s,wide=false)=>{
+        const expected=Buffer.from(s+'\0',wide?'utf16le':'utf8')
+        assert.deepEqual(Buffer.from(guest.slice(ptr,ptr+expected.length)),expected)
+    }
+    assert.equal(call('GetVersion'),0x0a280105)
+    put(p,4);put(out,42);failure(111,'GetComputerNameA',out,p)
+    assert.equal(get(p),5);assert.equal(get(out),42)
+    assert.equal(call('GetComputerNameA',out,p),1);check(out,'WASM');assert.equal(get(p),4)
+    failure(998,'GetComputerNameA',out,bad)
+    write(src,'BF2');write(pre,'bf2')
+    assert.equal(call('lstrcmpiA',src,pre),0)
+    write(pre,'bf20')
+    assert.equal(call('lstrcmpiA',src,pre)|0,-1)
+    assert.equal(call('lstrcmpiA',pre,src),1)
+    assert.equal(call('lstrcpyA',out,src),out);check(out,'BF2')
+    failure(998,'lstrcpyA',bad,src)
+    write(src,'%gAMe%:%UNKNOWN%:%Game%')
+    const expanded='BF2:%UNKNOWN%:BF2',need=expanded.length+1
+    put(out,42)
+    for(const size of [0,need-1])assert.equal(call('ExpandEnvironmentStringsA',src,out,size),need)
+    assert.equal(get(out),42)
+    assert.equal(call('ExpandEnvironmentStringsA',src,out,need),need);check(out,expanded)
+    failure(998,'ExpandEnvironmentStringsA',src,bad,need)
+    const path='D:\\BF2\\'
+    put(out,42)
+    for(const n of [0,path.length])assert.equal(call('GetTempPathA',n,out),path.length+1)
+    assert.equal(get(out),42)
+    assert.equal(call('GetTempPathA',path.length+1,out),path.length);check(out,path)
+    failure(998,'GetTempPathA',260,bad)
+    for(const wide of [false,true]){
+        const ext=wide?'W':'A',api='GetTempFileName'+ext
+        write(src,'D:\\missing',wide);write(pre,'TmpExtra',wide)
+        failure(3,api,src,pre,0,out)
+        write(src,path,wide)
+        assert.equal(call(api,src,pre,0x100ab,out),0x100ab)
+        check(out,path+'TmpAB.tmp',wide)
+        failure(2,'DeleteFile'+ext,out)
+        failure(998,api,src,pre,0,bad)
+        assert.equal(call(api,src,pre,0,out),1);check(out,path+'Tmp1.tmp',wide)
+        assert.equal(call(api,src,pre,0,p+384),2);check(p+384,path+'Tmp2.tmp',wide)
+        const file=call('CreateFile'+ext,out,0x80000000,0,0,3,0,0)
+        assert.notEqual(file,0xffffffff)
+        assert.equal(call('GetFileSize',file,0),0)
+        assert.equal(call('CloseHandle',file),1)
+        for(const ptr of [out,p+384])assert.equal(call('DeleteFile'+ext,ptr),1)
+    }
+}
+{
+    for(const std of [-10,-11,-12])assert.equal(call('GetStdHandle',std),0)
+    assert.equal(call('IsDebuggerPresent'),0)
+    failure(50,'SetPriorityClass',0xffffffff,0x20)
+    const previous=get(teb+0x204)
+    assert.equal(call('SetUnhandledExceptionFilter',0x401200),previous)
+    assert.equal(get(teb+0x204),0x401200)
+    assert.equal(call('SetUnhandledExceptionFilter',previous),0x401200)
+    assert.equal(get(teb+0x204),previous)
+    put(p,0x12345678);put(p+4,0x23456789)
+    failure(317,'FormatMessageA',0x1000,0,2,0,p,4,0)
+    assert.equal(get(p),0x12345600)
+    failure(317,'FormatMessageA',0x1100,0,2,0,p,0,0)
+    assert.equal(get(p),0);assert.equal(get(p+4),0x23456789)
+    assert.equal(call('LocalFree',0),0)
+    assert.equal(call('LocalFree',p+4),p+4)
+    assert.equal(get(p+4),0x23456789)
+    guest.fill(65,p,p+220);guest[p+220]=0
+    call('OutputDebugStringA',p)
+    assert.equal(trace.latest().at(-1),'A'.repeat(200))
+    assert.equal(guest[p+219],65)
 }
 assert.equal(pendingDelay(),null)
 call('Sleep',0)

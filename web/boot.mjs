@@ -1075,6 +1075,61 @@ function coreGdi(guest,handles,next,alloc,release){
         section,createFont,describe,select,remove,change
     }
 }
+
+// Read only terminated guest strings. A paths follow the guest UTF-8 convention.
+function coreGuestString(guest,p,wide=false){
+    const unit=wide?2:1
+    if(!coreGuestRange(guest,p,unit))return null
+    const end=Math.min(guest.length,p+unit*32768)
+    for(let i=p;i+unit<=end;i+=unit){
+        if(!guest[i]&&(!wide||!guest[i+1]))
+            return new TextDecoder(wide?'utf-16le':'utf-8',{ignoreBOM:true}).decode(guest.slice(p,i))
+    }
+    return null
+}
+
+function coreTempPath(variable){
+    const path=variable('TMP')||variable('TEMP')||variable('USERPROFILE')||'C:\\WINDOWS'
+    return path.replace(/[\\/]+$/,'')+'\\'
+}
+
+function coreExpandEnvironment(view,input,out,size,variable,error){
+    if(input===null){error(998);return 0}
+    let expanded='',start=0
+    for(const token of input.matchAll(/%([^%]+)%/g)){
+        expanded+=input.slice(start,token.index)+(variable(token[1])??token[0])
+        if(expanded.length>=32767){error(206);return 0}
+        start=token.index+token[0].length
+    }
+    expanded+=input.slice(start)
+    const need=new TextEncoder().encode(expanded).length+1
+    if(need>32767){error(206);return 0}
+    if(size<need)return need
+    if(!coreGuestRange(view,out,need)){error(998);return 0}
+    corePathResult(view,expanded,out,size,false,0,error)
+    return need
+}
+
+function coreTempFile(view,path,prefix,unique,out,wide,dir,create,error){
+    if(path===null||prefix===null){error(998);return 0}
+    const length=s=>wide?s.length:new TextEncoder().encode(s).length
+    if(length(path)>246){error(111);return 0}
+    prefix=prefix.slice(0,3)
+    if(!path||/[\\/:*?"<>|]/.test(prefix)){error(123);return 0}
+    if(!unique&&!dir(path)){error(3);return 0}
+    const stem=path.replace(/[\\/]+$/,'')+'\\'+prefix
+    for(let id=unique?unique&65535:1;id<=65535;id++){
+        const name=stem+id.toString(16).toUpperCase()+'.tmp'
+        const size=length(name)+1
+        if(size>260){error(111);return 0}
+        // Check the destination before exclusive creation so a failed write cannot leak a file.
+        if(!coreGuestRange(view,out,size*(wide?2:1))){error(998);return 0}
+        if(!unique&&(dir(name)||!create(name)))continue
+        corePathResult(view,name,out,size,wide,0,error)
+        return unique||id
+    }
+    error(80);return 0
+}
 // End RecompCore
 import {localJoinArgs} from './transport.mjs'
 import {isFrameLimiter} from './timing.mjs'
@@ -1447,6 +1502,7 @@ export async function load(read,assets,options={}){
     if(!Number.isInteger(pid)||pid<1||pid>0x7fffffff)throw Error('invalid guest PID')
     const argv=alloc(4*(args.length+1))
     const {envp,lookup:environment}=coreEnvironment(options.guestEnvironment,alloc,text,put)
+    const variable=name=>{const p=environment(name);return p?str(p):undefined}
     const fmode=alloc(4),commode=alloc(4)
     function zone(){
         const tz=environment('TZ')
@@ -1501,7 +1557,7 @@ export async function load(read,assets,options={}){
     const teb=0xfe00000
     const protection=sessionProtection({guest,get,put,alloc,release,teb})
     put(teb,0xffffffff);put(teb+4,0xf000000);put(teb+8,0xe800000);put(teb+24,teb)
-    const dirs=new Set(['c:','d:','d:/bf2','c:/documents and settings','c:/documents and settings/player','c:/documents and settings/player/my documents'])
+    const dirs=new Set(['c:','c:/windows','c:/windows/temp','d:','d:/bf2','c:/documents and settings','c:/documents and settings/player','c:/documents and settings/player/my documents'])
     function wideStr(ptr){
         const chars=[]
         for(let i=0;i<32768;i++){
@@ -2509,18 +2565,22 @@ export async function load(read,assets,options={}){
         }
         case 'strspn':case 'strcspn':value=coreStringSpan(guest,a,b,s==='strspn');break
         case 'GetThreadTimes':case 'GetProcessTimes':
+            n=5
+            if(s==='GetProcessTimes'&&a!==0xffffffff&&!handles.get(a)?.process){put(teb+52,6);break}
+            if(![b,c,d,arg(4)].every(ptr=>coreGuestRange(view,ptr,8))){put(teb+52,998);break}
             view.setBigUint64(b,coreFileTime(Math.floor(performance.timeOrigin+start)),true)
             view.setBigUint64(c,0n,true);view.setBigUint64(d,0n,true)
             view.setBigUint64(arg(4),BigInt(Math.floor((performance.now()-start)*10000)),true)
             value=1;n=5;break
         case 'GetProcessTimesA':throw Error(s)
         case 'GetComputerNameA':case 'GetUserNameA':{
-            const name=s==='GetUserNameA'?'Player':'WASM'
-            if(get(b)>name.length){
-                guest.set(new TextEncoder().encode(name+String.fromCharCode(0)),a)
-                value=1
-            }
-            put(b,name.length+(s==='GetUserNameA'?1:0));n=2;break
+            n=2
+            const user=s==='GetUserNameA',name=user?'Player':'WASM'
+            if(!coreGuestRange(view,b,4)){put(teb+52,998);break}
+            if(get(b)<=name.length){put(b,name.length+1);put(teb+52,user?122:111);break}
+            if(!coreGuestRange(guest,a,name.length+1)){put(teb+52,998);break}
+            guest.set(new TextEncoder().encode(name+String.fromCharCode(0)),a)
+            put(b,name.length+(user?1:0));value=1;break
         }
         case 'TlsAlloc':value=tls.alloc();break
         case 'TlsSetValue':value=tls.set(a,b);n=2;break
@@ -2768,6 +2828,30 @@ export async function load(read,assets,options={}){
                 if(value===-1)put(teb+52,2)
             }
             break
+        }
+        case 'GetTempPathA':
+            n=2;value=corePathResult(view,coreTempPath(variable),b,a,false,0,code=>put(teb+52,code));break
+        case 'GetTempFileNameA':case 'GetTempFileNameW':{
+            n=4
+            const wide=s.endsWith('W')
+            value=coreTempFile(view,coreGuestString(guest,a,wide),b?coreGuestString(guest,b,wide):'',c,d,wide,
+                path=>dirs.has(norm(fullPath(path)))||fs.dir(fullPath(path)),
+                path=>fs.open(fullPath(path),1),code=>put(teb+52,code))
+            break
+        }
+        case 'ExpandEnvironmentStringsA':
+            n=3;value=coreExpandEnvironment(view,coreGuestString(guest,a),b,c,variable,code=>put(teb+52,code));break
+        case 'lstrcpyA':{
+            n=2
+            const end=b&&b<guest.length?guest.indexOf(0,b):-1
+            if(end<0||!coreGuestRange(guest,a,end-b+1)){put(teb+52,998);break}
+            guest.copyWithin(a,b,end+1);value=a;break
+        }
+        case 'lstrcmpiA':{
+            n=2
+            const x=coreGuestString(guest,a)?.toLowerCase(),y=coreGuestString(guest,b)?.toLowerCase()
+            if(x==null||y==null){put(teb+52,998);break}
+            value=x<y?-1:x>y?1:0;break
         }
         case 'GetEnvironmentVariableA':{
             n=3
