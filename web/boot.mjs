@@ -2532,13 +2532,23 @@ export async function load(read,assets,options={}){
     let west=zone()
     args.forEach((s,i)=>put(argv+4*i,text(s)))
     put(argv+4*args.length,0)
-    const data={_acmdln:alloc(4),_adjust_fdiv:alloc(4),_iob:alloc(640)}
+    // One flag per CRT, shared only by importers of the same DLL.
+    const data={_acmdln:alloc(4),_adjust_fdiv:alloc(8),_iob:alloc(640)}
+    put(data._adjust_fdiv,0)
+    put(data._adjust_fdiv+4,0)
+    guest.fill(0,data._iob,data._iob+640)
+    for(let fd=0;fd<3;fd++){
+        const stream=data._iob+32*fd
+        put(stream+12,fd===0?1:2) // _IOREAD or _IOWRT
+        put(stream+16,fd)
+    }
     put(data._acmdln,cmd)
     for(const m of Object.values(modules))for(const [off,dll,s] of m.imports){
         const key=dll.toLowerCase()+'!'+s
         if(!symbols.has(key)){
             if(lookup.has(dll.toLowerCase()))throw Error('missing export '+key)
-            if(['msvcr71.dll','msvcrt.dll'].includes(dll.toLowerCase())&&Object.hasOwn(data,s))symbols.set(key,data[s])
+            if(dll.toLowerCase()==='msvcr71.dll'&&Object.hasOwn(data,s))symbols.set(key,data[s])
+            else if(key==='msvcrt.dll!_adjust_fdiv')symbols.set(key,data._adjust_fdiv+4)
             else {
                 const pc=0xff00000+imports.size*16
                 symbols.set(key,pc);imports.set(pc,[dll,s])
@@ -2937,7 +2947,7 @@ export async function load(read,assets,options={}){
         }
         case '_fileno':
             if(handles.get(a)?.f)value=a
-            else if(a>=data._iob&&a<data._iob+96)value=(a-data._iob)/32
+            else if(a>=data._iob&&a<data._iob+96&&(a-data._iob)%32===0)value=(a-data._iob)/32
             else{value=-1;put(teb+0x400,9)}
             break
         case '_stat':case '_wstat':{
