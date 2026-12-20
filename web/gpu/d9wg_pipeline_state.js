@@ -329,18 +329,22 @@
                     program.pipelineVariants = new Map();
                     program.pipelineLayoutKey = JSON.stringify([
                         program.vertexKey, program.fragmentKey, program.vertexBuffers,
+                        program.vertexReflection?.constantBufferType || "uniform",
+                        !!program.pixelUniformBytes, program.pixelReflection?.colorOutputs || [],
                         program.samplerIndices.map(index => [index,
                             (program.samplerDimensions && program.samplerDimensions[index]) || "2d",
                             (program.samplerBindingTypes && program.samplerBindingTypes[index]) || "filterable"]),
-                        (program.vertexSamplers || []).map(sampler => [sampler.index, sampler.type, sampler.bindingType]),
+                        (program.vertexSamplers || []).map(sampler => [sampler.index, sampler.type, sampler.bindingType,
+                            sampler.textureBinding, sampler.samplerBinding]),
                     ]);
                 }
                 const variantKey = topology + "|" + (stripIndexFormat || "") + "|" + staticStateKey(pipelineState);
-                const cached = program.pipelineVariants.get(variantKey);
-                const key = cached ? cached.key : program.pipelineLayoutKey + "|" + variantKey;
+                let key = program.pipelineVariants.get(variantKey);
+                if (!key) {
+                    key = program.pipelineLayoutKey + "|" + variantKey;
+                    program.pipelineVariants.set(variantKey, key);
+                }
                 let pipeline = this.pipelineCache.get(key);
-                if (pipeline && (!cached || cached.pipeline !== pipeline))
-                    program.pipelineVariants.set(variantKey, { key, pipeline });
                 if (pipeline) {
                     if (this.diagnosticsEnabled && !pipeline._d9wgDiagnostic)
                         this.capturePipelineDiagnostic(pipeline, program, topology, stripIndexFormat, pipelineState);
@@ -511,9 +515,11 @@
                 }
                 // A rejected pipeline stays in the cache, marked, so that later
                 // draws skip it instead of creating it again every frame
+                const started = performance.now();
                 const created = this.gpuErrors.scoped("render pipeline",
                     () => this.device.createRenderPipeline(descriptor),
                     { vertex: program.vertexKey, fragment: program.fragmentKey, topology });
+                this.stats.pipelineCreateMs = (this.stats.pipelineCreateMs || 0) + performance.now() - started;
                 pipeline = created.object;
                 created.checked.then(error => {
                     if (!error) return;
@@ -526,7 +532,6 @@
                     this.capturePipelineDiagnostic(pipeline, program, topology, stripIndexFormat, pipelineState);
                 ++this.stats.pipelineCreations;
                 this.pipelineCache.set(key, pipeline);
-                program.pipelineVariants.set(variantKey, { key, pipeline });
                 return pipeline;
             },
         };
