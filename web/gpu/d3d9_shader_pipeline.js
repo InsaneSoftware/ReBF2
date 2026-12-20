@@ -2840,6 +2840,18 @@ fn nv40_alu(op: u32, s: vec4<f32>) -> vec4<f32> {
         return { low: low >>> 0, high: high >>> 0 };
     }
 
+    // Detect accidental edits that still pass the structural checks, e.g. a
+    // changed WGSL literal, swapped bytecode key or truncated list of entries.
+    // This checksum does not authenticate data from another origin.
+    const SNAPSHOT_BYTES = 2 * 1024 * 1024;
+    function snapshotChecksum(entries) {
+        const text = JSON.stringify(entries);
+        let hash = 2166136261;
+        for (let i = 0; i < text.length; ++i)
+            hash = Math.imul(hash ^ text.charCodeAt(i), 16777619);
+        return hash >>> 0;
+    }
+
     // Content-addressed cache in front of compileShader(). Keyed by the
     // guest's bytecode hash so two CreateVertexShader calls with identical
     // bytecode -- routine when a game recreates its effect set after a device
@@ -2925,7 +2937,7 @@ fn nv40_alu(op: u32, s: vec4<f32>) -> vec4<f32> {
         }
 
         exportEntries(maxBytes) {
-            const limit = maxBytes || 2 * 1024 * 1024;
+            const limit = Math.min(maxBytes ?? SNAPSHOT_BYTES, SNAPSHOT_BYTES);
             const entries = [];
             let bytes = 0;
             // Newest LRU entries are at the end; keep as many of those as the
@@ -2938,11 +2950,12 @@ fn nv40_alu(op: u32, s: vec4<f32>) -> vec4<f32> {
                 bytes += encoded.length * 2;
             }
             entries.reverse();
-            return { version: 1, revision: TRANSLATOR_REVISION, entries };
+            return { version: 2, revision: TRANSLATOR_REVISION, entries,
+                checksum: snapshotChecksum(entries) };
         }
 
         importEntries(payload) {
-            if (!payload || payload.version !== 1 || !Array.isArray(payload.entries))
+            if (!payload || payload.version !== 2 || !Array.isArray(payload.entries))
                 return 0;
             // A payload written by a different build of the translator holds
             // that build's WGSL and reflection. Restoring it would mean this
@@ -2951,11 +2964,15 @@ fn nv40_alu(op: u32, s: vec4<f32>) -> vec4<f32> {
             // Validate the whole snapshot before changing any live entry.
             if (payload.entries.length > this.limit) return 0;
             const seen = new Set();
+            let bytes = 0;
             for (const item of payload.entries) {
                 if (!item || typeof item.key !== "string" ||
                         !/^[0-9a-f]{1,8}:[0-9a-f]{1,8}$/.test(item.key) ||
                         seen.has(item.key) || !item.result) return 0;
                 seen.add(item.key);
+                try { bytes += JSON.stringify(item).length * 2; }
+                catch { return 0; }
+                if (bytes > SNAPSHOT_BYTES) return 0;
                 const {ok, wgsl, reflection, program, error} = item.result;
                 if (typeof ok !== "boolean") return 0;
                 if (!ok) {
@@ -2971,6 +2988,7 @@ fn nv40_alu(op: u32, s: vec4<f32>) -> vec4<f32> {
                           "floatDefaults", "intDefaults", "boolDefaults"].every(
                             field => Array.isArray(reflection[field]))) return 0;
             }
+            if (payload.checksum !== snapshotChecksum(payload.entries)) return 0;
             let restored = 0;
             for (const item of payload.entries) {
                 if (this.entries.size >= this.limit) break;

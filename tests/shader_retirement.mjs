@@ -88,6 +88,12 @@ for(const clear of [false,true]){
     assert.equal(new D3D9ShaderCache().importEntries(snapshot),2)
     for(const corrupt of [
         data=>data.revision='node',
+        data=>data.version=1,
+        data=>delete data.checksum,
+        data=>data.entries[1].key='1234:5678',
+        data=>data.entries[1].result.wgsl+='?',
+        data=>data.entries[1].result.reflection.kind='vertex',
+        data=>data.entries.pop(),
         data=>data.entries[1].key=data.entries[0].key,
         data=>data.entries[1].key='bad',
         data=>data.entries[1].result.ok='yes',

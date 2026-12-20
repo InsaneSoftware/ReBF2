@@ -102,8 +102,18 @@ assert.notEqual(variant({vertexModule:{},fragmentModule:ps}),original)
 const attrs=[{shaderLocation:0,offset:0,format:'float32'}]
 const vb=stride=>[{arrayStride:stride,attributes:attrs}]
 assert.notEqual(variant({vertexBuffers:vb(4)}),variant({vertexBuffers:vb(8)}))
+// The stream selects the guest resource. WebGPU sees only the ordered layouts.
+const vertex=(layout={},attribute={})=>variant({vertexBuffers:[{arrayStride:16,stream:0,
+    attributes:[{shaderLocation:0,offset:0,format:'float32',...attribute}],...layout}]})
+const standardVertex=vertex()
+assert.equal(vertex({stream:4,stepMode:'vertex',bufferHandle:77}),standardVertex)
+assert.equal(vertex({attributes:[{format:'float32',offset:0,shaderLocation:0}]}),standardVertex)
+assert.notEqual(vertex({stepMode:'instance'}),standardVertex)
+for(const attr of [{shaderLocation:1},{offset:4},{format:'float32x2'}])
+    assert.notEqual(vertex({},attr),standardVertex)
+assert.notEqual(draw(program,state,'line-list'),draw(program,state,'triangle-list'))
 const dynamic=draw()
-for(const patch of [{scissor:[0,0,4,4]},{uniform:123},{texture:{}},{stencilRef:2}])
+for(const patch of [{scissor:[0,0,4,4]},{uniform:123},{texture:{}},{stencilReference:2},{alphaTest:{reference:128}},{bufferHandle:3}])
     assert.equal(draw(program,{...state,...patch}),dynamic)
 const multisample={...state,sampleCount:4,sampleMask:15,alphaToCoverage:false}
 for(const patch of [{sampleMask:7},{alphaToCoverage:true}])
@@ -137,10 +147,32 @@ const blended={...state,blendEnabled:true,srcFactor:'one',dstFactor:'zero',blend
 for(const k of ['srcFactor','dstFactor','blendOp','alphaSrcFactor','alphaDstFactor','alphaBlendOp'])
     assert.notEqual(draw(program,blended),draw(program,{...blended,[k]:k.endsWith('Op')?'subtract':'src-alpha'}))
 
+const mrtProgram={...program,pipelineVariants:undefined,pixelReflection:{colorOutputs:[0,1]}}
+const mrt={...blended,colorFormats:['rgba8unorm','bgra8unorm'],extraWriteMasks:[15],srcFactor:'dst-alpha'}
+const baseMrt=draw(mrtProgram,mrt)
+for(const patch of [{colorFormats:['bgra8unorm','rgba8unorm']},{extraWriteMasks:[3]},
+                    {colorBlendMask:1},{opaqueTargetMask:2}]){
+    const other=draw(mrtProgram,{...mrt,...patch})
+    assert.notEqual(other,baseMrt)
+    assert.notDeepEqual(other.desc.fragment.targets,baseMrt.desc.fragment.targets)
+    assert.equal(other.desc.layout,baseMrt.desc.layout)
+}
+const compare=material('depth-compare'),fetch=material('depth-fetch')
+assert.notEqual(compare.desc.layout,fetch.desc.layout)
+assert.notEqual(fetch.desc.layout,material('unfilterable').desc.layout)
+
 executor.device=device
 device.createSampler=desc=>({desc})
 const sample=(pairs=[],lod=0,unfilterable=false)=>executor.samplerFor(
     {samplerStates:new Map(pairs)},0,unfilterable,{levelCount:4,lod})
+const linear=[[5,2],[6,2],[7,2]]
+const filtered=sample(linear)
+assert.equal(sample([...linear,[10,8]]).desc.maxAnisotropy,8)
+assert.equal(sample([...linear,[9,2]]).desc.lodMinClamp,2)
+const bits=x=>new Uint32Array(Float32Array.of(x).buffer)[0]
+assert.equal(sample([...linear,[62,bits(0.5)]]).desc.lodMinClamp,0.5)
+assert.equal(sample([...linear,[63,bits(2.5)]]).desc.lodMaxClamp,2.5)
+assert.equal(sample([...linear,[8,bits(1)]]),filtered)
 const basic=sample()
 assert.equal(sample(),basic)
 for(const id of [1,2,3,5,6,7])assert.notEqual(sample([[id,2]]),basic)

@@ -344,8 +344,17 @@
                 if (!program.pipelineVariants) {
                     program.pipelineShaderKey = shaderId(program.vertexModule) + ":" + shaderId(program.fragmentModule);
                     program.pipelineVariants = new Map();
+                    // Keep the guest stream and buffer identity out of the
+                    // descriptor. Its ordered slots are shared with the key.
+                    program.pipelineVertexBuffers = program.vertexBuffers.map(layout => ({
+                        arrayStride: layout.arrayStride,
+                        stepMode: layout.stepMode || "vertex",
+                        attributes: layout.attributes.map(({shaderLocation, offset, format}) =>
+                            ({shaderLocation, offset, format})),
+                    }));
+                    program.warmId = undefined;
                     program.pipelineLayoutKey = JSON.stringify([
-                        program.vertexKey, program.fragmentKey, program.vertexBuffers,
+                        program.vertexKey, program.fragmentKey, program.pipelineVertexBuffers,
                         !!program.queryCounter, !!program.pointExpansion,
                         program.vertexReflection?.constantBufferType || "uniform",
                         !!program.pixelUniformBytes, program.pixelReflection?.colorOutputs || [],
@@ -491,10 +500,7 @@
                         ? this.pipelineCache.resource("layout", layoutKey, createLayout) : createLayout(),
                     vertex: {
                         module: program.vertexModule, entryPoint: "d9_vs_main",
-                        buffers: program.vertexBuffers.map(layout =>
-                            ({ arrayStride: layout.arrayStride,
-                               stepMode: layout.stepMode || "vertex",
-                               attributes: layout.attributes })),
+                        buffers: program.pipelineVertexBuffers,
                     },
                     fragment: { module: program.fragmentModule, entryPoint: "d9_ps_main",
                         targets: colorTargets },

@@ -204,6 +204,29 @@ export function terrainHeight(source){
 // Persistent hints select pairs of programs and states already observed in this
 // session. Never interpret strings from storage as shader code or descriptors.
 class CoreVariants {
+    // One in-flight write and one replaceable snapshot per storage key.
+    // Hold only serialized hints and storage, never a retired program/cache.
+    static writes=new Map()
+    static persist(storage,raw){
+        const key=storage.scope??storage
+        let slot=CoreVariants.writes.get(key)
+        if(slot){
+            slot.next={storage,raw}
+            return slot.done
+        }
+        slot={next:{storage,raw}}
+        CoreVariants.writes.set(key,slot)
+        slot.done=Promise.resolve().then(async()=>{
+            try{
+                while(slot.next){
+                    const current=slot.next
+                    slot.next=null
+                    try{await current.storage.write(current.raw)}catch{}
+                }
+            }finally{CoreVariants.writes.delete(key)}
+        })
+        return slot.done
+    }
     constructor(cache,version,storage,create){
         this.cache=cache
         this.epoch=cache.epoch
@@ -218,6 +241,7 @@ class CoreVariants {
     }
     dispose(){
         this.retired=true
+        this.reading=null
         clearTimeout(this.saveTimer)
         clearTimeout(this.runTimer)
         this.programs.clear()
@@ -227,9 +251,13 @@ class CoreVariants {
         this.left=0
     }
     async load(){
+        if(this.retired||this.epoch!==this.cache.epoch)return
+        const request=this.reading={}
+        this.hints=[]
         try{
             const raw=await this.storage.read()
-            if(this.retired||this.epoch!==this.cache.epoch||!raw || raw.length>65536)return
+            if(request!==this.reading||this.epoch!==this.cache.epoch||
+               typeof raw!=='string'||!raw||raw.length>65536)return
             const {version,rows}=JSON.parse(raw)
             if(version!==this.version || !Array.isArray(rows))return
             const seen=new Set()
@@ -274,7 +302,7 @@ class CoreVariants {
         if(this.retired||this.epoch!==this.cache.epoch)return
         const rows=[...this.counts.values()].sort((a,b)=>b[2]-a[2]).slice(0,128)
         const raw=JSON.stringify({version:this.version,rows})
-        try{if(raw.length<=65536)await this.storage.write(raw)}catch{}
+        if(raw.length<=65536)await CoreVariants.persist(this.storage,raw)
     }
     schedule(){
         if(!this.running&&this.hints.length&&this.left){
@@ -310,10 +338,11 @@ async function startWarmup(executor){
         if(pipelineCache.device!==device||pipelineCache.epoch!==epoch)return
         const key=new URL('pipeline-hints.json',import.meta.url).href
         const storage={
+            scope:key,
             read:async()=>{const row=await db.match(key);return row?.text()},
             write:data=>db.put(key,new Response(data))
         }
-        const version=JSON.stringify(['core-pipelines-1',globalThis.D3D9ShaderPipeline.TRANSLATOR_REVISION,executor.format,[...device.features].sort()])
+        const version=JSON.stringify(['core-pipelines-2',globalThis.D3D9ShaderPipeline.TRANSLATOR_REVISION,executor.format,[...device.features].sort()])
         const hints=executor.variantHints=new CoreVariants(pipelineCache,version,storage,
             (program,...args)=>executor.pipelineFor(program,...args,true))
         await hints.load()

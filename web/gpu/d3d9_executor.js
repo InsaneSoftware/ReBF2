@@ -3179,9 +3179,7 @@ fn d9_ps_main() -> @location(0) vec4<f32> {
             const storage = this.shaderCacheStorage;
             if (storage && typeof storage.save === "function") {
                 try {
-                    await this.writeShaderSnapshot(storage,
-                        { version: 1, revision: shaderPipeline.TRANSLATOR_REVISION,
-                          entries: [] });
+                    await this.writeShaderSnapshot(storage, this.shaderCache.exportEntries());
                 } catch (error) {
                     return "cleared in memory; storage write failed: " + error;
                 }
