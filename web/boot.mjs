@@ -113,17 +113,22 @@ function coreAllocBstr(guest,alloc,src,chars){
     return raw+4
 }
 
-function coreClearVariant(guest,p,release){
+function coreClearVariant(guest,p,release,interfaces){
+    if(!p||p<0||p+16>guest.length)return 0x80070057
     const view=new DataView(guest.buffer,guest.byteOffset,guest.length)
-    const type=view.getUint16(p,true)
-    // By-reference variants borrow their pointee.
-    if(type===8){
-        const bstr=view.getUint32(p+8,true)
-        if(bstr)release(bstr-4)
-    }else if(!(type&0x4000) && ![0,1,2,3,4,5,6,7,10,11,14,16,17,18,19,20,21,22,23].includes(type)){
+    const type=view.getUint16(p,true),ptr=view.getUint32(p+8,true)
+    const byRef=!!(type&0x4000),base=type&0x3fff
+    const scalar=[0,1,2,3,4,5,6,7,8,9,10,11,13,14,16,17,18,19,20,21,22,23]
+    if(type&0x8000 || !(scalar.includes(base) || byRef && (base===12 || base&0x2000)))
         return 0x80020008
-    }
+    if(type===8 && ptr && (ptr<4 || ptr+2>guest.length ||
+        ptr+view.getUint32(ptr-4,true)+2>guest.length))return 0x80070057
+    const owned=(type===9||type===13)&&ptr
+    if(owned && !interfaces?.has(ptr))return 0x80004002
+    // Mark empty before Release, which can re-enter the guest.
     guest.fill(0,p,p+16)
+    if(type===8 && ptr)release(ptr-4)
+    if(owned)interfaces.drop(ptr)
     return 0
 }
 
@@ -210,6 +215,24 @@ function coreCloseSync(handles,id){
     if(!object || object.syncName===undefined)return false
     object.refs--
     return handles.delete(id)
+}
+
+// GetFileSize returns the low DWORD, GetFileSizeEx writes a LARGE_INTEGER.
+function coreFileSize(file,out,extended,view,error){
+    const failed=extended?0:0xffffffff
+    if(!file?.f){error(6);return failed}
+    const size=file.f.size
+    if(!Number.isSafeInteger(size)||size<0){error(534);return failed}
+    if(extended&&!out){error(87);return failed}
+    if(out && (out<0||out+(extended?8:4)>view.byteLength)){error(998);return failed}
+    if(extended){
+        view.setBigUint64(out,BigInt(size),true)
+        return 1
+    }
+    if(out)view.setUint32(out,Math.floor(size/4294967296),true)
+    const low=size>>>0
+    if(low===0xffffffff)error(0)
+    return low
 }
 // End RecompCore
 import {localJoinArgs} from './transport.mjs'
@@ -1155,7 +1178,7 @@ export async function load(read,assets,options={}){
         case 'SysFreeString':n=1;if(a)release(a-4);break
         case 'CoCreateInstance':n=5;value=video.coCreate(a,d,arg(4));break
         case 'VariantInit':n=1;guest.fill(0,a,a+16);break
-        case 'VariantClear':n=1;value=coreClearVariant(guest,a,release);break
+        case 'VariantClear':n=1;value=coreClearVariant(guest,a,release,{has:p=>video.objects.has(p),drop:video.drop});break
         case 'StringFromGUID2':{
             const digits=[3,2,1,0,5,4,7,6,8,9,10,11,12,13,14,15].map(i=>guest[a+i].toString(16).padStart(2,'0')).join('').toUpperCase()
             const id='{'+digits.replace(/^(........)(....)(....)(....)(.*)$/,'$1-$2-$3-$4-$5')+'}'
@@ -1387,7 +1410,9 @@ export async function load(read,assets,options={}){
             n=7;break
         }
         case 'GetFileType':value=handles.get(a)?.f?1:0;n=1;break
-        case 'GetFileSize':value=handles.get(a).f.size;if(b)put(b,0);n=2;break
+        case 'GetFileSize':case 'GetFileSizeEx':
+            value=coreFileSize(handles.get(a),b,s==='GetFileSizeEx',view,code=>put(teb+52,code))
+            n=2;break
         case 'ReadFile':case 'WriteFile':{
             if(arg(4))throw Error('overlapped IO')
             const file=handles.get(a)
@@ -1408,7 +1433,6 @@ export async function load(read,assets,options={}){
             if(value===0xffffffff)put(teb+52,0)
             break
         }
-        case 'GetFileSizeEx':view.setBigUint64(b,BigInt(handles.get(a).f.size),true);value=1;n=2;break
         case 'FlushFileBuffers':n=1;value=+!!handles.get(a)?.f;break
         case 'FindClose':n=1;value=+handles.delete(a);break
         case 'FindFirstFileW':case 'FindFirstFileA':case 'FindNextFileW':case 'FindNextFileA':{
