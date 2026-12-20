@@ -10,7 +10,9 @@ function resource(path){
     if(!path.endsWith('.wasm'))throw Error('unexpected runtime file: '+path)
     return readFile('build/web/'+path)
 }
-const vm=await load(resource,assets(),{d3dx,...(mode==='save'?{save:state=>writeFileSync(checkpoint,serialize(state))}:{})})
+const resolutions=process.env.BF2_RESOLUTIONS==='1'?[]:undefined
+const onResolve=resolutions&&((dll,api,found)=>resolutions.push({dll,api,found}))
+const vm=await load(resource,assets(),{d3dx,onResolve,...(mode==='save'?{save:state=>writeFileSync(checkpoint,serialize(state))}:{})})
 if(mode==="resume")await vm.resume(deserialize(await readFile(checkpoint)))
 else for(const n of process.argv.slice(2))if(!await vm.execute(n))break
-console.log(JSON.stringify({calls:vm.calls,records:vm.records,imports:vm.imports,elapsed:vm.elapsed()},null,2))
+console.log(JSON.stringify({resolutions,calls:vm.calls,records:vm.records,imports:vm.imports,elapsed:vm.elapsed()},null,2))

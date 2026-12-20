@@ -1664,6 +1664,7 @@ export async function load(read,assets,options={}){
             }
             value=symbols.get(lib+'!'+sym)||0
             if(!value)put(teb+52,127)
+            if(lib)options.onResolve?.(lib,typeof sym==='number'?'#'+sym:sym,!!value)
             n=2;break
         }
         case 'FreeLibrary':{
