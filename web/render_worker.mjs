@@ -17,6 +17,7 @@ function fail(e){
     self.close()
 }
 function accept(name,bytes,write){
+    if(gpu.lost||gpu.needsCreate)return
     if(name==='RepeatBuffer'||name==='UpdateBuffer'&&repeatedDiscard(gpu.executor,bytes,globalThis.D9WGProtocol.F.UpdateBuffer,seen)){
         gpu.executor.advanceDrawState(globalThis.D9WGProtocol.OP.UPDATE_BUFFER,
             new DataView(bytes.buffer,bytes.byteOffset,bytes.length),0)
@@ -27,7 +28,7 @@ function accept(name,bytes,write){
         postMessage({write,offset,bytes})
     }}:undefined)
 }
-async function handle({data,add,partial,reusable,op,id,canvas,fields,done}){
+async function handle({data,add,partial,reusable,op,id,canvas,fields,done,generation}){
     if(data){
         unpack(names,{data,add},accept)
         if(reusable&&buffers.length<32&&retained+data.buffer.byteLength<=8*1024*1024){
@@ -38,11 +39,11 @@ async function handle({data,add,partial,reusable,op,id,canvas,fields,done}){
         if(partial&&!ex.recordingOcclusion&&ex.frame?.ops.length)ex.finishFrame(false)
         return
     }
-    if(op==='init')gpu=await initialize(canvas)
+    if(op==='init')gpu=await initialize(canvas,null,deviceState=>postMessage({deviceState}))
     const ex=gpu.executor
     switch(op){
     case 'init':break
-    case 'create':return gpu.create(fields)
+    case 'create':if(!gpu.lost&&generation===gpu.generation)gpu.create(fields);return
     case 'flush':
         if(ex.flushRequested){ex.finishFrame(false);ex.flushRequested=false}
         return
@@ -50,7 +51,7 @@ async function handle({data,add,partial,reusable,op,id,canvas,fields,done}){
     case 'present':{
         await gpu.takePending()
         const {presents,indexedDrawCalls}=ex.stats
-        const {width,height}=ex.backBufferTexture
+        const {width,height}=ex.backBufferTexture||{width:0,height:0}
         const submitted=performance.timeOrigin+performance.now()
         postMessage({id,value:{presents,indexedDrawCalls,width,height,submitted},buffers},buffers)
         buffers.length=0

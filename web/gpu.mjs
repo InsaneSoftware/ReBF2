@@ -313,7 +313,7 @@ async function startWarmup(executor){
     }catch{} // Storage may be disabled in private contexts.
 }
 
-export async function initialize(canvas,capture){
+export async function initialize(canvas,capture,onDeviceState){
     for(const script of scripts)await import('./gpu/'+script+'.js')
     class BF2Executor extends globalThis.D3D9WebGPUExecutor {
         // Specialize once per translated vertex program, before GPU compilation.
@@ -327,16 +327,22 @@ export async function initialize(canvas,capture){
         }
     }
     const errors=[]
-    let queue,pending,pendingName
+    let queue,pending,pendingName,generation=-1,lost=false,needsCreate=false
     const hosts=globalThis.V86GPUHost
     const host=hosts.acquireExclusive(canvas,{recoverDevice:true})
     const executor=new BF2Executor(canvas,{host,useShaderWorker:false,onDeviceReady(current){
         const {device}=current
         queue=presentQueue(current)
         pending=pendingName=undefined
+        lost=false
+        needsCreate=++generation>0
+        if(needsCreate)onDeviceState?.({generation,lost})
         if(!capture)void startWarmup(current)
         device.addEventListener('uncapturederror',e=>errors.push(e.error.message))
         device.lost.then(info=>{
+            if(current.destroyed||current.device!==device)return
+            lost=true
+            onDeviceState?.({generation,lost})
             if(info.reason!=='destroyed')errors.push('device lost '+info.reason+' '+info.message)
         })
         device.pushErrorScope('validation')
@@ -362,10 +368,11 @@ export async function initialize(canvas,capture){
     }
     function command(name,fields,metadata){
         ensureOpen()
-        return encode(name,fields,metadata)
+        if(!lost&&!needsCreate)return encode(name,fields,metadata)
     }
     function accept(name,data,metadata,view){
         ensureOpen()
+        if(lost||needsCreate)return
         capture?.record(name,data)
         const result=dispatch(name,data,metadata,view)
         if(name==='Present'){
@@ -377,6 +384,8 @@ export async function initialize(canvas,capture){
     }
     function create(fields){
         ensureOpen()
+        if(lost)throw Error('D9WG device lost')
+        needsCreate=false
         const {width,height,device_handle:id}=fields
         canvas.width=width;canvas.height=height
         command('CreateDevice',fields)
@@ -401,6 +410,9 @@ export async function initialize(canvas,capture){
                 programCacheHits:executor.stats.programCacheHits,programBuilds:executor.stats.programBuilds}}
     }
     return {create,command,accept,verify,executor,errors,close,drain:()=>{ensureOpen();return queue.drain()},capturing:!!capture,
+        get generation(){return generation},
+        get lost(){return lost},
+        get needsCreate(){return needsCreate},
         get inFlight(){return !!queue?.inFlight},
         get pendingName(){return pendingName},
         takePending(){const p=pending;pending=null;return p}}

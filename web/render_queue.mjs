@@ -339,11 +339,13 @@ export async function threaded(canvas,profile,vertexURL='./vertex.wasm'){
     const post=(msg,transfer=[])=>renderer.postMessage(msg,transfer)
     const batch=batches(post)
     const requests=new Map(),writes=new Map()
-    let sequence=0,pending,pendingName,failure,tail
+    let sequence=0,pending,pendingName,failure,tail,generation=0,lost=false,needsCreate=false,retiredWrite=0
     const executor={stats:{presents:0,indexedDrawCalls:0},flushRequested:false,
         finishFrame(){batch.flush();post({op:'flush'})}}
     function fail(err){
+        if(failure)return
         failure=err
+        renderer.onmessage=renderer.onerror=null
         for(const job of requests.values())job.reject(err)
         requests.clear()
         writes.clear()
@@ -353,7 +355,16 @@ export async function threaded(canvas,profile,vertexURL='./vertex.wasm'){
     renderer.onmessage=({data:msg})=>{
         try{
             if(msg.error)throw Error(msg.error)
+            if(msg.deviceState){
+                lost=msg.deviceState.lost
+                generation=msg.deviceState.generation
+                needsCreate=true
+                retiredWrite=sequence
+                writes.clear()
+                return
+            }
             if(msg.write){
+                if(msg.write<=retiredWrite)return
                 const callback=writes.get(msg.write)
                 writes.delete(msg.write)
                 callback(msg.offset,msg.bytes)
@@ -383,7 +394,7 @@ export async function threaded(canvas,profile,vertexURL='./vertex.wasm'){
             await import('./gpu/'+file+'.js')
     })()])
     const mirror=discardMirror(globalThis.D9WGProtocol.F,undefined,simd)
-    const command=commandEncoder((name,data,meta,view)=>{
+    const encode=commandEncoder((name,data,meta,view)=>{
         if(failure)throw failure
         const response=queryFrames&&trackCommand(name,meta)
         let write=0
@@ -443,15 +454,30 @@ export async function threaded(canvas,profile,vertexURL='./vertex.wasm'){
     }
     let directStates=0
     const write=batch.stateWriter(globalThis.D9WGProtocol)
-    return {command,executor,drain,recordStats,synchronousDraws:true,
+    return {executor,drain,recordStats,synchronousDraws:true,
+        close(){fail(Error('D9WG executor closed'))},
+        command(name,fields,meta){
+            if(failure)throw failure
+            if(!needsCreate)return encode(name,fields,meta)
+        },
+        get generation(){return generation},
+        get lost(){return lost},
         writeState:write&&((name,id,fields,meta)=>{
             if(failure)throw failure
+            if(needsCreate)return true
             if(!write(name,id,fields,meta))return false
             if(queryFrames&&name==='DrawIndexedPrimitive')indexed++
             directStates++
             return true
         }),
-        create(fields){batch.flush();post({op:'create',fields})},
+        create(fields){
+            if(failure)throw failure
+            if(lost)throw Error('D9WG device lost')
+            batch.flush()
+            if(needsCreate)mirror.track('Reset')
+            needsCreate=false
+            post({op:'create',fields,generation})
+        },
         pixels:()=>request('pixels'),
         async verify(){
             await drain()
