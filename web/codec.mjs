@@ -37,7 +37,8 @@ export function codec(bytes,{guest,get,put}){
         if(!a||a+56>guest.length)return -2
         if(name.endsWith('Init2_')||name==='deflateInit_'){
             const version=unpack||name==='deflateInit_'?2:6
-            if(arg(version+1)!==56||guest[arg(version)]!==49)return -6
+            const v=arg(version)
+            if(arg(version+1)!==56||!v||guest[v]!==49)return -6
             if(streams.has(a)||get(a+32)||get(a+36))return -2
             const p=w.malloc(56)
             if(!p)return -4
@@ -51,7 +52,7 @@ export function codec(bytes,{guest,get,put}){
             return 0
         }
         const stream=streams.get(a)
-        if(!stream||stream.unpack!==unpack)return -2
+        if(!stream||stream.unpack!==unpack||get(a+28)!==a)return -2
         const {p}=stream
         if(name.endsWith('End')){
             const code=unpack?w.inflateEnd(p):w.deflateEnd(p)
@@ -59,6 +60,9 @@ export function codec(bytes,{guest,get,put}){
             return code
         }
         if(!['inflate','deflate'].includes(name))throw Error('unknown codec operation '+name)
+        // Reject an invalid full span before advancing the private codec or guest counters.
+        const valid=(p,n)=>p+n<=guest.length&&(!n||p+n<=a||p>=a+56)
+        if(!get(a+12)||(!get(a)&&get(a+4))||!valid(get(a),get(a+4))||!valid(get(a+12),get(a+16)))return -2
         let code
         do{
             const src=get(a),dst=get(a+12),n=Math.min(block,get(a+4)),m=Math.min(block,get(a+16))

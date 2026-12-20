@@ -51,6 +51,26 @@ for(const raw of [false,true]){
     assert.equal(get(p+28),0)
 }
 assert.equal(call('inflateInit2_',p,-15,version,55),-6)
+buffers(packed)
+const zero=guest[0]
+guest[0]=49
+assert.equal(call('inflateInit2_',p,-15,0,56),-6)
+guest[0]=zero
+assert.equal(call('inflateInit2_',p,-15,version,56),0)
+assert.equal(call('inflateInit2_',p,-15,version,56),-2)
+for(const [offset,value] of [[0,0],[12,0],[0,p+4],[12,p+52],[4,0xffffffff],[16,0xffffffff],[28,0]]){
+    const saved=get(p+offset)
+    put(p+offset,value)
+    const before=guest.slice(p,output+128)
+    assert.equal(call('inflate',p,4),-2)
+    if(offset===28)assert.equal(call('inflateEnd',p),-2)
+    assert.deepEqual(guest.slice(p,output+128),before)
+    put(p+offset,saved)
+}
+assert.equal(call('deflateEnd',p),-2)
+assert.equal(call('inflate',p,4),1)
+assert.deepEqual(guest.slice(output,output+bytes.length),new Uint8Array(bytes))
+assert.equal(call('inflateEnd',p),0)
 for(const [data,status] of [[Buffer.of(7),-3],[packed.subarray(0,-1),-5],[packed,1]]){
     buffers(data)
     assert.equal(call('inflateInit2_',p,-15,version,56),0)
