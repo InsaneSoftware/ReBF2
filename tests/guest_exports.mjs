@@ -33,7 +33,8 @@ export async function guestExports(dll,step){
         const thread=threads.id
         let status
         const start=w.count()
-        for(let i=0;i<200000&&w.count()-start<200000;i++){
+        const limit=dll==='dice_py.dll'?20000000:200000
+        for(let i=0;i<limit&&w.count()-start<limit;i++){
             status=w.run(step,thread)
             if(status===1)host()
             else if(status)break
@@ -47,11 +48,16 @@ export async function guestExports(dll,step){
         trace.push([label,[...r],get(teb+52),digest(guest.subarray(p,tmp+128))])
         return r[0]
     }
-    function invoke(api,cc,self,...args){
+    function imported(api){
         const pc=symbols.get(dll+'!'+api)
         const sites=slots.get(api)
         assert(sites?.length,'missing IAT '+api)
         for(const [,address] of sites)assert.equal(get(address),pc,api)
+        assert(pc>=image.base&&pc<image.base+image.size,api)
+        return {pc,sites}
+    }
+    function invoke(api,cc,self,...args){
+        const {pc,sites}=imported(api)
         assert.equal(cc==='thiscall',!!self)
         const entry=entries[api]??={rva:pc-image.base,words:args.length,calls:0,cc,owners:[...new Set(sites.map(([name])=>name))].sort()}
         assert.equal(entry.words,args.length,api)
@@ -62,5 +68,5 @@ export async function guestExports(dll,step){
     function report(){
         return {wasm:build,dll,entries,trace:digest(JSON.stringify(trace)),calls:trace.length}
     }
-    return {run,invoke,report,symbols,trace,p,q,m,out,tmp,get,put,view,guest,image}
+    return {run,invoke,imported,popFloat:()=>w.pop_float(),report,symbols,trace,p,q,m,out,tmp,get,put,view,guest,image}
 }
