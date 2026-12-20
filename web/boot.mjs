@@ -936,6 +936,10 @@ export async function load(read,assets,options={}){
     function finishThread(code){
         apartments.exit(threads.id)
         tls.exit(threads.id)
+        for(const prefix of ['ws.hostent.','ws.inet_ntoa.']){
+            const key=prefix+threads.id
+            if(handles.has(key)){release(handles.get(key));handles.delete(key)}
+        }
         coreThreadExit(handles,threads.id)
         threads.finish(code)
     }
@@ -1016,7 +1020,7 @@ export async function load(read,assets,options={}){
     const installation=options.internet&&options.installationValue?.length?
         installationRegistry(bf2Registration(options.installationValue),{handles,next:()=>serial++,str,put,get,guest,onRead:options.onRegistrationRead}):null
     let emptyReceives=0
-    const sockets=offline({block:threads.block,lan:options.lan,attachLan:options.attachLan,trace:options.network,guest,view,get,put,str,handles,alloc,teb,next:()=>serial++})
+    const sockets=offline({thread:()=>threads.id,block:threads.block,lan:options.lan,attachLan:options.attachLan,trace:options.network,guest,view,get,put,str,handles,alloc,teb,next:()=>serial++})
     // Import addresses remain bound for this VM. Defer formatting until
     // diagnostics are consumed, rather than allocating two strings per call.
     const bindings=[]

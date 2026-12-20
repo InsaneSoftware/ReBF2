@@ -9,6 +9,7 @@ const guest=new Uint8Array(8192),view=new DataView(guest.buffer)
 const get=p=>view.getUint32(p,true),put=(p,n)=>view.setUint32(p,n,true)
 const dispatch=offline({lan:host,handles:new Map(),teb:0,guest,view,get,put,next:()=>1})
 const call=(name,...args)=>dispatch(name,i=>args[i]).value
+if(call('WSAStartup',0x202,1024))throw Error('WSAStartup')
 const fd=call('socket',2,2,17)
 put(100,2);view.setUint16(102,16567)
 assert.equal(call('bind',fd,100,16),0)
@@ -70,6 +71,7 @@ let switchLan
 const dynamic=offline({attachLan:attach=>{switchLan=attach},handles:new Map(),teb:0,
     guest,view,get,put,next:()=>2})
 const callHost=(name,...args)=>dynamic(name,i=>args[i]).value
+if(callHost('WSAStartup',0x202,1024))throw Error('WSAStartup')
 const socket=callHost('socket',2,2,17)
 put(104,0xffffffff)
 const broadcast=()=>callHost('sendto',socket,512,1,0,100,16)

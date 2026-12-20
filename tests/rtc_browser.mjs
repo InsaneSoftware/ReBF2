@@ -19,6 +19,7 @@ async function busyHost(port){
     const put=(p,n)=>view.setUint32(p,n,true),get=p=>view.getUint32(p,true)
     const dispatch=offline({lan,handles:new Map(),guest,view,get,put,next:()=>1,teb:0})
     const call=(name,...args)=>dispatch(name,j=>args[j]).value
+    if(call('WSAStartup',0x202,1024))throw Error('WSAStartup')
     const fd=call('socket',2,2,17)
     put(100,2);view.setUint16(102,16567)
     if(call('bind',fd,100,16)!==0)throw Error('bind')
@@ -52,6 +53,7 @@ async function test(){
         const put=(p,n)=>view.setUint32(p,n,true),get=p=>view.getUint32(p,true)
         const dispatch=offline({lan,handles:new Map(),guest,view,get,put,next:()=>1,teb:0})
         const call=(name,...args)=>dispatch(name,j=>args[j]).value
+        if(call('WSAStartup',0x202,1024))throw Error('WSAStartup')
         const fd=call('socket',2,2,17)
         put(100,2);view.setUint16(102,29900)
         if(call('bind',fd,100,16)!==0)throw Error('bind')

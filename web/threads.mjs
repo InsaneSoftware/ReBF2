@@ -20,15 +20,21 @@ export function scheduler({cpu,blank,guest,teb,get,put,stats,now=()=>performance
         tasks.push(task)
         return task
     }
-    function block(test,timeout=0xffffffff,timedOut=258){
-        current.wait={test,deadline:timeout===0xffffffff?Infinity:now()+timeout,timedOut}
+    function block(test,timeout=0xffffffff,timedOut=258,external=false){
+        current.wait={test,deadline:timeout===0xffffffff?Infinity:now()+timeout,timedOut,external}
     }
     function ready(t){
         if(t.done||t.suspended)return false
         if(!t.wait)return true
         const value=t.wait.test?.(t.id)
         if(value===undefined&&now()<t.wait.deadline)return false
-        const result=value??t.wait.timedOut
+        let result=value??t.wait.timedOut
+        // A socket may be closed by a different guest while select waits.
+        // The live TEB belongs to the running peer until the restore below.
+        if(result&&typeof result==='object'){
+            new DataView(t.local.buffer,t.local.byteOffset).setUint32(52,result.lastError,true)
+            result=result.value
+        }
         if(result!==null)new DataView(t.saved.buffer,t.saved.byteOffset).setUint32(0,result,true)
         t.wait=null
         return true
@@ -82,7 +88,7 @@ export function scheduler({cpu,blank,guest,teb,get,put,stats,now=()=>performance
             for(let k=tasks.length-1;k>0;k--)if(tasks[k].done)tasks.splice(k,1)
             return true
         }
-        if(!tasks.some(t=>!t.done&&!t.suspended&&Number.isFinite(t.wait?.deadline)))
+        if(!tasks.some(t=>!t.done&&!t.suspended&&(t.wait?.external||Number.isFinite(t.wait?.deadline))))
             throw Error('no runnable guest threads')
         return false
     }

@@ -10,6 +10,7 @@ function endpoint(seat,block){
     let serial=1
     const dispatch=offline({block,lan,guest,view,get,put,teb:0,handles:new Map(),next:()=>serial++})
     const call=(s,...args)=>dispatch(s,i=>args[i]).value
+    if(call('WSAStartup',0x202,1024))throw Error('WSAStartup')
     const fd=call('socket',2,2,17)
     put(100,2);view.setUint16(102,29900)
     assert.equal(call('bind',fd,100,16),0)
@@ -96,9 +97,9 @@ regs[4]=0xeffff00
 const client=endpoint(2,(...args)=>threads.block(...args))
 const threads=scheduler({cpu,blank:cpu.slice(),teb:4096,guest:client.guest,
     get:client.get,put:client.put,now:()=>clock})
-function waitForRead(){
+function waitForRead(timeout=220){
     client.put(200,1);client.put(204,client.fd);client.put(220,3)
-    const pending=client.dispatch('select',i=>[0,200,0,0,220][i])
+    const pending=client.dispatch('select',i=>[0,200,0,0,timeout][i])
     assert.equal(pending.delay,null)
     assert.equal(threads.schedule(),false)
     assert.equal(client.get(200),0)
@@ -118,3 +119,12 @@ clock++
 assert.equal(threads.schedule(),true)
 assert.equal(regs[0],0)
 assert.equal(client.get(200),0)
+
+// No guest deadline. An external datagram can still make this task runnable.
+waitForRead(0)
+clock+=60000
+assert.equal(threads.schedule(),false)
+client.lan.receive(29900,29900,Uint8Array.of(9))
+assert.equal(threads.schedule(),true)
+assert.equal(regs[0],1)
+assert.deepEqual([...client.read(1)],[9])
