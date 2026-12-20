@@ -245,6 +245,7 @@ for(const [name,scan] of scans){
         /^F\d+$/.test(name)?111+Number(name.slice(1)):96+Number(name.slice(6)))
     virtual.set(scan,key)
 }
+export function keyScan(code){return scans.get(code)}
 export function virtualKey(scan){
     return virtual.get((scan&0xff00)===0xe000?128|(scan&127):scan)??0
 }
