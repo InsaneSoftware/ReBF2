@@ -182,6 +182,35 @@ function coreMemory(guest,{alloc,release},error){
         }
     }
 }
+
+// The handles Map is also serialized by the diagnostic checkpoint. Keep all
+// object references in that graph so aliases survive a V8 round trip.
+function coreOpenSync(handles,next,kind,name,create,error){
+    if(name){
+        for(const value of handles.values()){
+            if(value?.syncName!==name)continue
+            if(value.kind!==kind){error(6);return 0}
+            const id=next()
+            value.refs++
+            handles.set(id,value)
+            error(183)
+            return id
+        }
+    }
+    const object=create()
+    if(!object){error(87);return 0}
+    const id=next()
+    handles.set(id,{...object,kind,syncName:name,refs:1})
+    error(0)
+    return id
+}
+
+function coreCloseSync(handles,id){
+    const object=handles.get(id)
+    if(!object || object.syncName===undefined)return false
+    object.refs--
+    return handles.delete(id)
+}
 // End RecompCore
 import {localJoinArgs} from './transport.mjs'
 import {isFrameLimiter} from './timing.mjs'
@@ -432,6 +461,7 @@ export async function load(read,assets,options={}){
     if(options.profiles)fs.restoreProfiles(await options.profiles.read())
     let saving,pendingProtection
     function closeHandle(id){
+        if(coreCloseSync(handles,id))return true
         const file=handles.get(id)
         if(options.profiles&&file?.profile&&file.dirty)saving=options.profiles.write(fs.saveProfiles())
         if(file?.effect&&file.dirty)assets.effects.save(file.effect,file.f.data)
@@ -1742,22 +1772,21 @@ export async function load(read,assets,options={}){
             if(task?.kind!=='thread'){put(teb+52,6);break}
             put(b,task.done?task.code:259);value=1;break
         }
-        case 'CreateMutexA':case 'CreateEventA':
-            value=serial++
-            handles.set(value,{kind:s,name:s==='CreateMutexA'?c:d,locked:+!!b,
-                owner:b?threads.id:0,manual:!!b,signaled:!!c})
-            n=s==='CreateMutexA'?3:4;put(teb+52,0);break
+        case 'CreateMutexA':case 'CreateEventA':case 'CreateSemaphoreA':{
+            const name=s==='CreateMutexA'?c:d
+            n=s==='CreateMutexA'?3:4
+            value=coreOpenSync(handles,()=>serial++,s,name?str(name):'',()=>{
+                if(s==='CreateMutexA')return {locked:+!!b,owner:b?threads.id:0}
+                if(s==='CreateEventA')return {manual:!!b,signaled:!!c}
+                return (b|0)>=0&&(c|0)>0&&b<=c?{count:b,max:c}:null
+            },code=>put(teb+52,code))
+            break
+        }
         case 'SetEvent':case 'ResetEvent':{
             n=1;const h=handles.get(a)
             if(h?.kind!=='CreateEventA'){put(teb+52,6);break}
             h.signaled=s==='SetEvent';value=1;break
         }
-        case 'CreateSemaphoreA':
-            n=4
-            if((b|0)<0||(c|0)<=0||b>c){put(teb+52,87);break}
-            value=serial++
-            handles.set(value,{kind:s,count:b,max:c})
-            break
         case 'ReleaseSemaphore':{
             n=3
             const h=handles.get(a),error=coreReleaseSemaphore(h,b)
