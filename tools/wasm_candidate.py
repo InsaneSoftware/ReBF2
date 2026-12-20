@@ -34,6 +34,14 @@ def rewrite(path, pcs):
     path.write_text(prefix+decls+marker+rows+'};'+tail)
 
 
+def successors(pc,size,mnemonic,text):
+    # Indirect calls may lack a synthetic jump to the return address.
+    result={int(a,16) for a in re.findall(r'recomp_(?:call|jump)\(c,\s*0x([0-9a-f]+)u\)',text)}
+    if mnemonic=='call':
+        result.add(pc+size)
+    return sorted(result)
+
+
 def stage(root, name, target, fixture):
     manifest = json.loads((SOURCE/'manifest.json').read_text())
     for rel, sha in manifest.items():
@@ -63,14 +71,17 @@ def stage(root, name, target, fixture):
         if len(bodies)>=4096 or not image.is_exec(pc):
             raise ValueError('unbounded or external transfer')
         off = image.core_module.rva(pc)
-        _,size,_,_ = next(image.md.disasm_lite(image.data[off:off+15],pc,1))
+        decoded = next(image.md.disasm_lite(image.data[off:off+15],pc,1),None)
+        if not decoded:
+            raise ValueError(f'undecodable transfer at {pc:08x}')
+        _,size,mnemonic,_ = decoded
         if widths.get(pc,size)!=size:
             raise ValueError('instruction length mismatch')
         text = '\n'.join(emit(engine,[[off,size]])).rstrip()+'\n'
         if engine.unmodelled or 'recomp_unmodelled(' in text or not block.fullmatch(text):
             raise ValueError(f'unsupported instruction at {pc:08x}')
         bodies[pc] = text
-        pending.extend(int(a,16) for a in re.findall(r'recomp_(?:call|jump)\(c,\s*0x([0-9a-f]+)u\)',text))
+        pending.extend(successors(pc,size,mnemonic,text))
     shutil.copytree(SOURCE,root)
     if fixture:
         src = (root/UNIT).read_text()
