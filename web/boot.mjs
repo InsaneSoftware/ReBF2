@@ -136,6 +136,7 @@ function coreMemory(guest,{alloc,release},error){
         catch(e){if(!e.message.startsWith('heap exhausted'))throw e;return 0}
     }
     return {
+        regions,blocks,
         heapAlloc(heap,flags,n){
             if(heap!==0x100||flags&~9)return fail(87)
             const ptr=reserve(Math.max(1,n))
@@ -626,13 +627,15 @@ export async function load(read,assets,options={}){
     const scheduleStats=options.profile?.time?{attempts:0,kept:0,saves:0,restores:0,selfRestores:0}:undefined
     const threads=scheduler({stats:scheduleStats,cpu:cpuBytes,blank:cpuBytes.slice(),guest,teb,get,put})
     let quantum=0
-    const collections={live,bins,handles,libs,classes,dirs,attached,used:fs.used}
+    const collections={live,bins,handles,libs,classes,dirs,attached,used:fs.used,
+        tlsSlots:tls.slots,apartments:apartments.threads,regions:processMemory.regions,heapBlocks:processMemory.blocks}
     function saveRoot(){
         if(attaching.length)throw Error('busy loader')
         options.save({cpu:cpuBytes,guest,profiles:fs.saveProfiles(),collections,
             counters:[pool.top,focus,cursor,cursorCount,seed,active,serial],callbacks,records,trace:recent(),calls})
     }
     function resume(state){
+        if(!state.collections.tlsSlots)throw Error('Recreate the diagnostic checkpoint with BF2_CHECKPOINT=save')
         guest.set(state.guest);cpuBytes.set(state.cpu)
         if(imports.get(r[8])?.[1]!=='Direct3DCreate9')throw Error('checkpoint mismatch')
         for(const [name,target] of Object.entries(collections)){
