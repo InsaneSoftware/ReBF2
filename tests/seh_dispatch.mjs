@@ -106,6 +106,47 @@ assert.equal(r[5],second+16)
 resume(cleanup+4);resume(cleanup)
 assert.equal(r[8],landing);assert.equal(r[4],frame+128)
 assert.equal(r[5],second+16);assert.equal(get(second+12),end)
+// Simulate the guest handler thunk's mov eax,FuncInfo before each import.
+const tries=0x5300,handlers=0x5400,types=0x5500,ct=0x5600,type=0x5700,alias=0x5800
+const slot=second-64,body=filter+96,copy=body+16,dtor=copy+16
+for(const lib of [crt,old]){
+    const key=lib+'__CxxFrameHandler'
+    for(const mode of ['value','ref','copy','miss','const','virtual']){
+        const ref=mode==='ref'||mode==='const',ctor=mode==='copy',vb=mode==='virtual'
+        const fallback=mode==='miss'||mode==='const'
+        words(frame,second,symbols.get(crt+'_except_handler3'),table,1)
+        words(second,end,symbols.get(key),2)
+        put(second-4,frame+128);put(slot,0);put(teb,frame)
+        words(info,0x19930520,4,map,2,tries)
+        words(map,end,0,0,cleanup,1,cleanup+4,0,0)
+        words(tries,0,2,3,1,handlers,1,2,3,1,handlers+16)
+        words(handlers,0,0,0,body+4,ref?8:0,alias,slot-second-12,body)
+        words(ti,mode==='const'?1:0,dtor,0,types)
+        words(types,1,ct)
+        words(type+8,0x48412e,0);words(alias+8,mode==='miss'?0x49412e:0x48412e,0)
+        words(ct,ctor?4:ref?2:vb?0:1,type,ref?4:0,vb?0:end,0,4,ctor?copy:0)
+        words(obj,vb?0x5900:0xdeadbeef,123);put(0x5900,4)
+        start(throwKey,[obj,ti])
+        dispatch();resume(filter,0);dispatch()
+        assert.equal(r[8],symbols.get(key))
+        methods[key].count++
+        r[0]=info;dispatch()
+        if(ctor){
+            assert.deepEqual([r[1],r[5],get(r[4]+4),get(r[4]+8)],[slot,second+12,obj,1])
+            put(slot,get(obj));resume(copy,slot,8)
+        }
+        assert.equal(get(slot),fallback?0:ref?obj+4:vb?123:get(obj))
+        dispatch();resume(cleanup);dispatch()
+        assert.equal(get(teb),second)
+        assert.equal(get(second+8),1)
+        resume(cleanup+4)
+        if(fallback)resume(cleanup)
+        assert.equal(r[5],second+12);assert.equal(get(second+8),fallback?0:1)
+        resume(fallback?body+4:body,landing)
+        assert.equal(r[1],obj);resume(dtor)
+        assert.deepEqual([r[0],r[4],r[5],r[8]],[landing,frame+128,second+12,landing])
+    }
+}
 // With no registrations the outer loop must stop on the noncontinuable code.
 put(teb,end)
 w.enter(symbols.get(throwKey),sp);words(sp,ret,obj,ti)

@@ -108,6 +108,21 @@ for index in range(count+1):
 # move a result before restoring ESP. All other callers pop immediately.
 caller=module('msvcp71.dll').read_bytes()
 image=pefile.PE(data=caller)
+# Pinned MSVCP71 EH prologue, saved ESP at EBP-16 and EAX handler thunk.
+base=image.OPTIONAL_HEADER.ImageBase
+def va(address):
+    return image.get_dword_at_rva(address-base)
+if (image.get_data(0x7c3a1e9b-base,5).hex()!='b81fda3c7c'
+        or image.get_data(0x7c3a1eb6-base,3).hex()!='8965f0'
+        or image.get_data(0x7c3cda1f-base,6).hex()!='b8ec383d7ce9'):
+    raise ValueError('VC71 saved ESP or handler thunk')
+info=0x7c3d38ec
+tries=va(info+16)
+handler=va(tries+16)
+if (va(info)!=0x19930520 or va(info+4)!=4 or va(info+12)!=2
+        or [va(tries+i) for i in range(0,16,4)]!=[2,2,3,1]
+        or va(handler+4) or va(handler+8) or not va(handler+12)):
+    raise ValueError('VC71 catch-all metadata')
 nls={}
 for lib in image.DIRECTORY_ENTRY_IMPORT:
     if lib.dll.lower()!=b'msvcr71.dll':continue
