@@ -16,6 +16,7 @@ from chain import block, extra_entry, extra_table
 from recompcore.diagnostics import decode, record_fault
 from recompcore.pe import load_image
 from recompcore.release import digest
+from recompcore.wasm_abi import check_abi
 
 SOURCE = ROOT/'generated/client/src'
 EXTRA = Path('main/extra')
@@ -182,6 +183,7 @@ function abi(path){
 }
 assert.deepEqual(abi(process.argv[1]),abi(process.argv[2]))
 """,ROOT/'build/web/bf2fx.wasm',folder/'web/bf2fx.wasm'],check=True)
+            check_abi(ROOT/'build/web/bf2fx.wasm',folder/'web/bf2fx.wasm')
             result['build'] = digest(folder/'web/bf2fx.wasm')
         (folder/'candidate.json').write_text(json.dumps(result,indent=2)+'\n')
         if args.release_root:
