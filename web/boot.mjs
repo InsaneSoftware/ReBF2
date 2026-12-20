@@ -4181,7 +4181,36 @@ export async function load(read,assets,options={}){
         case '__getmainargs':put(a,args.length);put(b,argv);put(c,envp);break
         case '__set_app_type':case '__setusermatherr':case '_ismbblead':break
         case '_onexit':callbacks.push(a);value=a;break
+        case '_aligned_malloc':{
+            if(!b||(b&(b-1))){crtError(22);break}
+            const align=Math.max(4,b)
+            const base=crtAlloc(a+align-1+4)
+            if(base){
+                value=Math.ceil((base+4)/align)*align
+                put(value-4,base)
+            }
+            break
+        }
         case 'calloc':value=crtAlloc(a*b);if(value)guest.fill(0,value,value+a*b);break
+        // x86 _JUMP_BUFFER, plain frames only. Never skip an SEH unwind.
+        case '_setjmp3':{
+            if(b!==0)throw Error('unsupported _setjmp3 unwind parameters')
+            if(!a||a>guest.length-64)throw Error('invalid jump buffer')
+            const saved=[r[5],r[3],r[7],r[6],sp,ret,get(teb),0xffffffff,0x56433230,0]
+            saved.forEach((word,i)=>put(a+4*i,word))
+            break
+        }
+        case 'longjmp':{
+            if(!a||a>guest.length-64||get(a+32)!==0x56433230||get(a+36)||
+                get(a+24)!==get(teb)||get(a+28)!==0xffffffff)
+                throw Error('unsupported longjmp unwind')
+            const target=get(a+16)
+            if(target<sp||target<get(teb+8)||target>get(teb+4)-4)
+                throw Error('invalid longjmp stack')
+            r[5]=get(a);r[3]=get(a+4);r[7]=get(a+8);r[6]=get(a+12)
+            r[4]=target+4;r[8]=get(a+20);r[0]=b||1
+            return
+        }
         case '_initterm':
             if(b<a||b-a>0x100000||(b-a)%4)throw Error('invalid init array')
             // Build a chain of real guest RET addresses for the void initializers.

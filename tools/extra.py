@@ -63,6 +63,22 @@ def extra(name):
                 pending.append(dest)
     if name=='BF2.exe':pending.append(0x7f2ed0)
     if name=="RendDX9.dll":pending.extend((0x3051940,0x30272c0,0x3046660,0x3170ce0,0x3171a00))  # renderer factory and draw callbacks
+    if name=='d3dx9_25.dll':
+        pending.extend((0x84e092d,0x84e08d5))  # observed during image format probing
+        # Image readers install callbacks with MOV r/m32,imm32, including
+        # 085c374f -> 085c2c10 and 085c2bcf -> 085c2b40. Limit this scan to
+        # decoded stores with a relocated immediate in the locked module.
+        for site in sorted(tr.slots):
+            if not (0x85c112e<=base+site<0x85c138c or 0x85c2bc9<=base+site<0x85c379b):continue
+            dest=image.rd32(base+site)
+            if not image.is_exec(dest):continue
+            for size in (2,3,6):
+                start=site-size
+                if base+start not in known or image.data[start]!=0xc7:continue
+                ins=next(image.md.disasm_lite(image.data[start:site+4],base+start,1),None)
+                if ins and ins[1]==size+4 and ins[2]=='mov':
+                    pending.append(dest)
+                    break
     if name=="d3dx9_25.dll":pending.extend((0x851d23e,0x856f2cc,0x850a861,0x850a7c4))  # sort callback at 0x8429d47
     seen=set()
     targets=set()

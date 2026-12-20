@@ -9,13 +9,16 @@ export async function guestExports(dll,step){
     Date.now=()=>1700000000000
     Object.defineProperty(performance,'timeOrigin',{value:1700000000000})
     const {w,r,guest,view,put,get,host,symbols,execute,build,teb,threads}=await dispatcher()
-    const modules=moduleTable(w),image=modules[dll],slots=new Map()
+    const modules=moduleTable(w),slots=new Map()
+    const moduleName=Object.keys(modules).find(name=>name.toLowerCase()===dll)
+    const image=modules[moduleName]
+    assert(image,dll)
     for(const [owner,mod] of Object.entries(modules))for(const [off,lib,name] of mod.imports){
         if(lib.toLowerCase()!==dll)continue
         if(!slots.has(name))slots.set(name,[])
         slots.get(name).push([owner,mod.base+off])
     }
-    assert(await execute(dll))
+    assert(await execute(moduleName))
     const sp=0xefffe00,ret=0xfdfff00,p=0x3000,q=p+128,m=q+128,out=m+128,tmp=out+128
     const entries={},trace=[]
     function run(label,pc,args,self=0,cc='stdcall'){
@@ -59,5 +62,5 @@ export async function guestExports(dll,step){
     function report(){
         return {wasm:build,dll,entries,trace:digest(JSON.stringify(trace)),calls:trace.length}
     }
-    return {run,invoke,report,trace,p,q,m,out,tmp,get,put,view,guest,image}
+    return {run,invoke,report,symbols,trace,p,q,m,out,tmp,get,put,view,guest,image}
 }

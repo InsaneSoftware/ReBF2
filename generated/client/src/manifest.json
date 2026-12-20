@@ -1,10 +1,11 @@
 {
   "d3dx/LICENSE.recomp-kit": "bb9b50ab8aa46182372d754e1ce174d5479dfe3512590eaf1cc76b5bfed3bff2",
   "d3dx/dispatch.cpp": "84717fba1aa1ab69ef29a7dd4e2fbb05f4af6980b0994883265af781e4e92839",
-  "d3dx/extra/0000-table.cpp": "0d17bd07d20d96d609877fb2f05a5b9dcd443312fdf5fd1fdc5c4273d3de20e8",
+  "d3dx/extra/0000-table.cpp": "588bd96762532b917d5e331d148ce0a6531fb0627398f4c832541c74d21ad7c7",
   "d3dx/extra/0001-unit0_0.cpp": "58cfd26f06605c25f2fbd5c91375e3ed6b84e1bd921e8a0a8a9945f7fba44ae8",
   "d3dx/extra/0002-unit0_4000.cpp": "0ccbefcfd9b2c41d813e1707a185b80bcd9b4ab4bf445e35d7d137bb84d0e108",
   "d3dx/extra/0003-unit0_8000.cpp": "01babdddff0ad62257a6b9bfea36bff073965ca8a11ab5b6fa52499e6a956f7b",
+  "d3dx/extra/0004-image.cpp": "e0b83cc2ad6ebce32e8bf733a6f5aa4fabf56a8776185df9fd2c727201e8f604",
   "d3dx/include/intrinsics.h": "adc3c2183802ba5defc4e42c58dc4697cb066943d930fc1e3af4dac4c5416a28",
   "d3dx/include/x86.h": "d3d253c9e72576c9d587f5237012456570e2508dd660b947c0489beb1eaf203d",
   "d3dx/units/d3dx9_25/00029005.cpp": "54ab9f04ae0f87e87b1329510fe6430498c17d4fadc164fa2e824431dd19c2e4",

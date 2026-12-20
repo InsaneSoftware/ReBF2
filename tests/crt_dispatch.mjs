@@ -10,16 +10,18 @@ const text=(ptr,s)=>guest.set(Buffer.from(s+'\0'),ptr)
 const wide=(ptr,s)=>guest.set(Buffer.from(s+'\0','utf16le'),ptr)
 const str=ptr=>Buffer.from(guest.subarray(ptr,guest.indexOf(0,ptr))).toString()
 function invoke(dll,name,args,fp){
-    const thread=threads.id,sp=thread===1?0xefffe00:0xedffe00
+    const thread=threads.id,top=thread===1?0xefffe00:0xedffe00
+    const jump=name==='longjmp'
+    const sp=jump?top-256:top
     const key=dll+'!'+name,pc=symbols.get(key)
     assert(pc,key)
     words[key]??=args.length
     assert.equal(words[key],args.length)
     if(!rows.length)w.enter(pc,sp)
     else {r[8]=pc;r[4]=sp}
-    put(sp,ret)
+    put(sp,jump?cmp:ret)
     args.forEach((v,i)=>put(sp+4+4*i,v))
-    for(const i of [3,5,6,7])r[i]=0xabc0+i
+    for(const i of [3,5,6,7])r[i]=(jump?0x1230:0xabc0)+i
     put(errno,0)
     put(teb+52,91)
     if(fp){w.push_float(123);for(const x of fp.inputs??[])w.push_float(x)}
@@ -43,7 +45,7 @@ function invoke(dll,name,args,fp){
     }
     if(name==='qsort')assert(callbacks)
     assert.equal(r[8],ret,key)
-    assert.equal(r[4],sp+4,key)
+    assert.equal(r[4],top+4,key)
     for(const i of [3,5,6,7])assert.equal(r[i],0xabc0+i)
     assert.equal(threads.id,thread)
     assert.equal(get(teb+52),91)
@@ -810,5 +812,41 @@ assert.equal(get(errno),22)
     const start=exitCallbacks.length
     for(const fn of [cmp,cmp+4])assert.equal(crt('_onexit',fn),fn)
     assert.deepEqual(exitCallbacks.slice(start),[cmp,cmp+4])
+}
+{
+    const ptr=crt('malloc',55)
+    assert(live.get(ptr))
+    crt('??_V@YAXPAX@Z',ptr)
+    assert(!live.get(ptr))
+    crt('??_V@YAXPAX@Z',0)
+    for(const alignment of [1,4,32,4096]){
+        const ptr=crt('_aligned_malloc',37,alignment)
+        assert(ptr&&ptr%alignment===0)
+        const base=get(ptr-4)
+        assert(base+4<=ptr && base+live.get(base)>=ptr+37)
+        guest.fill(0x5a,ptr,ptr+37)
+        crt('free',base)
+    }
+    for(const alignment of [0,3,15]){
+        assert.equal(crt('_aligned_malloc',17,alignment),0)
+        assert.equal(get(errno),22)
+    }
+    assert.equal(crt('_aligned_malloc',0xffffffff,32),0)
+    assert.equal(get(errno),12)
+}
+{
+    put(a+64,0xfeedface)
+    for(const value of [0,1,0xffffffff,123]){
+        assert.equal(old('_setjmp3',a,0),0)
+        assert.deepEqual(Array.from({length:10},(_,i)=>get(a+4*i)),
+            [0xabc5,0xabc3,0xabc7,0xabc6,0xefffe00,ret,get(teb),0xffffffff,0x56433230,0])
+        assert.equal(old('longjmp',a,value),value||1)
+        assert.equal(get(a+64),0xfeedface)
+    }
+    assert.throws(()=>old('_setjmp3',a,1),/unwind parameters/)
+    put(a+24,get(teb)^1)
+    assert.throws(()=>old('longjmp',a,1),/unsupported longjmp unwind/)
+    put(a+24,get(teb));put(a+16,0)
+    assert.throws(()=>old('longjmp',a,1),/invalid longjmp stack/)
 }
 console.log(JSON.stringify({wasm:build,counts,words,trace:digest(JSON.stringify(rows))}))

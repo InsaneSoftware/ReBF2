@@ -106,4 +106,30 @@ assert.equal(method(table,5,tmp),0)
 assert.equal(get(tmp+4),0xfffe0200)
 assert.equal(get(tmp+8),0)
 release(table)
+// 1x1 RGB bitmap and a 2x2 uncompressed ARGB DDS.
+function imageInfo(bytes,expected){
+    put(m+28,0xdeadbeef)
+    assert.equal(call('GetImageInfoFromFileInMemory',p,bytes,m),0)
+    assert.deepEqual(Array.from({length:7},(_,i)=>get(m+4*i)),expected)
+    assert.equal(get(m+28),0xdeadbeef)
+}
+guest.fill(0,p,p+58)
+for(const [i,x] of [[0,0x4d42],[2,58],[10,54],[14,40],[18,1],[22,1],[26,0x180001],[34,4]])put(p+i,x)
+imageInfo(58,[1,1,1,1,20,3,0])
+guest.fill(0,p,p+144)
+for(const [i,x] of [[0,0x20534444],[4,124],[8,0x100f],[12,2],[16,2],[20,8],[76,32],[80,65],
+    [88,32],[92,0xff0000],[96,0xff00],[100,255],[104,0xff000000],[108,4096]])put(p+i,x)
+imageInfo(144,[2,2,1,1,21,3,4])
+// Requires the additional image reader callbacks in the refreshed snapshot.
+if(process.argv.includes('--png')){
+    const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=','base64')
+    guest.set(png,p)
+    imageInfo(png.length,[1,1,1,1,51,3,3])
+    for(const n of [25,8]){
+        put(m+28,0xdeadbeef)
+        assert.equal(call('GetImageInfoFromFileInMemory',p,n,m),0x88760b59)
+        assert.equal(get(m+28),0xdeadbeef)
+    }
+    imageInfo(png.length,[1,1,1,1,51,3,3])
+}
 console.log(JSON.stringify(report()))
