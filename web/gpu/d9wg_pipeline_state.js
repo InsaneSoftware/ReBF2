@@ -320,7 +320,7 @@
             },
 
 
-            pipelineFor(program, pipelineState, topology, stripIndexFormat) {
+            pipelineFor(program, pipelineState, topology, stripIndexFormat, warm=false) {
                 // A resolved program is immutable. Serialize its large module
                 // and binding-layout signatures once, then use a short state
                 // tuple per draw. The authoritative global cache is checked on
@@ -345,6 +345,8 @@
                     key = program.pipelineLayoutKey + "|" + variantKey;
                     program.pipelineVariants.set(variantKey, key);
                 }
+                if (!warm && this.variantHints)
+                    this.variantHints.observe(program,variantKey,pipelineState,topology,stripIndexFormat);
                 let pipeline = this.pipelineCache.get(key);
                 if (pipeline) {
                     if (this.diagnosticsEnabled && !pipeline._d9wgDiagnostic)
@@ -516,6 +518,22 @@
                 }
                 // A rejected pipeline stays in the cache, marked, so that later
                 // draws skip it instead of creating it again every frame
+                if (warm) {
+                    const cache = this.pipelineCache, epoch = cache.epoch, device = this.device;
+                    if (cache.pending.has(key)) return cache.pending.get(key);
+                    const task = device.createRenderPipelineAsync(descriptor).then(ready => {
+                        if (cache.pending.get(key) !== task) return;
+                        if (cache.epoch !== epoch || cache.device !== device || cache.get(key)) return;
+                        ready._bindGroupLayout = bindGroupLayout;
+                        ready._d9wgId = this.objectId(ready);
+                        cache.set(key, ready);
+                        this.stats.pipelinesWarmed = (this.stats.pipelinesWarmed || 0) + 1;
+                    }).finally(() => {
+                        if (cache.pending.get(key) === task) cache.pending.delete(key);
+                    });
+                    cache.pending.set(key,task);
+                    return task;
+                }
                 const started = performance.now();
                 const created = this.gpuErrors.scoped("render pipeline",
                     () => this.device.createRenderPipeline(descriptor),
