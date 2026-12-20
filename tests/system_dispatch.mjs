@@ -1,14 +1,15 @@
 // Linked Win32 imports with an in-memory audio sink and a simulated guest callback.
 import assert from 'node:assert/strict'
 import {dispatcher,digest} from './guest_dispatch.mjs'
-const {w,r,guest,get,put,host,symbols,threads,cpuBytes,teb,build,handles,video,live,alloc}=await dispatcher({audio:()=>{}})
+const {w,r,guest,get,put,host,symbols,threads,cpuBytes,teb,build,handles,video,live,alloc,apartments}=await dispatcher({audio:()=>{}})
 const sp=0xefffe00,ret=0xfdfff00,cb=0xfdffe00,p=0x30000,q=p+96,bad=guest.length-3
 const counts={},words={},rows=[]
 const str=a=>Buffer.from(guest.subarray(a,guest.indexOf(0,a))).toString()
 const text=s=>{guest.set(Buffer.from(s+'\0'),p);return p}
 let callback
 function invoke(key,...args){
-    const pc=symbols.get(key.replace('!#','!'))
+    const pc=typeof key==='object'?key.pc:symbols.get(key.replace('!#','!'))
+    if(typeof key==='object')key=key.name
     assert(pc,key)
     if(!rows.length)w.enter(pc,sp)
     r[8]=pc;r[4]=sp
@@ -29,7 +30,7 @@ function invoke(key,...args){
     assert.equal(r[4],sp+4+args.length*4,key)
     for(const i of [3,5,6,7])assert.equal(r[i],0xabc0+i)
     rows.push([key,digest(cpuBytes),digest(guest.subarray(p,q+96)),get(teb+52)])
-    if(!key.startsWith('kernel32.dll!')||key.endsWith('!OpenProcess')){
+    if(key && (!key.startsWith('kernel32.dll!')||key.endsWith('!OpenProcess'))){
         words[key]??=args.length
         assert.equal(words[key],args.length)
         counts[key]=(counts[key]||0)+1
@@ -215,4 +216,115 @@ for(const [name,limit] of [['GetLineInfoA',4],['GetLineControlsA',2],
 }
 assert.equal(get(teb+52),77)
 assert(guest.subarray(q,q+96).every(x=>x===0xcc))
+function virtual(ptr,slot,name,...args){
+    const type=video.objects.get(ptr).type.toLowerCase()
+    return invoke({pc:get(get(ptr)+4*slot),name:name && type+'!'+name},ptr,...args)
+}
+// Follow the linked COM path through the provider's guest vtable.
+{
+    const com=(name,...args)=>invoke('ole32.dll!Co'+name,...args)
+    const apartment=()=>apartments.threads.get(threads.id)
+    assert.equal(apartment(),undefined)
+    assert.equal(com('Initialize',0),0)
+    assert.equal(com('Initialize',0),1)
+    assert.deepEqual(apartment(),{mode:2,refs:2})
+    com('Uninitialize')
+    assert.equal(apartment().refs,1)
+    const create=()=>com('CreateInstance',p,0,1,p+16,q)
+    put(p,0);put(q,123)
+    assert.equal(create(),0x80040154)
+    assert.equal(get(q),0)
+    guest.set(Buffer.from('71805ba6fe3b13429a5b491da4461ca7b04c6b9cf823cc49a3ed45a55000a6d2','hex'),p)
+    assert.equal(create(),0)
+    const ptr=get(q)
+    const method=(i,...args)=>virtual(ptr,i,[null,null,'Release','Initialize','GetRootContainer'][i],...args)
+    assert.equal(video.objects.get(ptr).type,'IDxDiagProvider')
+    assert.equal(method(1),2)
+    assert.equal(method(2),1)
+    put(p+32,12)
+    assert.notEqual(method(3,p+32),0)
+    put(p+32,16);put(p+36,111);put(p+40,0);put(p+44,0)
+    assert.equal(method(3,p+32),0)
+    assert.equal(method(4,q),0)
+    const root=get(q)
+    assert(root && root!==ptr && video.objects.has(root))
+    const count=(obj,n)=>{
+        assert.equal(virtual(obj,3,'GetNumberOfChildContainers',q),0)
+        assert.equal(get(q),n)
+    }
+    const child=(obj,index,expected)=>{
+        guest.fill(0xcc,p,p+96)
+        assert.notEqual(virtual(obj,4,'EnumChildContainerNames',index,p,expected.length),0)
+        assert.equal(get(p),0xcccccccc)
+        assert.equal(virtual(obj,4,'EnumChildContainerNames',index,p,expected.length+1),0)
+        const end=p+2*(expected.length+1)
+        assert.equal(Buffer.from(guest.subarray(p,end)).toString('utf16le'),expected+'\0')
+        assert.equal(guest[end],0xcc)
+        assert.equal(virtual(obj,5,'GetChildContainer',p,q),0)
+        assert.equal(video.objects.get(get(q)).type,'IDxDiagContainer')
+        return get(q)
+    }
+    const prop=(obj,key,expected)=>{
+        guest.set(Buffer.from(key+'\0','utf16le'),p)
+        guest.fill(0xcc,q,q+17)
+        assert.equal(virtual(obj,8,'GetProp',p,q),0)
+        assert.equal(guest[q+16],0xcc)
+        const value=get(q+8)
+        if(typeof expected==='string'){
+            assert.equal(get(q),8)
+            assert.equal(get(value-4),2*expected.length)
+            assert.equal(Buffer.from(guest.subarray(value,value+2*expected.length+2)).toString('utf16le'),expected+'\0')
+        }else{
+            assert.equal(get(q),19)
+            assert.equal(value,expected)
+        }
+        assert.equal(invoke('oleaut32.dll!VariantClear',q),0)
+        if(typeof expected==='string')assert(!live.get(value-4))
+    }
+    count(root,2)
+    const system=child(root,0,'DxDiag_SystemInfo'),displays=child(root,1,'DxDiag_DisplayDevices')
+    count(system,0);count(displays,1)
+    const display=child(displays,0,'0')
+    count(display,0)
+    prop(system,'dwDirectXVersionMajor',9)
+    prop(system,'szDirectXVersionLetter','c')
+    prop(display,'dwWidth',1024)
+    prop(display,'szDescription','WebGPU D3D9')
+    for(const obj of [display,displays,system,root]){
+        assert.equal(virtual(obj,2,'Release'),0)
+        assert(!video.objects.has(obj))
+    }
+    assert.equal(method(2),0)
+    assert(!video.objects.has(ptr) && !video.objects.has(root))
+    com('Uninitialize')
+    assert.equal(apartment(),undefined)
+    assert.equal(get(teb+52),77)
+}
+{
+    const create=v=>invoke('d3d9.dll!Direct3DCreate9',v)
+    assert.equal(create(31),0)
+    const obj=create(32)
+    assert.equal(video.objects.get(obj).type,'IDirect3D9')
+    const mode=(adapter,out)=>virtual(obj,8,'GetAdapterDisplayMode',adapter,out)
+    guest.fill(0xcc,p,p+17)
+    assert.notEqual(mode(1,p),0)
+    assert.equal(get(p),0xcccccccc)
+    assert.notEqual(mode(0,bad),0)
+    assert.equal(mode(0,p),0)
+    assert.deepEqual([0,4,8,12].map(i=>get(p+i)),[1024,768,60,22])
+    assert.equal(guest[p+16],0xcc)
+    const identify=(adapter,out)=>virtual(obj,5,'GetAdapterIdentifier',adapter,0,out)
+    assert.notEqual(identify(1,p),0)
+    assert.notEqual(identify(0,0),0)
+    guest.fill(0xcc,p,p+1101)
+    assert.equal(identify(0,p),0)
+    assert.equal(str(p),'webgpu')
+    assert.equal(str(p+512),'WebGPU D3D9')
+    assert.equal(guest[p+1100],0xcc)
+    const check=format=>virtual(obj,9,'CheckDeviceType',0,1,22,format,1)
+    assert.equal(check(21),0)
+    assert.notEqual(check(0),0)
+    assert.equal(virtual(obj,2,null),0)
+    assert(!video.objects.has(obj))
+}
 console.log(JSON.stringify({wasm:build,counts,words,trace:digest(JSON.stringify(rows))}))
