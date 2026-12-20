@@ -19,7 +19,7 @@ if(!mode){
     const counters=new Map(fastCounters)
     const sp=0xefffe00,ret=0xfdfff00,a=0x3101,b=0x3183
     const rows=[]
-    const file={f:{data:Uint8Array.of(8,7,6,5,4),size:5},pos:0}
+    const file={stream:true,f:{data:Uint8Array.of(8,7,6,5,4),size:5},pos:0}
     handles.set(777,file)
     function call(name,args=[],float){
         const [dll,s]=name.split('!')
@@ -118,6 +118,13 @@ if(!mode){
     for(const byte of [8,7,6,5,4,0xffffffff])assert.equal(crt('getc',777),byte)
     assert(file.eof)
     file.pos=0;file.eof=false
+    assert.equal(crt('fread',a,1,1,778),0)
+    assert.equal(get(teb+0x400),9)
+    assert.equal(crt('fread',guest.length-1,2,3,777),0)
+    assert.equal(get(teb+0x400),22)
+    assert(file.error&&!file.eof&&!file.pos)
+    file.error=false
+    put(teb+0x400,0)
     assert.equal(crt('fread',a,0,1,777),0)
     assert.equal(crt('fread',a,2,3,777),2)
     assert.equal(file.pos,5)

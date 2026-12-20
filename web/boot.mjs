@@ -261,6 +261,30 @@ function coreSeek32(file, distance, origin) {
     return pos
 }
 function coreDigit(c) { return +(c>=48 && c<=57) }
+// C-locale subset of the MSVCRT wide classification masks.
+function coreWideClass(api,word){
+    const c=word&65535
+    if(c>=128)return 0
+    const alpha=c>=65&&c<=90?1:c>=97&&c<=122?2:0
+    switch(api){
+    case 'iswalpha':return alpha?0x100|alpha:0
+    case 'iswdigit':return coreDigit(c)*4
+    case 'iswspace':return coreSpace(c)*8
+    case 'iswpunct':return c>=33&&c<=126&&!alpha&&!coreDigit(c)?16:0
+    default:throw Error('unknown wide class '+api)
+    }
+}
+
+function coreStreamRead(guest,stream,out,size,count,read,error){
+    if(!size||!count)return 0
+    if(!stream?.stream||!stream.f){error(9);return 0}
+    const bytes=size*count
+    if(!coreGuestRange(guest,out,bytes)){stream.error=true;error(22);return 0}
+    const got=read(stream,bytes,guest,out)
+    if(got<bytes)stream.eof=true
+    return Math.floor(got/size)
+}
+
 function coreSpace(c) { return +(c===32 || c>=9 && c<=13) }
 
 // Slot identity belongs to the process. Values belong to the current thread.
@@ -354,6 +378,87 @@ function coreRegString(bytes,type,data,size,{get,put,guest}){
     return 0
 }
 
+// Process-local ANSI HKCU. Handles store paths so restoring a checkpoint
+// never depends on object identity between the key and handle tables.
+function coreUserRegistry(guest,{handles,next,put,get}){
+    const root=0x80000001,keys=new Map()
+    const owns=id=>id===root||handles.get(id)?.userKey!==undefined
+    function name(p,limit){
+        if(!p)return ''
+        if(!coreGuestRange(guest,p,1))return null
+        const bytes=guest.subarray(p,p+limit+1),end=bytes.indexOf(0)
+        if(end<0)return null
+        return String.fromCharCode(...bytes.subarray(0,end)).replace(/[A-Z]/g,c=>c.toLowerCase())
+    }
+    function open(parent,path,access,out,create=false,disposition=0){
+        if(!owns(parent))return 6
+        if(!out)return 87
+        if(!coreGuestRange(guest,out,4)||disposition&&!coreGuestRange(guest,disposition,4))return 998
+        const sub=name(path,16383)
+        if(sub===null)return 998
+        const parts=sub.split('\\').filter(Boolean)
+        if(parts.some(x=>x.length>255))return 87
+        let key=parent===root?'':handles.get(parent).userKey
+        const chain=[]
+        for(const part of parts){
+            key=key?key+'\\'+part:part
+            chain.push(key)
+        }
+        if(!key)return 2
+        if(key.split('\\').length>512)return 87
+        const exists=keys.has(key)
+        if(!create&&!exists)return 2
+        if(create&&!exists){
+            if(parent!==root&&!(handles.get(parent).access&4))return 5
+            if(chain.filter(k=>!keys.has(k)).length>32)return 87
+            for(const k of chain)if(!keys.has(k))keys.set(k,new Map())
+        }
+        const id=next()
+        handles.set(id,{userKey:key,access})
+        put(out,id)
+        if(disposition)put(disposition,exists?2:1)
+        return 0
+    }
+    function set(id,p,reserved,type,data,size){
+        const h=handles.get(id),values=keys.get(h?.userKey)
+        if(!values)return 6
+        if(!(h.access&2))return 5
+        if(reserved||![1,3,4].includes(type)||type===4&&size!==4)return 87
+        const key=name(p,16383)
+        if(key===null||size&&!coreGuestRange(guest,data,size))return 998
+        const bytes=new Uint8Array(size+(type===1&&(!size||guest[data+size-1]!==0)?1:0))
+        bytes.set(guest.subarray(data,data+size))
+        values.set(key,{type,bytes})
+        return 0
+    }
+    function query(id,p,reserved,type,data,size){
+        const h=handles.get(id),values=keys.get(h?.userKey)
+        if(!values)return 6
+        if(!(h.access&1))return 5
+        if(reserved||data&&!size)return 87
+        const key=name(p,16383)
+        if(key===null)return 998
+        const value=values.get(key)
+        if(!value)return 2
+        if(type&&!coreGuestRange(guest,type,4)||size&&!coreGuestRange(guest,size,4))return 998
+        const n=value.bytes.length,capacity=size&&get(size)
+        if(data&&capacity>=n&&!coreGuestRange(guest,data,n))return 998
+        if(type)put(type,value.type)
+        if(size)put(size,n)
+        if(data){
+            if(capacity<n)return 234
+            guest.set(value.bytes,data)
+        }
+        return 0
+    }
+    function close(id){
+        if(!owns(id))return 6
+        if(id!==root)handles.delete(id)
+        return 0
+    }
+    return {keys,owns,open,set,query,close}
+}
+
 class CoreApartments {
     constructor(){this.threads=new Map()}
     init(id,flags){
@@ -426,6 +531,7 @@ function coreMemory(guest,{alloc,release},error){
     // Wasm linear memory cannot enforce page faults. Track guest commitment
     // per page so recommitting a mixed range preserves live pages only.
     const page=4096
+    const pageAccess=(region,i)=>region.protection?.[i]??(region.pages?.[i]===0?0:4)
     function changePages(a,b,commit){
         for(const [base,region] of regions){
             if(a<base||a>=base+region.size)continue
@@ -473,6 +579,20 @@ function coreMemory(guest,{alloc,release},error){
             guest.fill(0,value,value+size)
             return value
         },
+        // Outside private reservations only linear memory bounds are known.
+        badPointer(address,size,write){
+            if(size===0)return 0
+            if(!coreGuestRange(guest,address,size))return 1
+            for(const [base,region] of regions){
+                const lo=Math.max(address,base),hi=Math.min(address+size,base+region.size)
+                if(lo>=hi)continue
+                for(let i=Math.floor((lo-base)/page);i*page<hi-base;i++){
+                    const access=pageAccess(region,i)
+                    if(access!==4&&access!==64&&(write||access!==2&&access!==32))return 1
+                }
+            }
+            return 0
+        },
         // Private reservations only. A consumer may answer other queries from
         // its loader. These attributes do not restrict direct Wasm accesses.
         virtualQuery(address,out,length){
@@ -480,7 +600,7 @@ function coreMemory(guest,{alloc,release},error){
             for(const [base,region] of regions){
                 if(address<base||address>=base+region.size)continue
                 const first=Math.floor((address-base)/page)
-                const access=i=>region.protection?.[i]??(region.pages?.[i]===0?0:4)
+                const access=i=>pageAccess(region,i)
                 const protection=access(first)
                 let end=first+1
                 while(end<region.size/page&&access(end)===protection)end++
@@ -1715,6 +1835,7 @@ export async function load(read,assets,options={}){
     }
     const initialSeed=options.coreSeed==null?1:options.coreSeed>>>0
     let seed=initialSeed,active=alloc(4),serial=0x200
+    const userRegistry=coreUserRegistry(guest,{handles,next:()=>serial++,put,get})
     const gdi=coreGdi(guest,handles,()=>serial++,alloc,release)
     for(let i=0;i<128;i++)view.setUint16(ctype+i*2,(i>=65&&i<=90?1:0)|(i>=97&&i<=122?2:0)|(i>=48&&i<=57?4:0)|(i===32||i>=9&&i<=13?8:0)|(i<32||i===127?32:0)|(i===32?64:0)|(/[0-9A-Fa-f]/.test(String.fromCharCode(i))?128:0)|(/[!-/:-@[-`{-~]/.test(String.fromCharCode(i))?16:0),true)
     // Node-only diagnostic checkpoint at the first root factory call. No Wasm
@@ -1725,7 +1846,7 @@ export async function load(read,assets,options={}){
     const threads=scheduler({pid,onExit:cleanupThread,stats:scheduleStats,cpu:cpuBytes,blank:cpuBytes.slice(),guest,teb,get,put})
     let quantum=0
     const collections={live,bins,retired:pool.retired,handles,libs,classes,dirs,attached,used:fs.used,
-        clipboard:clipboard.state,tlsSlots:tls.slots,apartments:apartments.threads,regions:processMemory.regions,heapBlocks:processMemory.blocks}
+        userKeys:userRegistry.keys,clipboard:clipboard.state,tlsSlots:tls.slots,apartments:apartments.threads,regions:processMemory.regions,heapBlocks:processMemory.blocks}
     let restoredSteps=0
     function saveRoot(){
         if(attaching.length)throw Error('busy loader')
@@ -1750,7 +1871,7 @@ export async function load(read,assets,options={}){
         if(imports.get(r[8])?.[1]!=='Direct3DCreate9')throw Error('checkpoint mismatch')
         for(const [name,target] of Object.entries(collections)){
             target.clear()
-            if((name==='retired'||name==='clipboard')&&!state.collections[name])continue // older checkpoints
+            if((name==='retired'||name==='clipboard'||name==='userKeys')&&!state.collections[name])continue // older checkpoints
             for(const item of state.collections[name]){
                 if(target instanceof Map||target===live)target.set(...item)
                 else target.add(item)
@@ -1826,11 +1947,7 @@ export async function load(read,assets,options={}){
         return 0
     }
     function fread(a,b,c,d){
-        if(!b||!c)return 0
-        const h=handles.get(d)
-        const size=fs.readInto(h,b*c,guest,a)
-        if(size<b*c)h.eof=true
-        return Math.floor(size/b)
+        return coreStreamRead(guest,handles.get(d),a,b,c,fs.readInto,code=>put(teb+0x400,code))
     }
     function host(){
         if(r[8]===0xfff0010){
@@ -2229,6 +2346,9 @@ export async function load(read,assets,options={}){
         case 'IsProcessorFeaturePresent':value=+[2,3,6,8,10].includes(a);n=1;break
         case '_isnan':value=+Number.isNaN(view.getFloat64(sp+4,true));break
         case 'VirtualAlloc':n=4;value=processMemory.virtualAlloc(a,b,c,d);break
+        case 'IsBadReadPtr':case 'IsBadWritePtr':
+            n=2;value=processMemory.badPointer(a,b,s==='IsBadWritePtr');break
+        case 'IsDBCSLeadByte':n=1;value=0;break // ACP 1252 is single-byte
         case 'VirtualFree':n=3;value=processMemory.virtualFree(a,b,c);break
         case 'HeapAlloc':n=3;value=processMemory.heapAlloc(a,b,c);break
         case 'HeapFree':n=3;value=processMemory.heapFree(a,b,c);break
@@ -2777,6 +2897,12 @@ export async function load(read,assets,options={}){
         case '_finite':value=+Number.isFinite(view.getFloat64(sp+4,true));break
         case 'memchr':{const i=guest.subarray(a,a+c).indexOf(b&255);value=i<0?0:a+i;break}
         case '_strlwr':case '_strupr':value=coreStringCase(guest,a,s==='_strupr');break
+        case '_ultoa':{
+            if(c<2||c>36){put(teb+0x400,22);break}
+            const bytes=new TextEncoder().encode(a.toString(c)+String.fromCharCode(0))
+            if(!coreGuestRange(guest,b,bytes.length)){put(teb+0x400,22);break}
+            guest.set(bytes,b);value=b;break
+        }
         case '_itoa':{
             if(c<2||c>36)throw Error('radix '+c)
             guest.set(new TextEncoder().encode((c===10?a|0:a).toString(c)+String.fromCharCode(0)),b)
@@ -2976,10 +3102,24 @@ export async function load(read,assets,options={}){
             if(!coreGuestRange(guest,b,size)){put(teb+52,998);break}
             guest.copyWithin(b,source,source+size);value=size-1;break
         }
-        case 'RegOpenKeyExA':value=!joiningInternet?2:installation?.open(a,b,arg(4))??2;n=5;break
-        case 'RegOpenKeyA':value=!joiningInternet?2:installation?.open(a,b,c)??2;n=3;break
-        case 'RegQueryValueExA':value=installation?.query(a,b,d,arg(4),arg(5))??6;n=6;break
-        case 'RegCloseKey':n=1;value=installation?.close(a)??6;break
+        case 'RegCreateKeyExA':
+            n=9;value=c||arg(4)>1||arg(6)?87:a===0x80000002||handles.get(a)?.installationPath?5:
+                userRegistry.open(a,b,arg(5),arg(7),true,arg(8));break
+        case 'RegSetValueExA':
+            n=6;value=a===0x80000002||handles.get(a)?.installationPath?5:
+                userRegistry.set(a,b,c,d,arg(4),arg(5));break
+        case 'RegOpenKeyExA':case 'RegOpenKeyA':{
+            n=s==='RegOpenKeyA'?3:5
+            const out=n===3?c:arg(4)
+            value=userRegistry.owns(a)?userRegistry.open(a,b,n===3?0x20019:d,out):
+                !joiningInternet?2:installation?.open(a,b,out)??2
+            break
+        }
+        case 'RegQueryValueExA':
+            n=6;value=userRegistry.owns(a)?userRegistry.query(a,b,c,d,arg(4),arg(5)):
+                installation?.query(a,b,d,arg(4),arg(5))??6;break
+        case 'RegCloseKey':
+            n=1;value=userRegistry.owns(a)?userRegistry.close(a):installation?.close(a)??6;break
         case 'timeGetTime':value=performance.now()-start;break
         case 'timeBeginPeriod':case 'timeEndPeriod':n=1;value=97;break
         case 'SetProcessWorkingSetSize':put(teb+52,50);n=3;break
@@ -3086,6 +3226,8 @@ export async function load(read,assets,options={}){
         case 'setlocale':value=!b||str(b)==='C'?text('C'):0;break
         case '__iob_func':value=data._iob;break
         case 'isdigit':value=coreDigit(a);break
+        case 'iswalpha':case 'iswdigit':case 'iswspace':case 'iswpunct':
+            value=coreWideClass(s,a);break
         case 'isspace':value=coreSpace(a);break
         case 'atoi':case 'atol':
             value=Number(coreParseInteger(guest,a,10,true,32,code=>put(teb+0x400,code)).value);break

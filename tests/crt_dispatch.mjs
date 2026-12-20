@@ -1,7 +1,8 @@
 // Exercise the actual guest cdecl entry points without the game filesystem.
 import assert from 'node:assert/strict'
 import {dispatcher,digest} from './guest_dispatch.mjs'
-const {w,r,guest,view,put,get,host,symbols,handles,threads,cpuBytes,teb,build,live,finishThread,callbacks:exitCallbacks}=await dispatcher({guestEnvironment:{TZ:'UTC0',Game:'BF2'},guestPid:42})
+let now=4294968.25
+const {w,r,guest,view,put,get,host,symbols,handles,threads,cpuBytes,teb,build,live,finishThread,callbacks:exitCallbacks}=await dispatcher({now:()=>now,guestEnvironment:{TZ:'UTC0',Game:'BF2'},guestPid:42})
 const ret=0xfdfff00,a=0x3000,b=a+128,c=b+128,d=c+128,e=d+128
 const counts={},words={},rows=[],errno=teb+0x400,cmp=0x401080
 const double=x=>[...new Uint32Array(Float64Array.of(x).buffer)]
@@ -149,26 +150,63 @@ for(const [name,inputs,expected,code] of [
     invoke('msvcrt.dll',name,[],{inputs,expected})
     assert.equal(get(errno),code,name)
 }
+for(const elapsed of [0,17.75,0xffffffff,0x100000003]){
+    now=4294968.25+elapsed
+    assert.equal(crt('clock'),elapsed>>>0)
+}
+now=4294968.25
+for(const [api,x,y,result] of [
+    ['atan2',0,-1,Math.PI],['atan2',-0,-1,-Math.PI],['atan2',1,0,Math.PI/2],
+    ['pow',-2,3,-8],['pow',9,0.5,3],['pow',-1,0.5,NaN],
+    ['fmod',7.5,2,1.5],['fmod',-7.5,2,-1.5],['fmod',-4,2,-0],['fmod',4,0,NaN]
+])math(api,[...double(x),...double(y)],result)
 math('difftime',[1,3],-2)
-for(const [x,f,n] of [[0,0,0],[-0,-0,0],[-12,-0.75,4],[Number.MIN_VALUE,0.5,-1073],
-    [Number.MAX_VALUE,1-Number.EPSILON/2,1024]]){
-    math('frexp',[...double(x),a],f)
-    assert.equal(get(a)|0,n)
-    math('ldexp',[...double(f),n],x)
-    assert.equal(get(errno),0)
+for(const dll of ['msvcr71.dll','msvcrt.dll']){
+    const math=(name,args,expected)=>invoke(dll,name,args,{expected})
+    // VC71 floor/ceil already run through both paths in import_parity.
+    if(dll==='msvcrt.dll')for(const x of [-1.5,-0.25,-0,0.75,Infinity,-Infinity,NaN]){
+        math('ceil',double(x),Math.ceil(x))
+        math('floor',double(x),Math.floor(x))
+    }
+    for(const [x,f,n] of [[0,0,0],[-0,-0,0],[-12,-0.75,4],[Number.MIN_VALUE,0.5,-1073],
+        [Number.MAX_VALUE,1-Number.EPSILON/2,1024]]){
+        math('frexp',[...double(x),a],f)
+        assert.equal(get(a)|0,n)
+        math('ldexp',[...double(f),n],x)
+        assert.equal(get(errno),0)
+    }
+    for(const [n,y] of [[2048,Infinity],[-2048,0]]){
+        math('ldexp',[...double(1),n],y)
+        assert.equal(get(errno),34)
+    }
+    for(const [x,i,f] of [[-0,-0,-0],[-4,-4,-0],[-1.25,-1,-0.25],[Infinity,Infinity,0]]){
+        math('modf',[...double(x),a],f)
+        assert.equal(view.getFloat64(a,true),i)
+    }
 }
-for(const [n,y] of [[2048,Infinity],[-2048,0]]){
-    math('ldexp',[...double(1),n],y)
-    assert.equal(get(errno),34)
+for(const x of [9,10,13,14,32,33,65,90,97,122,123,255,-1]){
+    assert.equal(old('isspace',x),+([9,10,13,32].includes(x)))
+    assert.equal(old('toupper',x)|0,x>=97&&x<=122?x-32:x)
 }
-for(const [x,i,f] of [[-0,-0,-0],[-4,-4,-0],[-1.25,-1,-0.25],[Infinity,Infinity,0]]){
-    math('modf',[...double(x),a],f)
-    assert.equal(view.getFloat64(a,true),i)
+for(const x of [0,9,10,13,32,33,47,48,57,58,65,90,91,96,97,122,123,126,127,65535,0xabcd0041]){
+    const ch=String.fromCharCode(x)
+    assert.equal(old('iswalpha',x),/[A-Z]/.test(ch)?257:/[a-z]/.test(ch)?258:0)
+    assert.equal(old('iswdigit',x),/[0-9]/.test(ch)?4:0)
+    assert.equal(old('iswspace',x),/[\t-\r ]/.test(ch)?8:0)
+    assert.equal(old('iswpunct',x),/[!-~]/.test(ch)&&!/[A-Za-z0-9]/.test(ch)?16:0)
+}
+for(const [base,expected] of [[10,'4294967295'],[16,'ffffffff'],[2,'1'.repeat(32)]]){
+    assert.equal(old('_ultoa',-1,a,base),a)
+    assert.equal(str(a),expected)
+}
+for(const [ptr,base] of [[a,1],[guest.length-1,10]]){
+    assert.equal(old('_ultoa',42,ptr,base),0)
+    assert.equal(get(errno),22)
 }
 for(const [x,kind] of [[-Infinity,4],[-1,8],[-Number.MIN_VALUE,16],[-0,32],[0,64],
     [Number.MIN_VALUE,128],[1,256],[Infinity,512],[NaN,2]]){
     assert.equal(old('_fpclass',...double(x)),kind)
-    assert.equal(old('_isnan',...double(x)),+Number.isNaN(x))
+    for(const call of [crt,old])assert.equal(call('_isnan',...double(x)),+Number.isNaN(x))
 }
 assert.equal(old('_fpclass',1,0x7ff00000),1)
 const control=old('_controlfp',0,0)
@@ -334,32 +372,104 @@ assert.equal(crt('_vsnwprintf',b,5,a,c),4)
 assert.equal(Buffer.from(guest.slice(b,b+10)).toString('utf16le'),'002A\0')
 text(a,'-14 ff')
 text(b,'%d %x')
-assert.equal(crt('sscanf',a,b,c,d),2)
-assert.deepEqual([get(c)|0,get(d)],[-14,255])
-crt('srand',1)
-assert.deepEqual([crt('rand'),crt('rand'),crt('rand')],[41,18467,6334])
+for(const call of [crt,old]){
+    assert.equal(call('sscanf',a,b,c,d),2)
+    assert.deepEqual([get(c)|0,get(d)],[-14,255])
+    call('srand',1)
+    assert.deepEqual([call('rand'),call('rand'),call('rand')],[41,18467,6334])
+}
 assert.equal(crt('signal',2,cmp),0)
 assert.equal(crt('signal',2,0),cmp)
 assert.equal(crt('signal',99,0)|0,-1)
 assert.equal(get(errno),22)
-const p=crt('calloc',3,12)
-assert(p&&guest.slice(p,p+36).every(x=>!x))
-put(p,123)
-const q=crt('realloc',p,80)
-assert(q&&!live.get(p))
-assert.equal(get(q),123)
-assert.equal(crt('realloc',q,0),0)
-assert(!live.get(q))
-assert.equal(crt('calloc',0x80000001,2),0)
-assert.equal(get(errno),12)
-assert.equal(crt('realloc',dup,0xffffffff),0)
-assert.equal(get(errno),12)
-assert.equal(str(dup),'AbCDef')
-assert(live.get(dup))
+for(const call of [crt,old]){
+    const p=call('calloc',3,12)
+    assert(p&&guest.slice(p,p+36).every(x=>!x))
+    put(p,123)
+    const q=call('realloc',p,80)
+    assert(q&&!live.get(p))
+    assert.equal(get(q),123)
+    assert.equal(call('realloc',q,0),0)
+    assert(!live.get(q))
+    assert.equal(call('calloc',0x80000001,2),0)
+    assert.equal(get(errno),12)
+    assert.equal(call('realloc',dup,0xffffffff),0)
+    assert.equal(get(errno),12)
+    assert.equal(str(dup),'AbCDef')
+    assert(live.get(dup))
+}
 assert.equal(crt('_getcwd',a,2),0)
 assert.equal(get(errno),34)
 assert.equal(crt('_getcwd',a,16),a)
 assert.equal(str(a),'D:\\BF2')
+{
+    const path='D:/BF2/line.test.bin'
+    wide(a,path);wide(b,'rb')
+    assert.equal(crt('_wfopen',a,b),0)
+    assert.equal(get(errno),2)
+    wide(b,'wb+')
+    const h=crt('_wfopen',a,b)
+    assert(h)
+    assert.equal(crt('fputc',0x1ff,h),255)
+    assert.equal(crt('putc',0x141,h),65)
+    text(c,'abcd\nxyz')
+    assert.equal(crt('fputs',c,h),0)
+    const stream=handles.get(h)
+    stream.error=stream.eof=true
+    crt('rewind',h)
+    assert(!stream.pos&&!stream.error&&!stream.eof)
+    assert.equal(crt('fgetc',h),255)
+    assert.equal(crt('fgetc',h),65)
+    for(const [size,line] of [[3,'ab'],[10,'cd\n'],[10,'xyz']]){
+        guest.fill(0xcc,c,c+16)
+        assert.equal(crt('fgets',c,size,h),c)
+        assert.equal(str(c),line)
+        assert.equal(guest[c+line.length+1],0xcc)
+    }
+    assert(stream.eof)
+    assert.equal(crt('fgets',c,10,h),0)
+    assert.equal(str(c),'xyz')
+    assert.equal(crt('fgetc',h)|0,-1)
+    assert.equal(crt('fclose',h),0)
+    for(const api of ['fputc','putc']){
+        assert.equal(crt(api,65,h)|0,-1)
+        assert.equal(get(errno),9)
+    }
+}
+{
+    const path='D:/BF2/legacy.test.bin'
+    wide(a,path);wide(b,'rb')
+    assert.equal(old('_wfopen',a,b),0)
+    assert.equal(get(errno),2)
+    text(a,path);text(b,'wb+');text(c,'abcde')
+    const h=old('fopen',a,b)
+    assert(h&&handles.get(h).stream)
+    assert.equal(old('fwrite',c,1,5,h),5)
+    assert.equal(old('fwrite',guest.length-1,2,1,h),0)
+    assert.equal(get(errno),22)
+    handles.get(h).pos=16777216
+    assert.equal(old('fwrite',c,1,1,h),0)
+    assert.equal(get(errno),28)
+    assert.equal(old('fclose',h),0)
+    assert(!live.get(h)&&!handles.has(h))
+    assert.equal(old('fclose',h)|0,-1)
+    wide(a,path);wide(b,'rb')
+    const reader=old('_wfopen',a,b)
+    assert(reader)
+    const stream=handles.get(reader)
+    assert.equal(old('fread',c,2,0,reader),0)
+    assert.equal(old('fread',guest.length-1,2,3,reader),0)
+    assert.equal(get(errno),22)
+    assert(stream.error&&!stream.eof&&!stream.pos)
+    guest.fill(0xcc,c,c+6)
+    assert.equal(old('fread',c,2,3,reader),2)
+    assert.deepEqual([...guest.slice(c,c+6)],[97,98,99,100,101,204])
+    assert(stream.eof&&stream.pos===5)
+    assert.equal(old('fread',c,1,1,reader),0)
+    assert.equal(old('fclose',reader),0)
+    assert.equal(old('fread',c,1,1,reader),0)
+    assert.equal(get(errno),9)
+}
 text(a,'D:/BF2/unit.test.txt')
 crt('_splitpath',a,b,c,d,e)
 assert.deepEqual([b,c,d,e].map(str),['D:','/BF2/','unit.test','.txt'])
