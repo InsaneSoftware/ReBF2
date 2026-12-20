@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import {createRequire} from 'node:module'
 import {directDispatch} from '../web/gpu.mjs'
 const require=createRequire(import.meta.url)
-const root='../../v86/src/browser/glbridge/d3d9-webgpu/'
+const root='../web/gpu/'
 const {D3D9WebGPUExecutor}=require(root+'d3d9_executor.js')
 const {OP}=require(root+'d9wg_protocol.js')
 const state={vsConstF:new Float32Array(256*4)}
