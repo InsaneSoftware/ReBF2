@@ -21,7 +21,7 @@ bf2/
 
 Keep both `*_client.zip` and `*_server.zip` for singleplayer. No EXE, DLL, separate memory snapshots, or source checkout are required.
 
-On Windows, double-click `play.bat`. On macOS or Linux, run the following command from the extracted folder.
+On Windows, double-click `play.bat`. On macOS or Linux, run the following command.
 
 ```sh
 ./play.sh
@@ -29,7 +29,7 @@ On Windows, double-click `play.bat`. On macOS or Linux, run the following comman
 
 For [local multiplayer](docs/lan.md), choose Create Local on one computer and Join Local on another on the same private network. No Internet connection or manual pairing is required.
 
-For Join Internet, choose a server from bflist.io. The launcher connects directly over UDP and the selected server sees your public IP. Press F8 to return to the list. Server account, mod and anti-cheat requirements still apply.
+For Join Internet, choose a server from bflist.io. The launcher connects directly over UDP and the selected server sees your public IP. Press F8 to return to the list. Currently ONLY support room without anti-cheat.
 
 ## How to Build
 
