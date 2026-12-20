@@ -1580,6 +1580,7 @@ fn d9_ps_main() -> @location(0) vec4<f32> {
                 this.gpuErrors = resolveGPUHost().GPUErrorLog.forDevice(this.device);
                 if (this.options.strict) this.gpuErrors.strict = true;
                 this.watchForDeviceLoss();
+                this.options.onDeviceReady?.(this);
                 if (this.options.diagnostics) await this.enableDiagnostics();
                 return this;
             })().catch(error => {
@@ -1753,6 +1754,8 @@ fn d9_ps_main() -> @location(0) vec4<f32> {
             this.sessionStates.clear();
             this.ownerSessions.clear();this.ownerSessionScopes.clear();
             this.sessionKey = null;
+            this.variantHints?.dispose();
+            this.variantHints = null;
             this.pipelineCache.clear();
             this.bindGroupCache.clear();
             this.moduleCache.clear();
@@ -2405,6 +2408,15 @@ fn d9_ps_main() -> @location(0) vec4<f32> {
         // So this converts "the page is dead" into "the page is alive and the
         // stats say exactly what happened", which is the honest extent of it.
         watchForDeviceLoss() {
+            if (this.host?.onDeviceLost && this.host.options?.recoverDevice !== false) {
+                // The host notifies all backends after acquiring the replacement.
+                this.detachLossHandler ??= this.host.onDeviceLost(host => {
+                    if (this.destroyed || this.device === host.device) return;
+                    ++this.stats.deviceLosses;
+                    return this.recoverDevice();
+                });
+                return;
+            }
             if (!this.device || !this.device.lost ||
                     typeof this.device.lost.then !== "function")
                 return;
@@ -2418,7 +2430,7 @@ fn d9_ps_main() -> @location(0) vec4<f32> {
                     ((info && info.message) || "") +
                     " -- rebuilding; the guest will see D3DERR_DEVICELOST and " +
                     "re-create its resources through its own Reset path");
-                this.recoverDevice();
+                this.recoverDevice().catch(() => {});
             }, () => {});
         }
 
@@ -2436,6 +2448,8 @@ fn d9_ps_main() -> @location(0) vec4<f32> {
             this.palettes = new Map();
             this.ddPaletteBuffers = new Map();
             this.ddPaletteSerials = new Map();
+            this.variantHints?.dispose();
+            this.variantHints = null;
             this.pipelineCache.clear();
             this.bindGroupCache.clear();
             this.moduleCache.clear();
@@ -2484,7 +2498,9 @@ fn d9_ps_main() -> @location(0) vec4<f32> {
                 ++this.stats.deviceRecoveries;
             }, error => {
                 console.error("[d3d9-webgpu] device recovery failed", error);
+                throw error;
             });
+            return this.work;
         }
 
         onBeginScene(bytes, view, offset) {
@@ -4534,7 +4550,10 @@ fn d9_ps_main() -> @location(0) vec4<f32> {
                 module.getCompilationInfo().then(info => {
                     const errors = (info.messages || [])
                         .filter(message => message.type === "error");
-                    if (!errors.length) return;
+                    if (!errors.length || this.moduleCache.get(wgsl) !== module) return;
+                    this.moduleCache.delete(wgsl);
+                    for (const [key, cached] of this.fixedModuleCache)
+                        if (cached === module) this.fixedModuleCache.delete(key);
                     module._d9wgBroken = true;
                     this.stats.shaderCompileErrors += errors.length;
                     console.error("[d3d9-webgpu] WGSL compilation failed for " +

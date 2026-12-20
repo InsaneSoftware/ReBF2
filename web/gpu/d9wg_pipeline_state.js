@@ -516,8 +516,6 @@
                             ? pipelineState.stencilWriteMask : 0,
                     };
                 }
-                // A rejected pipeline stays in the cache, marked, so that later
-                // draws skip it instead of creating it again every frame
                 if (warm) {
                     const cache = this.pipelineCache, epoch = cache.epoch, device = this.device;
                     if (cache.pending.has(key)) return cache.pending.get(key);
@@ -540,8 +538,11 @@
                     { vertex: program.vertexKey, fragment: program.fragmentKey, topology });
                 this.stats.pipelineCreateMs = (this.stats.pipelineCreateMs || 0) + performance.now() - started;
                 pipeline = created.object;
+                const cache = this.pipelineCache, epoch = cache.epoch;
                 created.checked.then(error => {
-                    if (!error) return;
+                    if (!error || cache.epoch !== epoch || cache.entries.get(key) !== pipeline) return;
+                    cache.delete(key);
+                    ++cache.stats.failed;
                     pipeline._d9wgRejected = error;
                     ++this.stats.pipelinesRejected;
                 });
