@@ -25,6 +25,12 @@ parser.add_argument('--out', type=Path, default=root/'build/web')
 parser.add_argument('-j', type=int, default=int(os.environ.get('JOBS', '4')))
 args = parser.parse_args()
 src, out = args.src.resolve(), args.out.resolve()
+if (root/'tools/core_loader.py').exists():
+    from core_loader import activate
+    if activate():
+        from recompcore.runtime import x86_header
+        for group_name in ('main', 'stl', 'd3dx', 'd3dx24'):
+            x86_header(src/group_name/'include/x86.h')
 manifest = json.loads((src/'manifest.json').read_text())
 for name, digest in manifest.items():
     path = src/name
