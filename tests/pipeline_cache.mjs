@@ -114,3 +114,38 @@ for(const patch of [{depthCompare:'equal'},{depthWrite:false},{depthBias:1},{dep
 const retired={_d9wgBinding:target.pipelineCache.binding}
 target.pipelineCache.bind({})
 assert.throws(()=>variant({vertexModule:retired}),/retired shader/)
+
+// A second material can reuse a layout, but a change in binding type cannot.
+target.pipelineCache.bind(device)
+const material=(type,dim='2d',module=ps)=>variant({fragmentModule:module,
+    samplerIndices:[0],samplerBindingTypes:[type],samplerDimensions:[dim]})
+const textured=material('filterable')
+assert.equal(material('filterable','2d',{}).desc.layout,textured.desc.layout)
+for(const next of [material('unfilterable'),material('filterable','cube')]){
+    assert.notEqual(next,textured)
+    assert.notEqual(next.desc.layout,textured.desc.layout)
+}
+const stencil={...depth,stencilEnabled:true,stencilReadMask:255,stencilWriteMask:255}
+for(const face of ['stencilFront','stencilBack']){
+    for(const [k,v] of Object.entries({compare:'greater',failOp:'zero',depthFailOp:'replace',passOp:'invert'}))
+        assert.notEqual(draw(program,stencil),draw(program,{...stencil,[face]:{[k]:v}}))
+}
+for(const k of ['stencilReadMask','stencilWriteMask'])
+    assert.notEqual(draw(program,stencil),draw(program,{...stencil,[k]:1}))
+const blended={...state,blendEnabled:true,srcFactor:'one',dstFactor:'zero',blendOp:'add',
+    alphaSrcFactor:'one',alphaDstFactor:'zero',alphaBlendOp:'add'}
+for(const k of ['srcFactor','dstFactor','blendOp','alphaSrcFactor','alphaDstFactor','alphaBlendOp'])
+    assert.notEqual(draw(program,blended),draw(program,{...blended,[k]:k.endsWith('Op')?'subtract':'src-alpha'}))
+
+executor.device=device
+device.createSampler=desc=>({desc})
+const sample=(pairs=[],lod=0,unfilterable=false)=>executor.samplerFor(
+    {samplerStates:new Map(pairs)},0,unfilterable,{levelCount:4,lod})
+const basic=sample()
+assert.equal(sample(),basic)
+for(const id of [1,2,3,5,6,7])assert.notEqual(sample([[id,2]]),basic)
+assert.notEqual(sample([],1),basic)
+assert.equal(sample([[5,2]],0,true),sample([],0,true))
+target.pipelineCache.clear()
+assert.notEqual(sample(),basic)
+assert.notEqual(material('filterable').desc.layout,textured.desc.layout)
