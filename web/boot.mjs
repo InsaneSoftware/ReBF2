@@ -217,6 +217,14 @@ function coreParseInteger(bytes,src,base,signed,bits,errno){
     }else if(negative)value=-value
     return {value:BigInt.asUintN(bits,value),end:at}
 }
+
+// Match the guest CRT's unary domain and range errors. The caller owns ST(0).
+function coreUnaryMath(name,x,errno){
+    const result=Math[name==='fabs'?'abs':name](x)
+    if(Number.isNaN(result)&&!Number.isNaN(x))errno(33)
+    else if(!Number.isFinite(result)&&Number.isFinite(x))errno(34)
+    return result
+}
 // End RecompCore
 // RecompCore: win32
 function coreFileTime(ms) {
@@ -2285,7 +2293,7 @@ export async function load(read,assets,options={}){
         }
         case 'acos':case 'asin':case 'atan':case 'cos':case 'sin':case 'tan':
         case 'exp':case 'log':case 'sqrt':case 'ceil':case 'fabs':
-            w.push_float(Math[s==='fabs'?'abs':s](view.getFloat64(sp+4,true)));break
+            w.push_float(coreUnaryMath(s,view.getFloat64(sp+4,true),code=>put(teb+0x400,code)));break
         case 'atof':{
             const x=parseFloat(str(a))
             w.push_float(Number.isNaN(x)?0:x);break

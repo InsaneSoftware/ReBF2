@@ -117,6 +117,16 @@ for(const x of [-0,0.25,1,4]){
     for(const name of ['atan','exp','sqrt'])math(name,double(x),Math[name](x))
     math('fabs',double(-x),Math.abs(x))
 }
+for(const [name,x,expected,code] of [
+    ['acos',1,0,0],['acos',2,NaN,33],['asin',-0,-0,0],['asin',-2,NaN,33],
+    ['sin',-0,-0,0],['sin',Infinity,NaN,33],['cos',0,1,0],['cos',Infinity,NaN,33],
+    ['tan',0,0,0],['tan',-Infinity,NaN,33],['sqrt',-1,NaN,33],['sqrt',NaN,NaN,0],
+    ['sqrt',Infinity,Infinity,0],['log',1,0,0],['log',0,-Infinity,34],
+    ['log',-1,NaN,33],['exp',1000,Infinity,34],['exp',Infinity,Infinity,0]
+]){
+    math(name,double(x),expected)
+    assert.equal(get(errno),code,name)
+}
 for(const [x,y,result] of [[-7.5,2,-1.5],[-6,2,-0],[3,0,NaN],[Infinity,2,NaN],[3,Infinity,3]]){
     math('_CIfmod',[],result,[x,y])
     assert.equal(get(errno),0)
