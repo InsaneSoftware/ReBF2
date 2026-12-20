@@ -1,0 +1,264 @@
+import assert from 'node:assert/strict'
+import {guestExports} from './guest_exports.mjs'
+const {run,invoke,image,report,p,q,m,out,tmp,get,put,view,guest}=await guestExports('msvcp71.dll',Number(process.argv[2]??4096))
+const cdecl=(name,...args)=>invoke(name,'cdecl',0,...args)
+for(const type of ['D','G']){
+    const wide=type==='G',unit=wide?2:1,encoding=wide?'utf16le':'latin1'
+    const traits='U?$char_traits@'+type+'@std@@V?$allocator@'+type
+    const string='?$basic_string@'+type+traits+'@2@@std@@'
+    function call(self,signature,...args){
+        const name=signature.replaceAll('~',type).replaceAll('|',string)
+        return invoke(name,'thiscall',self,...args)
+    }
+    const text=s=>{guest.set(Buffer.from(s+'\0',encoding),out);return out}
+    const ctor=(self,s,...args)=>assert.equal(call(self,'??0|QAE@'+s+'@Z',...args),self)
+    const destroy=self=>call(self,'??1|QAE@XZ')
+    const str=self=>call(self,'?c_str@|QBEPB~XZ')
+    function check(self,s){
+        const ptr=str(self),capacity=get(self+24)
+        assert.equal(get(self+20),s.length)
+        assert(capacity>=s.length)
+        assert.equal(ptr,capacity<16/unit?self+4:get(self+4))
+        assert.deepEqual(Buffer.from(guest.subarray(ptr,ptr+(s.length+1)*unit)),Buffer.from(s+'\0',encoding))
+    }
+    function edit(signature,s,...args){
+        assert.equal(call(p,signature,...args),p)
+        check(p,s)
+    }
+    assert.equal(call(p,'??0|QAE@XZ'),p) // default constructor
+    check(p,'')
+    assert.equal(call(p,'?max_size@|QBEIXZ'),wide?0x7ffffffe:0xfffffffe)
+    destroy(p)
+    ctor(p,'I~',3,65)
+    check(p,'AAA')
+    destroy(p)
+    const raw=wide?'雪\0文':'A\0B'
+    ctor(p,'PB~I',text(raw),3)
+    check(p,raw)
+    destroy(p)
+    ctor(p,'PB~',text('abc'))
+    ctor(q,'ABV01@',p)
+    check(q,'abc')
+    assert.equal(call(p,'?compare@|QBEHABV12@@Z',q),0)
+    edit('??4|QAEAAV01@PB~@Z','cat',text('cat'))
+    assert((call(p,'?compare@|QBEHABV12@@Z',q)|0)>0)
+    edit('??4|QAEAAV01@ABV01@@Z','abc',q)
+    edit('??Y|QAEAAV01@ABV01@@Z','abcabc',q)
+    edit('??Y|QAEAAV01@~@Z','abcabc!',33)
+    edit('??Y|QAEAAV01@PB~@Z','abcabc!123',text('123'))
+    edit('?append@|QAEAAV12@I~@Z','abcabc!123xx',2,120)
+    edit('?append@|QAEAAV12@PB~@Z','abcabc!123xx-hello',text('-hello'))
+    assert.equal(call(p,'?find@|QBEIPB~I@Z',text('bc'),2),4)
+    assert.equal(call(p,'?rfind@|QBEIPB~I@Z',text('bc'),0xffffffff),4)
+    assert.equal(call(p,'?find@|QBEIPB~I@Z',text('absent'),0),0xffffffff)
+    assert.equal(call(p,'?substr@|QBE?AV12@II@Z',m,3,3),m)
+    check(m,'abc');destroy(m)
+    edit('?erase@|QAEAAV12@II@Z','abcabc',6,0xffffffff)
+    edit('?replace@|QAEAAV12@IIABV12@@Z','abcbc',0,4,q)
+    call(p,'?push_back@|QAEX~@Z',97);check(p,'abcbca')
+    call(p,'?resize@|QAEXI@Z',8);check(p,'abcbca\0\0')
+    call(p,'?resize@|QAEXI@Z',3);check(p,'abc')
+    const prefix=op=>'??$?'+op+type+traits+'@1@@std@@YA_N'
+    const param='ABV?$basic_string@'+type+traits+'@2@@0@'
+    const equal=op=>prefix(op)+param+'PB'+type+'@Z'
+    for(const [s,expected] of [['abc',1],['def',0]]){
+        assert.equal(cdecl(equal('8'),p,text(s))&255,expected)
+        assert.equal(cdecl(equal('9'),p,out)&255,1-expected)
+    }
+    if(wide){
+        assert.equal(call(p,'?find@|QBEIABV12@I@Z',q,0),0)
+        assert.equal(call(p,'?find@|QBEIGI@Z',98,0),1)
+        assert.equal(call(p,'?rfind@|QBEIGI@Z',98,2),1)
+        assert.equal(call(p,'?find_last_of@|QBEIGI@Z',97,2),0)
+    }else{
+        ctor(m,'ABV01@II',q,1,2);check(m,'bc');destroy(m)
+        assert.equal(call(p,'?length@|QBEIXZ'),3)
+        assert.equal(call(p,'?size@|QBEIXZ'),3)
+        assert.equal(call(p,'??A|QAEAADI@Z',1),str(p)+1)
+        for(const [method,delta] of [['begin',0],['end',3],['rbegin',3],['rend',0]]){
+            const iterator=method[0]==='r'?'?$reverse_iterator@Viterator@|@2@':'iterator@12@'
+            assert.equal(call(p,'?'+method+'@|QAE?AV'+iterator+'XZ',tmp),tmp)
+            assert.equal(get(tmp),str(p)+delta)
+        }
+        const pair=op=>prefix(op)+param+'0@Z'
+        assert.equal(cdecl(pair('8'),p,q)&255,1)
+        assert.equal(cdecl(prefix('8')+'PBD'+param+'@Z',text('abc'),p)&255,1)
+        edit('??4|QAEAAV01@D@Z','Z',90)
+        assert.equal(cdecl(pair('9'),p,q)&255,1)
+        assert.equal(cdecl(pair('M'),p,q)&255,1)
+        assert.equal(cdecl(pair('O'),q,p)&255,1)
+        edit('?assign@|QAEAAV12@PBD@Z','test',text('test'))
+        edit('?assign@|QAEAAV12@PBDI@Z','tea',text('team'),3)
+        edit('?append@|QAEAAV12@ABV12@@Z','teaabc',q)
+        edit('?append@|QAEAAV12@PBDI@Z','teaabcde',text('def'),2)
+        edit('?insert@|QAEAAV12@IPBD@Z','tea-abcde',3,text('-'))
+        edit('?insert@|QAEAAV12@IABV12@@Z','abctea-abcde',0,q)
+        edit('?replace@|QAEAAV12@IIPBD@Z','abctea_abcde',6,1,text('_'))
+        assert.equal(call(p,'?compare@|QBEHIIABV12@II@Z',7,3,q,0,3),0)
+        assert.equal(call(p,'?compare@|QBEHIIPBDI@Z',3,3,text('tea'),3),0)
+        assert.equal(call(p,'?find@|QBEIPBDII@Z',text('abcZ'),1,3),7)
+        assert.equal(call(p,'?rfind@|QBEIPBDII@Z',out,6,3),0)
+        assert.equal(call(p,'?find_first_of@|QBEIPBDII@Z',text('xy_'),0,3),6)
+        assert.equal(call(p,'?find_first_not_of@|QBEIPBDII@Z',text('abc'),0,3),3)
+        call(p,'?reserve@|QAEXI@Z',80)
+        assert(get(p+24)>=80);check(p,'abctea_abcde')
+        call(p,'?swap@|QAEXAAV12@@Z',q)
+        check(p,'abc');check(q,'abctea_abcde')
+    }
+    call(p,'?clear@|QAEXXZ');check(p,'')
+    destroy(q);destroy(p)
+}
+
+const member=(self,api,...args)=>invoke(api,'thiscall',self,...args)
+const lock='??0_Lockit@std@@QAE@H@Z'
+for(const id of [0,1]){
+    assert.equal(member(p,lock,id),p)
+    assert.equal(get(p),id)
+    member(p,'??1_Lockit@std@@QAE@XZ')
+}
+assert.equal(cdecl('?uncaught_exception@std@@YA_NXZ')&255,0)
+const manipulators=new Set()
+for(const name of ['setiosflags','setprecision','setw']){
+    for(const value of [5,19]){
+        assert.equal(cdecl('?'+name+'@std@@YA?AU?$_Smanip@H@1@H@Z',p,value),p)
+        assert.equal(get(p+4),value)
+        assert(get(p)>=image.base&&get(p)<image.base+image.size)
+        manipulators.add(get(p))
+    }
+}
+assert.equal(manipulators.size,3)
+for(const [i,x] of [3,4,2,-1].entries())view.setFloat32(q+4*i,x,true)
+for(const [op,suffix,expected] of [
+    ['?DM','0@Z',[10,5]],['?GM','0@Z',[1,5]],['?GM','@Z',[-3,-4]],['?HM','0@Z',[5,3]],
+    ['?KM','ABM@Z',[1.5,2]],['pow@M','ABM@Z',[-7,24]],['sqrt@M','@Z',[2,1]]
+]){
+    const name='??$'+op+'@std@@YA?AV?$complex@M@0@ABV10@'+suffix
+    assert.equal(cdecl(name,out,q,...(suffix==='@Z'?[]:[q+8])),out)
+    expected.forEach((x,i)=>assert(Math.abs(view.getFloat32(out+4*i,true)-x)<1e-5))
+}
+
+// Both streambuf widths use separate current-pointer and count cells.
+// Only the byte constructor is statically imported. Use the DLL export for
+// the wide setup and for teardown, without counting those as imports.
+function auxiliary(self,name,...args){
+    const [offset]=image.exports.find(([,symbol])=>symbol===name)
+    return run(name,image.base+offset,args,self,'thiscall')
+}
+for(const type of ['D','G']){
+    const wide=type==='G',width=wide?2:1,result=wide?'G':'H'
+    const buf='?$basic_streambuf@'+type+'U?$char_traits@'+type+'@std@@@std@@'
+    guest.fill(0,p,p+96)
+    assert.equal((wide?auxiliary:member)(p,'??0'+buf+'IAE@XZ'),p)
+    const fn=(name,tail,...args)=>member(p,'?'+name+'@'+buf+tail,...args)
+    const read=name=>fn(name,'QAE'+result+'XZ')&(wide?65535:0xffffffff)
+    assert.equal(read('sgetc'),wide?65535:-1)
+    guest.set(Buffer.from('ABCD',wide?'utf16le':'latin1'),q)
+    put(get(p+32),q);put(get(p+48),4)
+    put(get(p+36),out);put(get(p+52),5)
+    assert.equal(read('sgetc'),65)
+    assert.equal(read('snextc'),66)
+    assert.equal(read('sbumpc'),66)
+    assert.equal(get(p+24),q+2*width)
+    assert.equal(get(p+40),2)
+    const ch=wide?0x96ea:75
+    assert.equal(fn('sputc','QAE'+result+type+'@Z',ch)&65535,ch)
+    assert.equal(wide?view.getUint16(out,true):guest[out],ch)
+    assert.equal(get(p+44),4)
+    if(!wide){
+        assert.equal(fn('xsgetn','MAEHPADH@Z',tmp,2),2)
+        assert.equal(view.getUint16(tmp,true),0x4443)
+        assert.equal(fn('xsputn','MAEHPBDH@Z',q,4),4)
+        assert.equal(Buffer.from(guest.slice(out,out+5)).toString(),'KABCD')
+        assert.equal(fn('showmanyc','MAEHXZ'),0)
+        assert.equal(fn('uflow','MAEHXZ'),0xffffffff)
+        assert.equal(fn('sync','MAEHXZ'),0)
+        assert.equal(fn('setbuf','MAEPAV12@PADH@Z',q,4),p)
+    }
+    auxiliary(p,'??1'+buf+'UAE@XZ')
+}
+
+// VC7 stream constructors take a trailing most-derived flag for virtual bases.
+const traits='DU?$char_traits@D@std@@',alloc=traits+'V?$allocator@D@2@@'
+const string='?$basic_string@'+alloc
+const stream=prefix=>'?$basic_'+prefix+'stringstream@'+alloc+'std@@'
+const input='?$basic_istream@'+traits+'@std@@',output='?$basic_ostream@'+traits+'@std@@'
+const text=s=>{guest.set(Buffer.from(s+'\0'),tmp);return tmp}
+const value=ptr=>Buffer.from(guest.subarray(ptr,guest.indexOf(0,ptr))).toString()
+const contents=(kind,expected)=>{
+    assert.equal(member(p,'?str@'+stream(kind)+'QBE?AV'+string+'2@XZ',m),m)
+    assert.equal(value(member(m,'?c_str@'+string+'std@@QBEPBDXZ')),expected)
+    member(m,'??1'+string+'std@@QAE@XZ')
+}
+const finish=kind=>member(p,'??_D'+stream(kind)+'QAEXXZ')
+const start=(kind,mode)=>{
+    guest.fill(0,p,p+256)
+    assert.equal(member(p,'??0'+stream(kind)+'QAE@H@Z',mode,1),p)
+}
+start('o',2)
+for(const [type,arg] of [['D',65],['E',66],['PBD',text('cd')],['PBE',text('cd')]]){
+    const op='??$?6U?$char_traits@D@std@@@std@@YAAAV?$basic_ostream@'+traits+'@0@AAV10@'+type+'@Z'
+    assert.equal(cdecl(op,p,arg),p)
+}
+member(p,'?_Osfx@'+output+'QAEXXZ')
+assert.equal(member(p,'?flush@'+output+'QAEAAV12@XZ'),p)
+assert.equal(cdecl('?endl@std@@YAAAV?$basic_ostream@'+traits+'@1@AAV21@@Z',p),p)
+contents('o','ABcdcd\n')
+finish('o')
+const sample='  ABC\nxyz:tail'
+assert.equal(member(out,'??0'+string+'std@@QAE@PBD@Z',text(sample)),out)
+start('',3)
+member(p,'?str@'+stream('')+'QAEXABV'+string+'2@@Z',out)
+contents('',sample)
+finish('')
+for(const kind of ['','i']){
+    guest.fill(0,p,p+256)
+    assert.equal(member(p,'??0'+stream(kind)+'QAE@ABV'+string+'1@H@Z',out,kind?1:3,1),p)
+    if(!kind)contents('',sample)
+    else{
+        const read=(name,params,...args)=>member(p,'?'+name+'@'+input+params,...args)
+        assert.equal(read('_Ipfx','QAE_N_N@Z',1)&255,1)
+        assert.equal(read('peek','QAEHXZ'),32)
+        assert.equal(cdecl('?ws@std@@YAAAV?$basic_istream@'+traits+'@1@AAV21@@Z',p),p)
+        assert.equal(read('get','QAEHXZ'),65)
+        assert.equal(read('putback','QAEAAV12@D@Z',65),p)
+        assert.equal(read('get','QAEAAV12@AAD@Z',tmp),p)
+        assert.equal(guest[tmp],65)
+        assert.equal(cdecl('??$?5'+traits+'@std@@YAAAV?$basic_istream@'+traits+'@0@AAV10@AAD@Z',p,tmp),p)
+        assert.equal(guest[tmp],66)
+        assert.equal(read('getline','QAEAAV12@PADH@Z',tmp,16),p)
+        assert.equal(value(tmp),'C')
+        assert.equal(read('getline','QAEAAV12@PADHD@Z',tmp,16,58),p)
+        assert.equal(value(tmp),'xyz')
+        assert.equal(read('peek','QAEHXZ'),116)
+    }
+    finish(kind)
+}
+member(out,'??1'+string+'std@@QAE@XZ')
+
+for(const [type,args,expected] of [
+    ['F',[0xfffe],'-2'],['G',[65535],'65535'],['H',[42],'42'],['I',[0xffffffff],'4294967295'],
+    ['J',[-321],'-321'],['K',[1234],'1234'],['M',[0x3fc00000],'1.5'],['N',[0,0x40040000],'2.5'],
+    ['_N',[1],'1'],['_K',[1,1],'4294967297'],['PBX',[0x1234],'00001234']
+]){
+    start('o',2)
+    assert.equal(member(p,'??6'+output+'QAEAAV01@'+type+'@Z',...args),p)
+    contents('o',expected)
+    finish('o')
+}
+for(const [type,source,expected] of [
+    ['G','65535',65535],['H','-13',-13],['I','4294967295',4294967295],['K','765',765],
+    ['M','1.5',1.5],['N','-2.25',-2.25],['_N','1',1]
+]){
+    assert.equal(member(out,'??0'+string+'std@@QAE@PBD@Z',text(source)),out)
+    guest.fill(0,p,p+256)
+    assert.equal(member(p,'??0'+stream('i')+'QAE@ABV'+string+'1@H@Z',out,1,1),p)
+    guest.fill(0xaa,tmp,tmp+12)
+    assert.equal(member(p,'??5'+input+'QAEAAV01@AA'+type+'@Z',tmp),p)
+    const actual=type==='N'?view.getFloat64(tmp,true):type==='M'?view.getFloat32(tmp,true):
+        type==='H'?get(tmp)|0:type==='G'?view.getUint16(tmp,true):type==='_N'?guest[tmp]:get(tmp)
+    assert.equal(actual,expected,type)
+    assert.equal(guest[tmp+({N:8,G:2,_N:1}[type]??4)],0xaa)
+    finish('i')
+    member(out,'??1'+string+'std@@QAE@XZ')
+}
+console.log(JSON.stringify(report()))

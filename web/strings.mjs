@@ -55,10 +55,10 @@ export function formatter(guest,view,get,str){
     function parse(format){
         const parts=[]
         let offset=0
-        for(const m of format.matchAll(/%([0-9]*)(?:[.]([0-9]+|[*]))?l?(.)/g)){
-            const [token,width,prec,t]=m
+        for(const m of format.matchAll(/%([0-9]*)(?:[.]([0-9]+|[*]))?(I64|l)?(.)/g)){
+            const [token,width,prec,length,t]=m
             parts.push({literal:format.slice(offset,m.index),width:+width,
-                pad:width[0]==='0'?'0':' ',prec,t})
+                pad:width[0]==='0'?'0':' ',prec,length,t})
             offset=m.index+token.length
         }
         const plan={parts,tail:format.slice(offset)}
@@ -87,7 +87,7 @@ export function formatter(guest,view,get,str){
         if(s.includes('v'))pos=get(pos)
         const {parts,tail}=cache.get(format)??parse(format)
         let result=''
-        for(const {literal,width,pad,prec,t} of parts){
+        for(const {literal,width,pad,prec,length,t} of parts){
             result+=literal
             let precision=prec
             if(precision==='*'){precision=get(pos);pos+=4}
@@ -99,6 +99,22 @@ export function formatter(guest,view,get,str){
                 continue
             }
             if(t==='%'){result+='%';continue}
+            if(length==='I64'){
+                if(!'diuoxX'.includes(t))throw Error('format '+format)
+                const signed=t==='d'||t==='i'
+                const n=signed?view.getBigInt64(pos,true):view.getBigUint64(pos,true)
+                pos+=8
+                const radix=t==='o'?8:'xX'.includes(t)?16:10
+                const sign=n<0?'-':''
+                let digits=(n<0?-n:n).toString(radix)
+                if(t==='X')digits=digits.toUpperCase()
+                const min=precision===undefined?-1:precision|0
+                if(width>0x100000||min>0x100000)throw Error('oversized integer format')
+                if(min===0&&!n)digits=''
+                digits=digits.padStart(min<0&&pad==='0'?width-sign.length:Math.max(0,min),'0')
+                result+=(sign+digits).padStart(width,' ')
+                continue
+            }
             const v=get(pos);pos+=4
             let part
             if(t==='p')part=v.toString(16).toUpperCase().padStart(8,'0')
