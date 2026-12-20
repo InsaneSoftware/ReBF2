@@ -79,6 +79,53 @@ function coreRegString(bytes,type,data,size,{get,put,guest}){
     }
     return 0
 }
+
+class CoreApartments {
+    constructor(){this.threads=new Map()}
+    init(id,flags){
+        if(flags&~14)return 0x80070057
+        const mode=flags&2, prior=this.threads.get(id)
+        if(prior){
+            if(prior.mode!==mode)return 0x80010106
+            prior.refs++
+            return 1
+        }
+        this.threads.set(id,{mode,refs:1})
+        return 0
+    }
+    uninit(id){
+        const prior=this.threads.get(id)
+        if(prior && !--prior.refs)this.threads.delete(id)
+    }
+    exit(id){this.threads.delete(id)}
+}
+
+function coreAllocBstr(guest,alloc,src,chars){
+    if(chars>0x7ffffffc||chars<0)return 0
+    const n=chars*2
+    if(src && src+n>guest.length)return 0
+    const raw=alloc(n+6)
+    if(!raw)return 0
+    new DataView(guest.buffer,guest.byteOffset,guest.length).setUint32(raw,n,true)
+    if(src)guest.copyWithin(raw+4,src,src+n)
+    else guest.fill(0,raw+4,raw+4+n)
+    guest.fill(0,raw+4+n,raw+6+n)
+    return raw+4
+}
+
+function coreClearVariant(guest,p,release){
+    const view=new DataView(guest.buffer,guest.byteOffset,guest.length)
+    const type=view.getUint16(p,true)
+    // By-reference variants borrow their pointee.
+    if(type===8){
+        const bstr=view.getUint32(p+8,true)
+        if(bstr)release(bstr-4)
+    }else if(!(type&0x4000) && ![0,1,2,3,4,5,6,7,10,11,14,16,17,18,19,20,21,22,23].includes(type)){
+        return 0x80020008
+    }
+    guest.fill(0,p,p+16)
+    return 0
+}
 // End RecompCore
 import {localJoinArgs} from './transport.mjs'
 import {isFrameLimiter} from './timing.mjs'
@@ -506,7 +553,9 @@ export async function load(read,assets,options={}){
     const classes=new Map()
     let focus=0,cursor=0,cursorCount=0,cursorVisible=true
     const tls=new CoreTLS(()=>threads.id,code=>put(teb+52,code))
+    const apartments=new CoreApartments()
     function finishThread(code){
+        apartments.exit(threads.id)
         tls.exit(threads.id)
         coreThreadExit(handles,threads.id)
         threads.finish(code)
@@ -1030,13 +1079,15 @@ export async function load(read,assets,options={}){
             value=1;break
         }
         case '_wtoi':value=parseInt(wideStr(a),10)||0;break
-        case 'CoInitialize':n=1;value=handles.has('com')?1:0;handles.set('com',(handles.get('com')||0)+1);break
-        case 'CoUninitialize':if(handles.get('com')>1)handles.set('com',handles.get('com')-1);else handles.delete('com');break
+        case 'CoInitialize':n=1;value=apartments.init(threads.id,2);break
+        case 'CoInitializeEx':n=2;value=apartments.init(threads.id,b);break
+        case 'CoUninitialize':apartments.uninit(threads.id);break
+        case 'SysAllocStringLen':n=2;value=coreAllocBstr(guest,alloc,a,b);break
+        case 'SysStringLen':n=1;value=a?get(a-4)>>>1:0;break
+        case 'SysFreeString':n=1;if(a)release(a-4);break
         case 'CoCreateInstance':n=5;value=video.coCreate(a,d,arg(4));break
-        case 'VariantInit':case 'VariantClear':
-            n=1
-            if(s==='VariantClear'&&view.getUint16(a,true)===8&&get(a+8))release(get(a+8)-4)
-            guest.fill(0,a,a+16);break
+        case 'VariantInit':n=1;guest.fill(0,a,a+16);break
+        case 'VariantClear':n=1;value=coreClearVariant(guest,a,release);break
         case 'StringFromGUID2':{
             const digits=[3,2,1,0,5,4,7,6,8,9,10,11,12,13,14,15].map(i=>guest[a+i].toString(16).padStart(2,'0')).join('').toUpperCase()
             const id='{'+digits.replace(/^(........)(....)(....)(....)(.*)$/,'$1-$2-$3-$4-$5')+'}'
