@@ -95,6 +95,7 @@ export function scheduler({cpu,blank,guest,teb,get,put,stats,onExit,pid=1,now=()
     }
     // RecompCore: wait
     function signal(h,id){
+        if(h.kind==='change')return h.signaled?0:undefined
         if(h.kind==='thread')return h.done?0:undefined
         if(h.kind==='CreateEventA'){
             if(!h.signaled)return
@@ -137,7 +138,7 @@ export function scheduler({cpu,blank,guest,teb,get,put,stats,onExit,pid=1,now=()
     }
 
     function waitable(object){
-        return ['thread','CreateEventA','CreateMutexA','CreateSemaphoreA'].includes(object?.kind)
+        return ['thread','change','CreateEventA','CreateMutexA','CreateSemaphoreA'].includes(object?.kind)
     }
 
     // Complete a cooperative guest task at a dispatch boundary. A wait or an

@@ -1421,6 +1421,22 @@ function coreStreamMode(h,mode,error){
     h.text=mode===0x4000
     return old
 }
+
+// _tempnam returns an allocated candidate, without creating a guest file.
+function coreTempName(state,tmp,dir,prefix,exists,occupied,error){
+    const fail=code=>{error(code);return null}
+    if(/[\\/:*?"<>|]/.test(prefix))return fail(22)
+    const base=[tmp,dir,'\\',state.cwd].find(p=>p&&exists(p))
+    if(!base)return fail(2)
+    const stem=base.replace(/[\\/]+$/,'')+'\\'+prefix
+    if(stem.length+6>=260)return fail(34)
+    for(let i=0;i<1000000;i++){
+        const id=state.temp=((state.temp||0)+1)%1000000
+        const name=stem+String(id).padStart(6,'0')
+        if(!occupied(name))return name
+    }
+    return fail(17)
+}
 // End RecompCore
 // RecompCore: win32
 function coreFileTime(ms) {
@@ -2114,7 +2130,7 @@ function coreFileAttributes(view,out,level,file,directory,error){
     const size=directory?0:file.size
     if(!Number.isSafeInteger(size)||size<0)return fail(534)
     const stamp=ms=>Number.isSafeInteger(ms)?coreFileTime(ms):0n
-    view.setUint32(out,directory?16:32,true)
+    view.setUint32(out,directory?16:file.readOnly?33:32,true)
     view.setBigUint64(out+4,stamp(file?.created),true)
     view.setBigUint64(out+12,stamp(file?.accessed),true)
     view.setBigUint64(out+20,stamp(file?.modified),true)
@@ -2829,6 +2845,35 @@ function coreMessageChoice(style){
     const row=sets[style&15]??sets[0]
     return row[style>>>8&15]??row[0]
 }
+
+// Directory changes are process-local. Use the same canonical keys as the
+// mounted guest filesystem and wake waiters only after a successful mutation.
+function coreDirectoryChanges(handles,next,notify,error){
+    const fail=code=>{error(code);return 0}
+    function open(path,recursive,mask,exists){
+        if(!mask||mask&~0x17f){fail(87);return -1}
+        if(!path||!exists(path)){fail(3);return -1}
+        const id=next()
+        handles.set(id,{kind:'change',prefix:path+'/',recursive:!!recursive,mask,signaled:false})
+        return id
+    }
+    function change(path,bits){
+        for(const h of handles.values()){
+            if(h?.kind!=='change'||h.signaled||!(h.mask&bits)||!path.startsWith(h.prefix))continue
+            if(!h.recursive&&path.indexOf('/',h.prefix.length)>=0)continue
+            h.signaled=true
+            notify(h)
+        }
+    }
+    function reset(id,close){
+        const h=handles.get(id)
+        if(h?.kind!=='change')return fail(6)
+        if(close)handles.delete(id)
+        else h.signaled=false
+        return 1
+    }
+    return {open,change,reset}
+}
 // End RecompCore
 import {localJoinArgs} from './transport.mjs'
 import {isFrameLimiter} from './timing.mjs'
@@ -2840,7 +2885,7 @@ import {internetJoinArgs} from './directory.mjs'
 import {offline} from './offline.mjs'
 import {bindingPoll,directInput,messages,virtualKey,asciiKey,guestKey,keyScan} from './input.mjs'
 import {graphics} from './d3d9.mjs'
-import {mount,fullPath} from "./files.mjs"
+import {mount} from "./files.mjs"
 const hex=x=>'0x'+(x>>>0).toString(16)
 // Read runtime/initializers.cpp's wasm32 records. Symbols may be imported
 // by ordinal and exported without a name.
@@ -3089,7 +3134,9 @@ export function dispatchSampler(){
 }
 
 export async function load(read,assets,options={}){
-    const fs=mount(assets)
+    const paths={cwd:'D:/BF2'}
+    const fs=mount(assets,paths,(path,bits)=>changes.change(path,bits))
+    const fullPath=fs.resolve
     const codecBytes=options.d3dx?await read('codec.wasm'):null
     if(options.profiles)fs.restoreProfiles(await options.profiles.read())
     let saving,pendingProtection
@@ -3289,7 +3336,8 @@ export async function load(read,assets,options={}){
         }
         throw Error('wide string too long')
     }
-    const norm=p=>p.toLowerCase().replaceAll(String.fromCharCode(92),'/').replace(/[/]+/g,'/').replace(/[/]$/,'')
+    const norm=fs.norm
+    const directory=path=>dirs.has(norm(path))||fs.dir(path)
     const callbacks=[],attached=new Set(),attaching=[]
     // Capture the relocated, import-bound image before the first DLL entry.
     // A subsequent LoadLibrary must not reuse mutable CRT or singleton state.
@@ -3362,6 +3410,7 @@ export async function load(read,assets,options={}){
     w.enter(0,0)
     const scheduleStats=options.profile?.time?{attempts:0,kept:0,saves:0,restores:0,selfRestores:0}:undefined
     const threads=scheduler({pid,onExit:cleanupThread,stats:scheduleStats,cpu:cpuBytes,blank:cpuBytes.slice(),guest,teb,get,put})
+    const changes=coreDirectoryChanges(handles,()=>serial++,h=>threads.notify(h),code=>put(teb+52,code))
     const crtThreads=coreCrtThreads(threads,handles,()=>serial++,put,writable,crtError)
     const terminal=coreConsole(guest,handles,()=>serial++,code=>put(teb+52,code),threads.block)
     let quantum=0
@@ -3371,7 +3420,7 @@ export async function load(read,assets,options={}){
     function saveRoot(){
         if(attaching.length)throw Error('busy loader')
         options.save({cpu:cpuBytes,guest,profiles:fs.saveProfiles(),collections,
-            root:{dynamicExports,exceptionFilter:seh.snapshot(),crtGlobals:true,crtHuge:true,crtObjects:true,west,importCount:imports.size,steps:w.count()+restoredSteps,moduleEvents,
+            root:{paths:{...paths},dynamicExports,exceptionFilter:seh.snapshot(),crtGlobals:true,crtHuge:true,crtObjects:true,west,importCount:imports.size,steps:w.count()+restoredSteps,moduleEvents,
                 references,unloadedImages,profileAccess:fs.profileAccess},
             counters:[pool.top,focus,cursor,cursorCount,seed,active,serial],callbacks,records,trace:recent(),calls})
     }
@@ -3379,6 +3428,7 @@ export async function load(read,assets,options={}){
         if(!state.collections.tlsSlots)throw Error('Recreate the diagnostic checkpoint with BF2_CHECKPOINT=save')
         if(state.root){
             const root=state.root
+            Object.assign(paths,root.paths)
             for(const [sym,pc] of root.dynamicExports)bindPsapi(sym,pc)
             if(imports.size!==root.importCount)throw Error('checkpoint import table mismatch')
             for(const [name,count] of root.references)references.set(name,count)
@@ -3690,7 +3740,7 @@ export async function load(read,assets,options={}){
             const directory=fs.dir(path)||dirs.has(norm(path))
             if(!directory&&!file){put(teb+0x400,2);value=-1;break}
             guest.fill(0,b,b+36)
-            view.setUint16(b+6,directory?0x41c0:0x8100,true)
+            view.setUint16(b+6,directory?0x41c0:file.readOnly?0x8100:0x8180,true)
             view.setUint16(b+8,1,true);put(b+20,file?.size||0)
             break
         }
@@ -3717,7 +3767,7 @@ export async function load(read,assets,options={}){
             const h=handles.get(a)
             if(a>2&&!h?.f){put(teb+0x400,9);value=-1;break}
             guest.fill(0,b,b+36)
-            view.setUint16(b+6,(a<=2?0x2000:0x8000)|0x180,true)
+            view.setUint16(b+6,(a<=2?0x2000:0x8000)|(h?.f?.readOnly?0x100:0x180),true)
             view.setUint16(b+8,1,true);put(b+20,h?.f?.size||0)
             break
         }
@@ -3817,18 +3867,48 @@ export async function load(read,assets,options={}){
             if(!path){crtError(2);value=-1}
             else if(exists(dir)||fs.stat(dir)){crtError(17);value=-1}
             else if(!exists(parent)){crtError(2);value=-1}
-            else dirs.add(dir)
+            else{dirs.add(dir);changes.change(dir,2|64)}
+            break
+        }
+        case '_chdir':case '_chmod':{
+            const path=coreGuestString(guest,a)
+            if(path===null){crtError(22);value=-1;break}
+            if(!path){crtError(2);value=-1;break}
+            if(s==='_chmod'){
+                const error=fs.chmod(path,b)
+                if(error){crtError(error);value=-1}
+            }else if(!directory(path)){crtError(2);value=-1}
+            else{
+                const resolved=fullPath(path)
+                paths.cwd=resolved.length>3?resolved.replace(/[/]$/,''):resolved
+            }
+            break
+        }
+        case '_tempnam':{
+            const dir=a?coreGuestString(guest,a):'',prefix=b?coreGuestString(guest,b):''
+            if(dir===null||prefix===null){crtError(22);break}
+            const name=coreTempName(paths,variable('TMP'),dir,prefix,directory,
+                path=>directory(path)||fs.stat(path),crtError)
+            if(name)value=text(name)
             break
         }
         case '_getcwd':{
-            const bytes=new TextEncoder().encode('D:\\BF2\0')
-            if(a&&b<bytes.length){put(teb+0x400,34);break}
+            const bytes=new TextEncoder().encode(paths.cwd.replaceAll('/','\\')+'\0')
+            if((b|0)<0||a&&!b){crtError(22);break}
+            if(a&&b<bytes.length){crtError(34);break}
+            if(a&&!coreGuestRange(guest,a,bytes.length)){crtError(22);break}
             value=a||alloc(Math.max(b,bytes.length))
             guest.set(bytes,value);break
         }
-        case 'FindFirstChangeNotificationA':
-            // Static package assets have no change notification provider.
-            put(teb+52,50);value=0xffffffff;n=3;break
+        case 'FindFirstChangeNotificationA':{
+            n=3
+            const path=coreGuestString(guest,a)
+            if(path===null){put(teb+52,998);value=-1;break}
+            value=changes.open(path&&norm(path),b,c,()=>directory(path))
+            break
+        }
+        case 'FindNextChangeNotification':case 'FindCloseChangeNotification':
+            n=1;value=changes.reset(a,s==='FindCloseChangeNotification');break
         case '_splitpath':{
             const file=str(a),drive=file[1]===':'?2:0
             const end=Math.max(drive,file.lastIndexOf('/')+1,file.lastIndexOf('\\')+1)
@@ -4294,6 +4374,7 @@ export async function load(read,assets,options={}){
         case 'fopen':case '_wfopen':{
             const decode=s==='fopen'?str:wideStr,path=decode(a),mode=decode(b)
             trace.latest().push(path.slice(0,200),mode)
+            if(fs.stat(path)?.readOnly&&/^[wa]|[+]/.test(mode)){crtError(13);break}
             if(mode.startsWith('w')&&fileMappings.active(fs.stat(path))){crtError(13);break}
             const h=fs.open(path,mode.startsWith('w')?2:mode.startsWith('a')?4:3)
             if(!h){put(teb+0x400,2);break}
@@ -4377,7 +4458,7 @@ export async function load(read,assets,options={}){
             n=2;value=0x88780078;break
         case 'GetCurrentDirectoryW':case 'GetCurrentDirectoryA':{
             const wide=s.endsWith('W')
-            n=2;value=corePathResult(view,wide?'D:\\BF2':'D:/BF2',b,a,wide,0,code=>put(teb+52,code))
+            n=2;value=corePathResult(view,wide?paths.cwd.replaceAll('/','\\'):paths.cwd,b,a,wide,0,code=>put(teb+52,code))
             break
         }
         case 'remove':case 'rename':
@@ -4423,6 +4504,9 @@ export async function load(read,assets,options={}){
             const disposition=arg(4),exists=!!fs.stat(path)
             if(disposition<1||disposition>5){value=-1;put(teb+52,87);break}
             if(disposition===5&&!(b&0x50000002)){value=-1;put(teb+52,5);break}
+            if(disposition!==1&&fs.stat(path)?.readOnly&&(b&0x50000006||disposition===2||disposition===5)){
+                value=-1;put(teb+52,5);break
+            }
             if((disposition===2||disposition===5)&&fileMappings.active(fs.stat(path))){
                 value=-1;put(teb+52,1224);break
             }
@@ -4830,9 +4914,9 @@ export async function load(read,assets,options={}){
             if(s.startsWith('Create')){
                 n=2
                 if(dirs.has(p)||fs.dir(p))put(teb+52,183)
-                else{dirs.add(p);dirs.add(norm(fullPath(p)));value=1}
+                else{dirs.add(p);changes.change(p,2|64);value=1}
             }else{
-                n=1;value=dirs.has(p)||fs.dir(p)?16:fs.stat(p)?32:-1
+                n=1;value=dirs.has(p)||fs.dir(p)?16:fs.stat(p)?.readOnly?33:fs.stat(p)?32:-1
                 if(value===-1)put(teb+52,2)
             }
             break

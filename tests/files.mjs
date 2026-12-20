@@ -201,3 +201,27 @@ assert.equal(fs.stat('mods/BF2/../BF2/test.zip'),fs.stat('mods/BF2/test.zip'))
     assert.deepEqual([...restored.read(restored.open(rename,3),4)],[4,2,3])
     assert.deepEqual(saved[2],[])
 }
+
+{
+    const events=[],state={cwd:'D:/BF2'}
+    const disk=mount({list:[{path:'packed',size:3}]},state,(key,bits)=>events.push([key,bits]))
+    assert.equal(disk.chmod('packed',128),13)
+    state.cwd='C:/windows/temp'
+    assert.equal(disk.resolve('../file'),'C:/windows/file')
+    assert.equal(disk.resolve('/file'),'C:/file')
+    assert.equal(disk.resolve('D:/BF2/packed'),'D:/BF2/packed')
+    const h=disk.open('one',1)
+    disk.write(h,Uint8Array.of(10,20))
+    assert.equal(disk.chmod('one',256),0)
+    assert.equal(disk.find('one')[0].attr,33)
+    assert.equal(disk.open('one',2),null)
+    assert.equal(disk.change('delete','one'),5)
+    assert.equal(disk.change('copy','one','two'),0)
+    assert.equal(disk.find('two')[0].attr,33)
+    assert.equal(disk.change('copy','one','two'),5)
+    assert.equal(disk.chmod('two',384),0)
+    assert.equal(disk.change('move','two','three'),0)
+    assert.equal(disk.change('delete','three'),0)
+    assert.deepEqual(events.map(([k,b])=>[k.split('/').pop(),b]),
+        [['one',65],['one',24],['one',4],['two',89],['two',4],['two',1],['three',1],['three',1]])
+}

@@ -1,13 +1,13 @@
 import {effectPath} from './effects.mjs'
 
 // Resolve only guest paths. A drive root or UNC share bounds parent traversal.
-export function fullPath(path){
+export function fullPath(path,cwd='D:/BF2'){
     let p=path.replaceAll('\\','/')
     if(p.startsWith('//?/'))p=p.slice(4)
     const unc=p.startsWith('//')
-    const drive=p[1]===':'?p.slice(0,2):'D:'
+    const drive=p[1]===':'?p.slice(0,2):cwd.slice(0,2)
     if(p[1]===':')p=p.slice(2)
-    const parts=!p.startsWith('/')&&drive.toUpperCase()==='D:'?['BF2']:[]
+    const parts=!p.startsWith('/')&&drive.toUpperCase()===cwd.slice(0,2).toUpperCase()?cwd.slice(3).split('/').filter(Boolean):[]
     for(const part of p.split('/')){
         if(!part||part==='.')continue
         if(part==='..'){
@@ -17,7 +17,8 @@ export function fullPath(path){
     return (unc?'//':drive+'/')+parts.join('/')+(parts.length&&p.endsWith('/')?'/':'')
 }
 
-export function mount({list,read,effects}){
+export function mount({list,read,effects},state={cwd:'D:/BF2'},changed=()=>{}){
+    const resolve=p=>fullPath(p,state.cwd)
     function range(index,pos,size){
         const data=read(index,pos,size)
         if(!(data instanceof Uint8Array)||data.length!==size)throw Error('invalid asset range '+index)
@@ -31,7 +32,7 @@ export function mount({list,read,effects}){
         return h.cache
     }
     const spelling=new Map(),files=new Map(),dirs=new Set(),used=new Set()
-    const norm=p=>fullPath(p).toLowerCase().replace(/[/]$/,'')
+    const norm=p=>resolve(p).toLowerCase().replace(/[/]$/,'')
     function parents(k){
         for(let j=k.indexOf('/');j>=0;j=k.indexOf('/',j+1))dirs.add(k.slice(0,j))
     }
@@ -51,7 +52,7 @@ export function mount({list,read,effects}){
     }
     function findItem(key,leaf){
         const file=files.get(key)
-        const item={name:spelling.get(key)??leaf,attr:dirs.has(key)?16:32,size:file?.size||0}
+        const item={name:spelling.get(key)??leaf,attr:dirs.has(key)?16:file?.readOnly?33:32,size:file?.size||0}
         if(file?.restored&&file.modified)item.modified=file.modified
         return item
     }
@@ -68,7 +69,15 @@ export function mount({list,read,effects}){
     function record(op,k){
         if(k.startsWith(profiles)&&profileAccess.size<128)profileAccess.add(op+' '+k.slice(profiles.length))
     }
-    return {used,profileAccess,
+    return {used,profileAccess,resolve,norm,
+        chmod(path,mode){
+            const key=norm(path),file=files.get(key)
+            if(!file)return 2
+            if(!file.data||effectPath(key))return 13
+            const readOnly=!(mode&128)
+            if(!!file.readOnly!==readOnly){file.readOnly=readOnly;changed(key,4)}
+            return 0
+        },
         saveProfiles(){
             return [...files].filter(([k,f])=>profilePath(k)&&f.data).map(([k,f])=>[k,f.data.slice()])
         },
@@ -81,22 +90,21 @@ export function mount({list,read,effects}){
         },
         stat:p=>files.get(norm(p)),dir:p=>!!p&&dirs.has(norm(p)),
         change(op,source,target,save){
-            const from=norm(source),to=target&&norm(target),file=files.get(from)
+            const from=norm(source),to=target&&norm(target),file=files.get(from),prior=to&&files.get(to)
             if(!file)return 2
             const remove=op==='delete',copy=op==='copy'
             if(!remove&&!copy&&op!=='move')return 87
             // Assets and the separate shader store are never renamed or erased.
-            if(!copy&&(!file.data||effectPath(from)))return 5
+            if(!copy&&(!file.data||remove&&file.readOnly||effectPath(from)))return 5
             if(!remove){
-                const prior=files.get(to)
-                if(effectPath(to)||prior&&(!prior.data||!copy&&prior!==file))return 5
+                if(effectPath(to)||prior&&(prior.readOnly||!prior.data||!copy&&prior!==file))return 5
                 if(file.size>16777216)return 112
                 let next=file
                 if(copy){
                     // Stage all bytes before replacing an existing destination.
                     let data
                     try{data=this.read({f:file,pos:0},file.size)}catch{return 30}
-                    next={size:data.length,data}
+                    next={size:data.length,data,readOnly:!!file.readOnly}
                 }
                 files.set(to,next)
                 spelling.set(to,target.slice(target.lastIndexOf('/')+1))
@@ -105,6 +113,12 @@ export function mount({list,read,effects}){
             if(!copy&&from!==to){
                 files.delete(from)
                 spelling.delete(from)
+            }
+            if(!copy&&from!==to)changed(from,1)
+            if(!remove){
+                const names=prior?0:1|64
+                const size=prior?.size===file.size?0:8
+                changed(to,copy?names|size|16:1)
             }
             if(!copy&&profilePath(from)||to&&profilePath(to))save?.(this.saveProfiles())
             return 0
@@ -130,13 +144,17 @@ export function mount({list,read,effects}){
             let f=files.get(k)
             record('open'+mode+(f?'+':'-'),k)
             if(mode===1&&f||!f&&(mode===3||mode===5))return null
+            const created=!f,oldSize=f?.size
+            if(f?.readOnly&&(mode===2||mode===5))return null
             if(!f){f={size:0,data:new Uint8Array()};files.set(k,f)}
             else if(mode===2||mode===5){
                 f.size=0;f.data=new Uint8Array();f.restored=false
             }
             used.add(k)
             if(profilePath(k))parents(k)
-            return {f,pos:0,effect:effects&&effectPath(k)?k:null,profile:profilePath(k),dirty:mode===2||mode===5}
+            if(created)changed(k,1|64)
+            else if(mode===2||mode===5)changed(k,16|(oldSize?8:0))
+            return {f,key:k,readOnly:!!f.readOnly,pos:0,effect:effects&&effectPath(k)?k:null,profile:profilePath(k),dirty:mode===2||mode===5}
         },
         readByte(h){
             const {f,pos}=h
@@ -196,22 +214,26 @@ export function mount({list,read,effects}){
         },
         truncate(h){
             const {f,pos}=h
-            if(!f.data)throw Object.assign(Error('read-only asset'),{win32Error:5})
+            if(!f.data||h.readOnly)throw Object.assign(Error('read-only asset'),{win32Error:5})
             if(!Number.isSafeInteger(pos)||pos<0)throw Object.assign(Error('invalid offset'),{win32Error:87})
             if(pos>16777216)throw Object.assign(Error('overlay full'),{win32Error:112})
             if(pos===f.size)return
             const data=new Uint8Array(pos)
             data.set(f.data.subarray(0,pos))
             f.data=data;f.size=pos;f.restored=false;h.dirty=true
+            if(h.key)changed(h.key,8|16)
         },
         write(h,data){
             const {f,pos}=h
+            if(h.readOnly)throw Object.assign(Error('read-only handle'),{win32Error:5})
             if(!f.data||pos+data.length>16777216)
                 throw Object.assign(Error('unsupported overlay write'),{win32Error:f.data?112:5})
-            if(pos+data.length>f.size){
+            const grew=pos+data.length>f.size
+            if(grew){
                 const next=new Uint8Array(pos+data.length);next.set(f.data);f.data=next;f.size=next.length
             }
             if(f.restored)f.restored=false
             f.data.set(data,pos);h.pos+=data.length;h.dirty=true
+            if(h.key&&data.length)changed(h.key,16|(grew?8:0))
         }}
 }
