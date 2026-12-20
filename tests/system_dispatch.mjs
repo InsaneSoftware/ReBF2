@@ -145,6 +145,10 @@ assert(get(q)&&get(get(q))&&get(get(get(q))))
     assert.equal(clear(),0x80070057)
     assert(live.get(raw) && get(v+8)===raw+4)
     put(raw,6)
+    guest[raw+10]=1
+    assert.equal(clear(),0x80070057)
+    assert(live.get(raw) && get(v+8)===raw+4)
+    guest[raw+10]=0
     assert.equal(clear(),0)
     assert(empty() && !live.get(raw))
     for(const [type,value,error] of [[13,ptr,0x80004002],[0x8003,0,0x80020008],[8,bad,0x80070057]]){
