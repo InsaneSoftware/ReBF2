@@ -2869,7 +2869,7 @@ export async function load(read,assets,options={}){
             if(!Number.isFinite(x))put(teb+0x400,34)
             w.push_float(x);break
         }
-        case 'sprintf':case 'vsprintf':case '_snprintf':case '_vsnprintf':case '_vsnwprintf':
+        case 'swprintf':case 'sprintf':case 'vsprintf':case '_snprintf':case '_vsnprintf':case '_vsnwprintf':
             value=formatGuest(s,sp,a,b,c);break
         case 'floor':w.push_float(Math.floor(view.getFloat64(sp+4,true)));break
         default:return hostSlow(dll,s,key,sp,ret,a,b,c,d)
@@ -2917,12 +2917,16 @@ export async function load(read,assets,options={}){
             break
         }
         case 'ferror':value=+!!handles.get(a)?.error;break
+        case 'printf':case 'fprintf':case 'vfprintf':
         case 'fputs':case 'fputc':case 'putc':{
-            const bytes=s==='fputs'?guest.subarray(a,guest.indexOf(0,a)):new Uint8Array([a])
-            if(b===data._iob+32||b===data._iob+64){
+            const formatted=s==='printf'||s==='fprintf'||s==='vfprintf'
+            const file=s==='printf'?data._iob+32:formatted?a:b
+            const bytes=formatted?formatGuest(s,sp,a,b,c):
+                s==='fputs'?guest.subarray(a,guest.indexOf(0,a)):new Uint8Array([a])
+            if(file===data._iob+32||file===data._iob+64){
                 if(globalThis.BF2_TRACE)console.error('stdio',dec.decode(bytes).slice(0,384))
-            }else if(!coreStreamWrite(fs,handles.get(b),bytes,crtError)){value=-1;break}
-            value=s==='fputs'?0:a&255;break
+            }else if(!coreStreamWrite(fs,handles.get(file),bytes,crtError)){value=-1;break}
+            value=formatted?bytes.length:s==='fputs'?0:a&255;break
         }
         case 'ungetc':{
             const h=handles.get(b)

@@ -80,10 +80,11 @@ export function formatter(guest,view,get,str){
         throw Error('unterminated wide string')
     }
     return function formatGuest(s,sp,a,b,c){
-        const wide=s==='_vsnwprintf',bounded=s.startsWith('_')
+        const wide=s==='_vsnwprintf'||s==='swprintf',bounded=s.startsWith('_')
+        const stream=s==='printf'||s==='fprintf'||s==='vfprintf'
         const limit=bounded?b:0x100000
-        const format=string(bounded?c:b,wide)
-        let pos=sp+(bounded?16:12)
+        const format=string(bounded?c:s==='printf'?a:b,wide)
+        let pos=sp+(bounded?16:s==='printf'?8:12)
         if(s.includes('v'))pos=get(pos)
         const {parts,tail}=cache.get(format)??parse(format)
         let result=''
@@ -126,9 +127,14 @@ export function formatter(guest,view,get,str){
             else if('iduXx'.includes(t))part='id'.includes(t)?String(v|0):v.toString(t==='u'?10:16)
             else throw Error('format '+format)
             if(t==='X')part=part.toUpperCase()
-            result+=width?part.padStart(width,pad):part
+            if(width>0x100000)throw Error('oversized format')
+            if(pad==='0'&&'id'.includes(t)&&part.startsWith('-'))
+                part='-'+part.slice(1).padStart(width-1,'0')
+            else if(width)part=part.padStart(width,pad)
+            result+=part
         }
         result+=tail
+        if(stream)return encoder.encode(result)
         if(wide){
             for(let i=0;i<Math.min(limit,result.length);i++)view.setUint16(a+2*i,result.charCodeAt(i),true)
             if(result.length<limit)view.setUint16(a+2*result.length,0,true)
