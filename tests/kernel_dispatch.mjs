@@ -1,3 +1,4 @@
+import {readFileSync} from 'node:fs'
 import assert from 'node:assert/strict'
 import {serialize,deserialize} from 'node:v8'
 import {dispatcher,digest} from './guest_dispatch.mjs'
@@ -751,4 +752,74 @@ failure(8,'CreateThread',0,0,entry,17,4,p)
 assert.equal(handles.size,before)
 assert.equal(get(p),77)
 assert.equal(threads.count,7)
-console.log(JSON.stringify({wasm:build,counts,words,trace:digest(JSON.stringify(rows))}))
+// No host path is opened. The linked imports operate on a disposable overlay.
+const vectors=process.argv[2]==='--mapping-cases'?readFileSync(0):null
+{
+    const total=65547,src=0x60000
+    guest.set(Buffer.from('D:/BF2/mapped.test\0'),p)
+    const open=(access,mode)=>call('CreateFileA',p,access,0,0,mode,0,0)
+    const fd=open(0xc0000000,2)
+    const create=(id,high=0,low=0)=>call('CreateFileMappingA',id,0,2,high,low,0)
+    const close=id=>assert.equal(call('CloseHandle',id),1)
+    assert.notEqual(fd,0xffffffff)
+    failure(1006,'CreateFileMappingA',fd,0,2,0,0,0)
+    failure(6,'CreateFileMappingA',0,0,2,0,0,0)
+    for(let i=0;i<total;i++)guest[src+i]=i
+    guest.set([65,13,10,66,26,90],src)
+    assert.equal(call('WriteFile',fd,src,total,p+64,0),1)
+    assert.equal(get(p+64),total)
+    failure(87,'CreateFileMappingA',fd,0,4,0,0,0)
+    failure(87,'CreateFileMappingA',fd,0,2,0,0,p)
+    failure(87,'CreateFileMappingA',fd,p,2,0,0,0)
+    const writer=open(0x40000000,3)
+    failure(5,'CreateFileMappingA',writer,0,2,0,0,0)
+    close(writer)
+    const cases=vectors?JSON.parse(vectors):[[0,0,4,0,65536,11,0],[0,0,4,0,1,0,1132]]
+    for(const [upper,maximum,access,high,offset,length,error] of cases){
+        const h=create(fd,upper,maximum)
+        if(upper||maximum>total){
+            assert.equal(h,0)
+            assert.equal(get(teb+52),error)
+            continue
+        }
+        assert(h&&get(teb+52)===0xabcd)
+        const addr=call('MapViewOfFile',h,access,high,offset,length)
+        assert.equal(get(teb+52),error||0xabcd)
+        close(h)
+        if(error){assert.equal(addr,0);continue}
+        assert(addr&&addr%65536===0)
+        const size=length||(maximum||total)-offset
+        const bytes=guest.subarray(addr,addr+size)
+        assert.deepEqual(bytes,guest.subarray(src+offset,src+offset+size))
+        rows.push(['mapped bytes',digest(bytes)])
+        failure(87,'UnmapViewOfFile',addr+1)
+        assert.equal(call('UnmapViewOfFile',addr),1)
+        failure(87,'UnmapViewOfFile',addr)
+    }
+    assert.equal(handles.get(fd).pos,total)
+    const h=create(fd)
+    failure(1224,'SetEndOfFile',fd)
+    close(fd)
+    assert.equal(open(0xc0000000,2),0xffffffff)
+    assert.equal(get(teb+52),1224)
+    const full=call('MapViewOfFile',h,4,0,0,0),tail=call('MapViewOfFile',h,4,0,65536,0)
+    assert(full&&tail&&full!==tail)
+    close(h)
+    failure(6,'CloseHandle',h)
+    failure(6,'MapViewOfFile',h,4,0,0,0)
+    failure(32,'DeleteFileA',p)
+    assert.equal(call('IsBadReadPtr',full,total),0)
+    assert.equal(call('IsBadWritePtr',full,total),1)
+    assert.equal(processMemory.virtualQuery(tail,p+64,28),28)
+    assert.equal(get(p+64+24),0x40000)
+    assert.equal(processMemory.virtualProtect(tail,1,4,p+64),0)
+    assert.equal(get(teb+52),5)
+    failure(87,'VirtualFree',tail,0,0x8000)
+    failure(487,'VirtualFree',tail,1,0x4000)
+    failure(487,'VirtualAlloc',tail,1,0x1000,4)
+    assert.equal(call('UnmapViewOfFile',full),1)
+    assert.equal(guest[tail+10],10)
+    assert.equal(call('UnmapViewOfFile',tail),1)
+    assert.equal(call('DeleteFileA',p),1)
+}
+console.log(JSON.stringify({wasm:build,counts,words,mapping_vectors:vectors?digest(vectors):undefined,trace:digest(JSON.stringify(rows))}))

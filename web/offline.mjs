@@ -53,7 +53,7 @@ function coreSocketSelect(guest,get,put,lookup,sets,timeout){
             if(!ptr)continue
             let n=0
             for(const {fd,socket} of lists[i]){
-                if(i===1||i===0&&socket.queue.length)put(ptr+4+4*n++,fd)
+                if(i===1&&!socket.writeClosed||i===0&&socket.queue.length)put(ptr+4+4*n++,fd)
             }
             put(ptr,n)
             count+=n
@@ -61,6 +61,65 @@ function coreSocketSelect(guest,get,put,lookup,sets,timeout){
         return count
     }
     return {ms,ready,readable:lists[0].length>0}
+}
+
+// A connected offline datagram socket is still a local queue. No host
+// connection, resolver, LAN discovery or transport is used by this path.
+function coreUdpPeer(socket,view,address,size,freePort){
+    if(!socket?.udp)return 10038
+    if((size|0)<16||!coreSocketSpan(view,address,16))return 10014
+    if(view.getUint16(address,true)!==2)return 10047
+    const addr=view.getUint32(address+4,true),port=view.getUint16(address+2)
+    if(!addr){
+        delete socket.peer
+        return 0
+    }
+    if(addr!==0x0100007f)return 10051
+    if(!port)return 10049
+    const bound=socket.port||freePort()
+    if(!bound)return 10048
+    socket.queue=socket.queue.filter(packet=>packet.port===port&&packet.addr===addr)
+    socket.port=bound
+    socket.peer={addr,port}
+    return 0
+}
+
+function coreUdpShutdown(socket,how){
+    if(!socket?.udp)return 10038
+    if(how!==0&&how!==1&&how!==2)return 10022
+    if(!socket.peer)return 10057
+    if(how!==1){socket.readClosed=true;socket.queue.length=0}
+    if(how!==0)socket.writeClosed=true
+    return 0
+}
+
+// Legacy Winsock x86 protoent and servent use 32-bit guest pointers.
+// Keep a small fixed database independent of host network configuration.
+function coreSocketDatabase(api,a,b,{guest,view,put,buffer,error}){
+    const text=p=>{
+        if(!coreSocketSpan(guest,p,1))return null
+        const bytes=guest.subarray(p,p+256),end=bytes.indexOf(0)
+        return end<0?null:String.fromCharCode(...bytes.subarray(0,end)).toLowerCase()
+    }
+    const fail=code=>{error(code);return 0}
+    const protocol=api==='getprotobyname',byPort=api==='getservbyport'
+    const name=byPort?'':text(a),transport=protocol||!b?'':text(b)
+    if(name===null||transport===null)return fail(10014)
+    const services=[['domain',53,'udp'],['domain',53,'tcp'],['http',80,'tcp'],['https',443,'tcp']]
+    const port=(a&255)<<8|(a>>>8)&255
+    const entry=protocol?[['tcp',6],['udp',17]].find(e=>e[0]===name):
+        services.find(([n,p,t])=>(byPort?p===port:n===name)&&(!transport||transport===t))
+    if(!entry)return fail(11004)
+    const out=buffer(protocol?'protoent':'servent',48)
+    guest.fill(0,out,out+48)
+    put(out,out+20);put(out+4,out+16)
+    view.setUint16(out+8,entry[1],protocol)
+    guest.set(new TextEncoder().encode(entry[0]),out+20)
+    if(!protocol){
+        put(out+12,out+36)
+        guest.set(new TextEncoder().encode(entry[2]),out+36)
+    }
+    return out
 }
 // End RecompCore
 export function offline({lan,block,thread=()=>1,attachLan,trace,guest,view,get,put,str,handles,alloc,teb,next}){
@@ -88,6 +147,7 @@ export function offline({lan,block,thread=()=>1,attachLan,trace,guest,view,get,p
         for(const h of handles.values()){
             if(!h?.udp||h.port!==dest||!dest)continue
             if(addr!==loop&&h.addr===loop)continue
+            if(h.readClosed||h.peer&&(h.peer.port!==port||h.peer.addr!==addr))continue
             if(h.queue.length<256)h.queue.push({port,bytes,addr})
             break
         }
@@ -165,22 +225,40 @@ export function offline({lan,block,thread=()=>1,attachLan,trace,guest,view,get,p
             else sock.opts[c]=get(d)
             break
         }
-        case 'getsockname':{
+        case 'listen':case 'accept':
+            n=s==='listen'?2:3
+            value=-1;put(teb+52,handles.get(a)?.udp?10045:10038);break
+        case 'connect':case 'shutdown':{
+            n=s==='connect'?3:2
+            const sock=handles.get(a)
+            const code=s==='connect'?coreUdpPeer(sock,view,b,c,()=>freePort(a)):coreUdpShutdown(sock,b)
+            if(code){value=-1;put(teb+52,code)}
+            break
+        }
+        case 'getpeername':case 'getsockname':{
             n=3
             const sock=handles.get(a)
             if(!sock?.udp){value=-1;put(teb+52,10038);break}
-            if(!sock.port){value=-1;put(teb+52,10022);break}
+            const endpoint=s==='getpeername'?sock.peer:sock
+            if(!endpoint){value=-1;put(teb+52,10057);break}
+            if(!endpoint.port){value=-1;put(teb+52,10022);break}
             if(!span(c,4)||!span(b,16)||(get(c)|0)<16){value=-1;put(teb+52,10014);break}
-            guest.fill(0,b,b+16);put(b,2);view.setUint16(b+2,sock.port)
-            put(b+4,sock.addr||0);put(c,16)
+            guest.fill(0,b,b+16);put(b,2);view.setUint16(b+2,endpoint.port)
+            put(b+4,endpoint.addr||0);put(c,16)
             break
         }
-        case 'sendto':case 'recv':case 'recvfrom':{
-            n=s==='recv'?4:6
+        case 'send':case 'sendto':case 'recv':case 'recvfrom':{
+            n=s==='recv'||s==='send'?4:6
             const sock=handles.get(a),address=n===4?0:arg(4),size=n===4?0:arg(5)
             if(!sock?.udp){value=-1;put(teb+52,10038);break}
+            if(s==='send'||s==='sendto'?sock.writeClosed:sock.readClosed){value=-1;put(teb+52,10058);break}
             if((c|0)<0||c&&!span(b,c)){value=-1;put(teb+52,10014);break}
-            if(s==='sendto'){
+            if(s==='send'){
+                if(!sock.peer){value=-1;put(teb+52,10057);break}
+                if(c>65507){value=-1;put(teb+52,10040);break}
+                deliver(sock.port,sock.peer.port,guest.slice(b,b+c),loop)
+                value=c
+            }else if(s==='sendto'){
                 if((size|0)<16||!span(address,16)){value=-1;put(teb+52,10014);break}
                 if(view.getUint16(address,true)!==2){value=-1;put(teb+52,10047);break}
                 const addr=get(address+4)
@@ -245,10 +323,24 @@ export function offline({lan,block,thread=()=>1,attachLan,trace,guest,view,get,p
             else if(b===0x4004667f)put(c,handles.get(a).queue[0]?.bytes.length||0)
             else{value=-1;put(teb+52,10022)}
             break
-        case 'gethostbyname':{
-            n=1
-            if(a&&(!span(a,1)||!guest.subarray(a,a+65536).includes(0))){put(teb+52,10014);break}
-            const name=a?str(a).toLowerCase():''
+        case 'getprotobyname':case 'getservbyname':case 'getservbyport':
+            n=s==='getprotobyname'?1:2
+            value=coreSocketDatabase(s,a,b,{guest,view,put,error:code=>put(teb+52,code),
+                buffer:(type,size)=>{
+                    const key='ws.'+type+'.'+thread()
+                    if(!handles.has(key))handles.set(key,alloc(size))
+                    return handles.get(key)
+                }})
+            break
+        case 'gethostbyaddr':case 'gethostbyname':{
+            const reverse=s==='gethostbyaddr'
+            n=reverse?3:1
+            if(reverse){
+                if(c!==2){put(teb+52,10047);break}
+                if(b!==4||!span(a,4)){put(teb+52,10014);break}
+                if(get(a)!==loop){put(teb+52,11001);break}
+            }else if(a&&(!span(a,1)||!guest.subarray(a,a+65536).includes(0))){put(teb+52,10014);break}
+            const name=reverse?'localhost':a?str(a).toLowerCase():''
             const address=ipv4(name)
             if(!['','localhost','offline','127.0.0.1'].includes(name)&&!(lan&&(address===lan.addr||reachable(address)))){put(teb+52,11001);break}
             const k='ws.hostent.'+thread()

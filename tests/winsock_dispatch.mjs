@@ -1,12 +1,32 @@
 // Actual x86 imports, two cooperative guest threads, only in-memory loopback.
 import assert from 'node:assert/strict'
 import {dispatcher,digest} from './guest_dispatch.mjs'
+import {execFileSync} from 'node:child_process'
+import {fileURLToPath} from 'node:url'
+const dll=process.argv[2]
+if(!dll){
+    const run=lib=>JSON.parse(execFileSync(process.execPath,[fileURLToPath(import.meta.url),lib],{encoding:'utf8'}))
+    const modern=run('ws2_32.dll'),legacy=run('wsock32.dll')
+    assert.equal(modern.wasm,legacy.wasm)
+    for(const [key,width] of Object.entries(modern.words)){
+        const other=key.replace('ws2_32.dll','wsock32.dll')
+        if(!key.endsWith('!WSASetLastError'))assert.equal(legacy.words[other],width,key)
+    }
+    const merged={wasm:modern.wasm,trace:digest(JSON.stringify([modern.trace,legacy.trace]))}
+    for(const k of ['counts','words']){
+        merged[k]={...modern[k],...legacy[k]}
+        if(k==='counts')merged[k]['ws2_32.dll!WSASetLastError']+=modern.counts['ws2_32.dll!WSASetLastError']
+    }
+    console.log(JSON.stringify(merged))
+    process.exit(0)
+}
+assert(['wsock32.dll','ws2_32.dll'].includes(dll))
 let clock=1
 const {w,r,guest,view,get,put,host,symbols,threads,cpuBytes,teb,build,handles}=await dispatcher({now:()=>clock})
 const p=0x3000,addr=p+400,buf=p+432,from=p+480,len=p+496,read=p+512,write=p+528,time=p+544
 const bad=guest.length-3,ret=0xfdfff00,counts={},words={},rows=[]
 function call(name,...args){
-    const key='ws2_32.dll!'+name,pc=symbols.get(key)
+    const key=(name==='WSASetLastError'?'ws2_32.dll':dll)+'!'+name,pc=symbols.get(key)
     assert(pc,key)
     words[key]??=args.length
     assert.equal(words[key],args.length)
@@ -73,6 +93,83 @@ put(len,1)
 assert.equal(call('ioctlsocket',b,0x8004667e,len),0)
 assert(handles.get(b).nonblocking)
 fail(10014,'ioctlsocket',b,0x4004667f,bad)
+if(dll==='wsock32.dll'){
+    const text=(ptr,s)=>guest.set(Buffer.from(s+'\0'),ptr)
+    put(from,loop)
+    assert.equal(call('gethostbyaddr',from,4,2),hostent)
+    assert.equal(str(get(hostent)),'localhost')
+    assert.equal(get(get(get(hostent+12))),loop)
+    assert.equal(call('gethostbyaddr',bad,4,2),0)
+    assert.equal(call('WSAGetLastError'),10014)
+    put(from,0)
+    assert.equal(call('gethostbyaddr',from,4,2),0)
+    assert.equal(call('WSAGetLastError'),11001)
+    text(buf,'UDP')
+    const proto=call('getprotobyname',buf)
+    assert.equal(str(get(proto)),'udp')
+    assert.equal(get(get(proto+4)),0)
+    assert.equal(view.getUint16(proto+8,true),17)
+    text(from,'domain')
+    const service=call('getservbyname',from,buf)
+    assert.equal(str(get(service)),'domain')
+    assert.equal(str(get(service+12)),'udp')
+    assert.equal(view.getUint16(service+8),53)
+    assert.equal(call('getservbyport',call('htons',80),buf),0)
+    assert.equal(call('WSAGetLastError'),11004)
+    text(buf,'tcp')
+    assert.equal(call('getservbyport',call('htons',80),buf),service)
+    assert.equal(str(get(service)),'http')
+    assert.equal(str(get(service+12)),'tcp')
+    text(buf,'unknown')
+    assert.equal(call('getprotobyname',buf),0)
+    assert.equal(call('WSAGetLastError'),11004)
+    assert.equal(call('getservbyname',guest.length,0),0)
+    assert.equal(call('WSAGetLastError'),10014)
+}
+{
+    const client=call('socket',2,2,17)
+    fail(10045,'listen',client,1)
+    fail(10045,'accept',client,0,0)
+    fail(10038,'listen',0,1)
+    fail(10038,'accept',0,0,0)
+    fail(10057,'send',client,buf,4,0)
+    fail(10057,'shutdown',client,2)
+    fail(10014,'connect',client,bad,16)
+    fail(10014,'connect',client,addr,15)
+    put(from,2);put(from+4,0x0200007f)
+    fail(10051,'connect',client,from,16)
+    if(dll==='wsock32.dll')fail(10057,'getpeername',client,from,len)
+    assert.equal(call('connect',client,addr,16),0)
+    if(dll==='wsock32.dll'){
+        put(len,15)
+        fail(10014,'getpeername',client,from,len)
+        put(len,16)
+        assert.equal(call('getpeername',client,from,len),0)
+        assert.equal(get(from),get(addr))
+        assert.equal(get(from+4),loop)
+    }
+    put(buf,0x11223344)
+    fail(10014,'send',client,bad,4,0)
+    assert.equal(call('send',client,buf,4,0),4)
+    put(buf,0)
+    assert.equal(call('recv',b,buf,4,0),4)
+    assert.equal(get(buf),0x11223344)
+    put(from,2);put(from+4,loop)
+    view.setUint16(from+2,handles.get(client).port)
+    assert.equal(call('sendto',a,buf,4,0,from,16),4)
+    fail(10035,'recv',client,buf,4,0)
+    assert.equal(call('sendto',b,buf,4,0,from,16),4)
+    assert.equal(call('recv',client,buf,4,0),4)
+    fail(10022,'shutdown',client,3)
+    assert.equal(call('shutdown',client,1),0)
+    fail(10058,'send',client,buf,4,0)
+    assert.equal(call('sendto',b,buf,4,0,from,16),4)
+    assert.equal(call('recv',client,buf,4,0),4)
+    assert.equal(call('shutdown',client,0),0)
+    fail(10058,'recv',client,buf,4,0)
+    assert.equal(call('closesocket',client),0)
+    fail(10038,'connect',client,addr,16)
+}
 const send=()=>call('sendto',a,buf,4,0,addr,16)
 guest.set([1,2,3,4],buf)
 fail(10014,'sendto',a,bad,4,0,addr,16)
