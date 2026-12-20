@@ -661,6 +661,21 @@ function coreFileChange(op,source,target,exclusive,{stat,dir,locked,commit}){
     }
     return commit(op,source,target)
 }
+
+// One aligned little-endian x86 LONG within the guest's slice of Wasm memory.
+// The JS host uses native little-endian typed arrays for the guest registers too.
+function coreInterlocked(guest,api,p,value,comparand){
+    if(!coreGuestRange(guest,p,4)||p%4)throw new RangeError(api+' invalid LONG')
+    const word=new Uint32Array(guest.buffer,guest.byteOffset+p,1)
+    switch(api){
+        case 'InterlockedIncrement':return (Atomics.add(word,0,1)+1)>>>0
+        case 'InterlockedDecrement':return (Atomics.sub(word,0,1)-1)>>>0
+        case 'InterlockedCompareExchange':return Atomics.compareExchange(word,0,comparand,value)
+        case 'InterlockedExchange':return Atomics.exchange(word,0,value)
+        case 'InterlockedExchangeAdd':return Atomics.add(word,0,value)
+        default:throw new TypeError('unknown interlocked operation '+api)
+    }
+}
 // End RecompCore
 import {localJoinArgs} from './transport.mjs'
 import {isFrameLimiter} from './timing.mjs'
@@ -1622,7 +1637,6 @@ export async function load(read,assets,options={}){
             const len=guest.indexOf(0,a)-a+1
             value=alloc(len);guest.copyWithin(value,a,a+len);break
         }
-        case 'InterlockedCompareExchange':value=get(a);if(value===c)put(a,b);n=3;break
         case 'Sleep':n=1;if(a>60000)throw Error('long wait '+a);delay=a;break
         case 'SetProcessAffinityMask':n=2;value=+(a===0xffffffff&&b===1);if(!value)put(teb+52,87);break
         case 'EnumDisplaySettingsA':{
@@ -2457,8 +2471,9 @@ export async function load(read,assets,options={}){
         case 'GetOEMCP':value=437;break
         case 'GetUserDefaultLCID':case 'GetThreadLocale':value=1033;break
         case 'InterlockedIncrement':case 'InterlockedDecrement':
-            value=get(a)+(s.endsWith('Increment')?1:-1);put(a,value);n=1;break
-        case 'InterlockedExchange':value=get(a);put(a,b);n=2;break
+        case 'InterlockedExchange':case 'InterlockedCompareExchange':
+            n=s==='InterlockedCompareExchange'?3:s==='InterlockedExchange'?2:1
+            value=coreInterlocked(guest,s,a,b,c);break
         case 'strncpy':value=copyBounded(guest,a,b,c);break
         case 'strcpy':{
             const end=guest.indexOf(0,b)
