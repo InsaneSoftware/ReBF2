@@ -1,6 +1,7 @@
 """Repair validated BF2 supplemental entry points in an isolated source tree."""
 import argparse
 import json
+import os
 from pathlib import Path
 import re
 import shutil
@@ -93,7 +94,8 @@ def stage(root, name, target, fixture):
         raise ValueError('regenerated lookup diverged')
     manifest[str(TABLE)] = digest(root/TABLE)
     extra_table((root/TABLE).read_text(),(p.read_text() for p in (root/EXTRA).glob('*.cpp') if p!=root/TABLE))
-    (root/'manifest.json').write_text(json.dumps(manifest,sort_keys=True)+'\n')
+    if not fixture:
+        (root/'manifest.json').write_text(json.dumps(manifest,indent=2,sort_keys=True)+'\n')
     return sorted(bodies)
 
 
@@ -134,8 +136,19 @@ def main():
         result = dict(entries=[f'{pc:08x}' for pc in entries],fixture=args.fixture,
                       original=args.wasm_sha256,status='pending-browser')
         if args.link:
+            env = os.environ.copy()
+            if env.get('EMSDK'):
+                env['PATH'] = str(Path(env['EMSDK'])/'upstream/bin')+os.pathsep+env['PATH']
             subprocess.run([sys.executable,ROOT/'tools/build_client.py','--src',folder/'src',
-                            '--out',folder/'web','--object-cache',ROOT/'build/recovery-objects'],check=True)
+                            '--out',folder/'web','--object-cache',ROOT/'build/recovery-objects'],env=env,check=True)
+            subprocess.run(['node','-e',"""
+const fs=require('node:fs'), assert=require('node:assert/strict')
+function abi(path){
+    const m=new WebAssembly.Module(fs.readFileSync(path))
+    return [WebAssembly.Module.imports(m),WebAssembly.Module.exports(m)]
+}
+assert.deepEqual(abi(process.argv[1]),abi(process.argv[2]))
+""",ROOT/'build/web/bf2fx.wasm',folder/'web/bf2fx.wasm'],check=True)
             result['build'] = digest(folder/'web/bf2fx.wasm')
         (folder/'candidate.json').write_text(json.dumps(result,indent=2)+'\n')
         folder.rename(out)
