@@ -1381,6 +1381,22 @@ function coreParseInteger(bytes,src,base,signed,bits,errno){
 }
 
 // Match the guest CRT's unary domain and range errors. The caller owns ST(0).
+// i386 _exception: type, name, arg1, arg2 and retval. Allocate a record
+// per callback so a nested guest math call cannot clobber the outer result.
+function coreMathCallback(view,alloc,release,callback,handler,name,x,y,result,code,done){
+    const p=alloc(32+name.length+1)
+    const singular=(name==='log'||name==='log10'||name==='pow')&&x===0
+    view.setInt32(p,code===33?1:singular?2:3,true)
+    view.setUint32(p+4,p+32,true)
+    for(let i=0;i<=name.length;i++)view.setUint8(p+32+i,name.charCodeAt(i)||0)
+    for(const [i,v] of [x,y,result].entries())view.setFloat64(p+8+i*8,v,true)
+    callback(handler,[p],handled=>{
+        const value=view.getFloat64(p+24,true)
+        release(p)
+        done(value,handled?0:code)
+    },true)
+}
+
 function coreUnaryMath(name,x,errno){
     const result=Math[name==='fabs'?'abs':name](x)
     if(Number.isNaN(result)&&!Number.isNaN(x))errno(33)
@@ -1484,6 +1500,35 @@ function coreDecimal64(guest,src,wide,errno){
 // VC7 English C locale. Preserve arbitrary literal bytes in ANSI formats.
 const crtWeek='Sunday Monday Tuesday Wednesday Thursday Friday Saturday'.split(' ')
 const crtMonths='January February March April May June July August September October November December'.split(' ')
+// Opaque English C locale snapshot shared by _Gettnames and _Strftime.
+// Keep the narrow calendar strings and pointer table in one freeable block.
+const timeNames=[...crtWeek.map(s=>s.slice(0,3)),...crtWeek,...crtMonths.map(s=>s.slice(0,3)),
+    ...crtMonths,'AM','PM','MM/dd/yy','dddd, MMMM dd, yyyy','HH:mm:ss']
+const timeBytes=184+timeNames.reduce((n,s)=>n+s.length+1,0)
+function coreTimeNames(view,alloc){
+    const base=alloc(timeBytes)
+    if(!base)return 0
+    let p=base+184
+    for(const [i,s] of timeNames.entries()){
+        view.setUint32(base+i*4,p,true)
+        for(let j=0;j<s.length;j++)view.setUint8(p++,s.charCodeAt(j))
+        view.setUint8(p++,0)
+    }
+    view.setUint32(base+172,0x409,true)
+    view.setUint32(base+176,1,true)
+    view.setUint32(base+180,0,true)
+    return base
+}
+function coreIsTimeNames(view,base,size){
+    if(!(size>=timeBytes)||base<=0||base>view.byteLength-timeBytes)return false
+    let p=base+184
+    for(const [i,s] of timeNames.entries()){
+        if(view.getUint32(base+i*4,true)!==p)return false
+        for(let j=0;j<s.length;j++)if(view.getUint8(p++)!==s.charCodeAt(j))return false
+        if(view.getUint8(p++))return false
+    }
+    return view.getUint32(base+172,true)===0x409&&view.getUint32(base+176,true)===1
+}
 function coreCalendarNames(months){
     return (months?crtMonths:crtWeek).map(s=>':'+s.slice(0,3)+':'+s).join('')
 }
@@ -1868,6 +1913,137 @@ function coreTempName(state,tmp,dir,prefix,exists,occupied,error){
     return fail(17)
 }
 // End RecompCore
+// RecompCore: avi
+// Video for Windows, single uncompressed DIB stream on a bounded guest volume.
+// Keep a complete RIFF and idx1 after each write so readers never need a host codec.
+function coreAvi({guest,view,get,put,str,video,release,open,commit,close,limit}){
+    const unsupported=0x80044065,badFormat=0x80044066,badFlags=0x80044069
+    const badParam=0x8004406a,badSize=0x8004406b,badHandle=0x8004406c
+    const fileWrite=0x8004406e,fileOpen=0x8004406f,noCodec=0x80044071
+    const vids=0x73646976,dib=0x20424944
+    const valid=(p,n)=>p>0&&p<=guest.length-n
+    const state=p=>video.objects.get(p)?.avi
+    let refs=0
+    function object(type,names,widths,record,run,dispose){
+        const ptr=video.object(type,('QueryInterface AddRef Release '+names).split(' '),[3,1,1,...widths],run)
+        Object.assign(video.objects.get(ptr),{avi:record,dispose(){try{dispose()}finally{release(ptr)}}})
+        return ptr
+    }
+    function createFile(out,path,mode,cls){
+        if(!refs||!valid(out,4)||!valid(path,1))return badParam
+        if(cls||!(mode&0x1000)||![1,2].includes(mode&3)||mode&~0x1073)return unsupported
+        let name
+        try{name=str(path)}catch{return badParam}
+        if(!name)return badParam
+        const file=open(name)
+        if(!file)return fileOpen
+        const record={file}
+        const id=object('IAVIFile','Info GetStream CreateStream WriteData ReadData EndRecord DeleteStream',
+            [3,4,3,4,4,1,3],record,(i,...args)=>i===5?createStream(id,...args,true):unsupported,()=>close(file))
+        put(out,id)
+        return 0
+    }
+    function createStream(id,out,info,wide=false){
+        const owner=state(id)
+        if(!owner?.file)return badHandle
+        if(!valid(out,4)||!valid(info,wide?204:140))return badParam
+        if(owner.stream||get(info)!==vids||get(info+28)||get(info+32)||get(info+48))return unsupported
+        const scale=get(info+20),rate=get(info+24),width=get(info+60),height=get(info+64)
+        if(!scale||!rate||!width||!height||width>32767||height>32767||
+           get(info+52)||get(info+56)||1e6*scale/rate>0xffffffff)return badFormat
+        const stream={owner,scale,rate,width,height,count:0}
+        const ptr=object('IAVIStream','Create Info FindSample ReadFormat SetFormat Read Write Delete ReadData WriteData SetInfo',
+            [3,3,3,4,4,7,8,3,4,4,3],stream,(i,...args)=>{
+                if(i===7)return format(ptr,...args)
+                if(i===9)return write(ptr,...args)
+                return i===5?-1:unsupported
+            },()=>video.drop(id))
+        video.objects.get(id).refs++
+        owner.stream=ptr
+        put(out,ptr)
+        return 0
+    }
+    function options(hwnd,flags,n,streams,opts){
+        if(n!==1||!valid(streams,4)||!state(get(streams))?.owner||!valid(opts,4))return 0
+        const p=get(opts)
+        if(!valid(p,44)||get(p+24)||get(p+32))return 0
+        // Deterministic headless selection. Never claim to have run a UI.
+        guest.fill(0,p,p+44)
+        put(p,vids);put(p+4,dib);put(p+12,0xffffffff);put(p+20,8)
+        return 1
+    }
+    function compressed(out,ptr,opt,cls){
+        if(!state(ptr)?.owner)return badHandle
+        if(!valid(out,4)||!valid(opt,44))return badParam
+        if(cls||get(opt)!==vids||get(opt+4)!==dib||get(opt+24)||get(opt+32))return noCodec
+        video.objects.get(ptr).refs++
+        put(out,ptr)
+        return 0
+    }
+    function format(ptr,pos,p,size){
+        const s=state(ptr)
+        if(!s?.owner)return badHandle
+        if(pos||s.count)return unsupported
+        if(size!==40||!valid(p,size))return badParam
+        const bits=view.getUint16(p+14,true)
+        if(get(p)!==40||get(p+4)!==s.width||get(p+8)!==s.height||view.getUint16(p+12,true)!==1||
+           ![24,32].includes(bits)||get(p+16)||get(p+32))return badFormat
+        const bytes=Math.ceil(s.width*bits/32)*4*s.height
+        if(bytes+256>limit||get(p+20)&&get(p+20)!==bytes)return badSize
+        const next={...s,bytes,bitmap:guest.slice(p,p+40)}
+        if(!store(next))return fileWrite
+        Object.assign(s,next)
+        return 0
+    }
+    function store(s,p){
+        const {width,height,scale,rate,count,bytes,bitmap,owner:{file}}=s
+        const stride=8+bytes,index=224+count*stride,length=index+8+16*count
+        if(length>limit)return false
+        const data=new Uint8Array(length),v=new DataView(data.buffer)
+        const word=(i,x)=>v.setUint32(i,x,true)
+        const tag=(i,t)=>{for(let k=0;k<4;k++)data[i+k]=t.charCodeAt(k)}
+        tag(0,'RIFF');word(4,length-8);tag(8,'AVI ')
+        tag(12,'LIST');word(16,192);tag(20,'hdrl')
+        tag(24,'avih');word(28,56)
+        word(32,Math.round(1e6*scale/rate));word(36,Math.min(0xffffffff,Math.ceil(stride*rate/scale)))
+        word(44,16);word(48,count);word(56,1);word(60,bytes);word(64,width);word(68,height)
+        tag(88,'LIST');word(92,116);tag(96,'strl')
+        tag(100,'strh');word(104,56);word(108,vids);word(112,dib)
+        word(128,scale);word(132,rate);word(140,count);word(144,bytes);word(148,0xffffffff)
+        word(160,width+65536*height)
+        tag(164,'strf');word(168,40);data.set(bitmap,172);word(192,bytes)
+        tag(212,'LIST');word(216,index-220);tag(220,'movi')
+        if(count){
+            const at=index-stride
+            if(file.f.size!==232+(count-1)*(stride+16))return false
+            data.set(file.f.data.subarray(224,at),224)
+            tag(at,'00db');word(at+4,bytes);data.set(guest.subarray(p,p+bytes),at+8)
+        }
+        tag(index,'idx1');word(index+4,count*16)
+        for(let i=0;i<count;i++){
+            const off=index+8+16*i
+            tag(off,'00db');word(off+4,16);word(off+8,4+i*stride);word(off+12,bytes)
+        }
+        return commit(file,data)
+    }
+    function write(ptr,start,n,p,size,flags,samples,written){
+        const s=state(ptr)
+        if(!s?.owner)return badHandle
+        if(!s.bitmap)return badFormat
+        if(n!==1||start!==s.count&&start!==0xffffffff)return unsupported
+        if(flags&~16)return badFlags
+        if(size!==s.bytes)return badSize
+        if(!valid(p,size)||samples&&!valid(samples,4)||written&&!valid(written,4))return badParam
+        if(!store({...s,count:s.count+1},p))return fileWrite
+        s.count++
+        if(samples)put(samples,1)
+        if(written)put(written,size)
+        return 0
+    }
+    return {init(){refs++},exit(){if(refs)refs--},createFile,createStream,options,compressed,format,write}
+}
+// End RecompCore
+
 // RecompCore: win32
 function coreFileTime(ms) {
     return (BigInt(ms) + 11644473600000n) * 10000n
@@ -4027,6 +4203,23 @@ export async function load(read,assets,options={}){
     const bindQueued=allowFast&&w.fast_graphics?.()?
         (pc,key,n)=>{if(n>=1&&n<=7)bindFast(pc,key,40+n)}:undefined
     const video=graphics({imports,bindQueued,alloc,get,put,view,guest,handles,wideStr,release,gpu:options.gpu,recordShader:(event,blob)=>sources.push([event,blob])})
+    const recordings=new Set()
+    const avi=coreAvi({guest,view,get,put,str,video,release,limit:16777216,
+        open(name){
+            const path=fullPath(name),existing=fs.stat(path)
+            if(!path.toLowerCase().endsWith('.avi')||fs.dir(path)||existing?.readOnly||
+               existing&&(recordings.has(existing)||fileMappings.active(existing)||[...handles.values()].some(h=>h?.f===existing)))return null
+            const file=fs.open(path,2)
+            if(file)recordings.add(file.f)
+            return file
+        },
+        commit(file,data){
+            if(!recordings.has(file.f)||fileMappings.active(file.f))return false
+            file.pos=0
+            try{fs.write(file,data);return true}catch(e){if(e.win32Error)return false;throw e}
+        },
+        close(file){recordings.delete(file.f);flushFile(file)}
+    })
     const events=messages(),translated=new Map()
     const rebind=bindingPoll()
     const input=directInput({onPoll:options.frame?rebind.poll:null,now:()=>performance.now()-start,object:video.object,objects:video.objects,guest,put,get,alloc,release,callback})
@@ -4234,6 +4427,14 @@ export async function load(read,assets,options={}){
             return
         }
         switch(s){
+        case 'AVIFileInit':avi.init();break
+        case 'AVIFileExit':avi.exit();break
+        case 'AVIFileOpenA':n=4;value=avi.createFile(a,b,c,d);break
+        case 'AVIFileCreateStreamA':n=3;value=avi.createStream(a,b,c);break
+        case 'AVISaveOptions':n=5;value=avi.options(a,b,c,d,arg(4));break
+        case 'AVIMakeCompressedStream':n=4;value=avi.compressed(a,b,c,d);break
+        case 'AVIStreamSetFormat':n=4;value=avi.format(a,b,c,d);break
+        case 'AVIStreamWrite':n=8;value=avi.write(a,b,c,d,arg(4),arg(5),arg(6),arg(7));break
         case 'SetConsoleCtrlHandler':n=2;value=terminal.control(a,b);break
         case '_tzset':west=zone();break
         case 'ldexp':{
@@ -4937,6 +5138,7 @@ export async function load(read,assets,options={}){
             const decode=s==='fopen'?str:wideStr,path=decode(a),mode=decode(b)
             trace.latest().push(path.slice(0,200),mode)
             if(fs.stat(path)?.readOnly&&/^[wa]|[+]/.test(mode)){crtError(13);break}
+            if(recordings.has(fs.stat(path))){crtError(13);break}
             if(mode.startsWith('w')&&fileMappings.active(fs.stat(path))){crtError(13);break}
             const h=fs.open(path,mode.startsWith('w')?2:mode.startsWith('a')?4:3)
             if(!h){put(teb+0x400,2);break}
@@ -5029,7 +5231,7 @@ export async function load(read,assets,options={}){
                 stat:fs.stat,
                 dir:path=>fs.dir(path)||dirs.has(norm(path)),
                 locked(file,reading){
-                    if(!reading&&fileMappings.active(file))return true
+                    if(recordings.has(file)||!reading&&fileMappings.active(file))return true
                     for(const h of handles.values())if(h?.f===file&&(!reading||!(h.share&1)))return true
                     return false
                 },
@@ -5076,6 +5278,7 @@ export async function load(read,assets,options={}){
             if(disposition!==1&&fs.stat(path)?.readOnly&&(b&0x50000006||disposition===2||disposition===5)){
                 value=-1;put(teb+52,5);break
             }
+            if(recordings.has(fs.stat(path))){put(teb+52,32);value=-1;break}
             if((disposition===2||disposition===5)&&fileMappings.active(fs.stat(path))){
                 value=-1;put(teb+52,1224);break
             }
@@ -5227,19 +5430,28 @@ export async function load(read,assets,options={}){
             const y=w.pop_float(),x=w.pop_float()
             w.push_float(s==='_CIpow'?x**y:x%y);break
         }
-        case '_hypot':{
-            const x=view.getFloat64(sp+4,true),y=view.getFloat64(sp+12,true),out=Math.hypot(x,y)
-            if(!Number.isFinite(out)&&Number.isFinite(x)&&Number.isFinite(y))crtError(34)
-            w.push_float(out);break
-        }
-        case 'atan2':case 'pow':case 'fmod':{
-            const x=view.getFloat64(sp+4,true),y=view.getFloat64(sp+12,true)
-            w.push_float(s==='fmod'?x%y:Math[s](x,y));break
-        }
+        case '_hypot':case 'atan2':case 'pow':case 'fmod':
         case 'log10':case 'sinh':case 'cosh':case 'tanh':
         case 'acos':case 'asin':case 'atan':case 'cos':case 'sin':case 'tan':
-        case 'exp':case 'log':case 'sqrt':case 'ceil':case 'fabs':
-            w.push_float(coreUnaryMath(s,view.getFloat64(sp+4,true),code=>put(teb+0x400,code)));break
+        case 'exp':case 'log':case 'sqrt':case 'ceil':case 'fabs':{
+            const x=view.getFloat64(sp+4,true)
+            let y=0,result,code=0
+            if(s==='_hypot'||s==='atan2'||s==='pow'||s==='fmod'){
+                y=view.getFloat64(sp+12,true)
+                result=s==='_hypot'?Math.hypot(x,y):s==='fmod'?x%y:Math[s](x,y)
+                if((s==='_hypot'||dll.toLowerCase()==='msvcr71.dll')&&Number.isFinite(x)&&Number.isFinite(y)&&!Number.isFinite(result))code=Number.isNaN(result)?33:34
+            }else result=coreUnaryMath(s,x,error=>code=error)
+            const handler=code&&dll.toLowerCase()==='msvcr71.dll'&&handles.get('crt.matherr')
+            if(handler){
+                coreMathCallback(view,alloc,release,callback,handler,s,x,y,result,code,(v,error)=>{
+                    if(error)crtError(error)
+                    w.push_float(v);r[0]=0;r[4]=sp+4;r[8]=ret
+                })
+                return
+            }
+            if(code)crtError(code)
+            w.push_float(result);break
+        }
         case 'atof':{
             const x=parseFloat(str(a))
             w.push_float(Number.isNaN(x)?0:x);break
@@ -5308,9 +5520,10 @@ export async function load(read,assets,options={}){
         case 'clock':value=Math.floor(performance.now()-start);break
         case 'srand':seed=a;break
         case 'rand':seed=(Math.imul(214013,seed)+2531011)>>>0;value=(seed>>>16)&32767;break
+        case '_Gettnames':value=coreTimeNames(view,crtAlloc);break
         case '_Getdays':case '_Getmonths':value=text(coreCalendarNames(s==='_Getmonths'));break
         case 'strftime':case '_Strftime':
-            if(!coreGuestRange(guest,d,36)||s==='_Strftime'&&arg(4)){crtError(22);break}
+            if(!coreGuestRange(guest,d,36)||s==='_Strftime'&&arg(4)&&!coreIsTimeNames(view,arg(4),live.get(arg(4)))){crtError(22);break}
             value=coreStrftime(guest,a,b,c,Array.from({length:9},(_,i)=>get(d+4*i)|0),crtError)
             break
         case 'perror':{
@@ -5769,7 +5982,11 @@ export async function load(read,assets,options={}){
         case '__p__fmode':value=fmode;break
         case '__p__commode':value=commode;break
         case '__getmainargs':put(a,args.length);put(b,argv);put(c,envp);break
-        case '__set_app_type':case '__setusermatherr':case '_ismbblead':break
+        case '__setusermatherr':
+            if(a)handles.set('crt.matherr',a)
+            else handles.delete('crt.matherr')
+            break
+        case '__set_app_type':case '_ismbblead':break
         case '_onexit':if(a)callbacks.push(a);value=a;break
         case '_aligned_malloc':{
             if(!b||(b&(b-1))){crtError(22);break}

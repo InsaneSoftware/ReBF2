@@ -41,6 +41,21 @@ function invoke(dll,name,args,fp){
         }
     }
     let callbacks=0
+    if(fp?.exception){
+        const [kind,x,y,result,handled]=fp.exception
+        assert.equal(r[8],cmp+64)
+        assert.equal(get(r[4]),0xfff0010)
+        const record=get(r[4]+4)
+        assert(live.get(record))
+        assert.equal(get(record),kind)
+        assert.equal(str(get(record+4)),name)
+        assert.deepEqual([8,16,24].map(i=>view.getFloat64(record+i,true)),[x,y,result])
+        view.setFloat64(record+24,fp.expected,true)
+        r[0]=handled;r[8]=get(r[4]);r[4]+=4
+        host()
+        assert(!live.get(record))
+        callbacks++
+    }
     while(r[8]===cmp){
         assert.equal(name,'qsort')
         assert(++callbacks<=10)
@@ -210,6 +225,20 @@ for(const [api,x,y,result] of [
     ['pow',-2,3,-8],['pow',9,0.5,3],['pow',-1,0.5,NaN],
     ['fmod',7.5,2,1.5],['fmod',-7.5,2,-1.5],['fmod',-4,2,-0],['fmod',4,0,NaN]
 ])math(api,[...double(x),...double(y)],result)
+crt('__setusermatherr',cmp+64)
+for(const [api,args,expected,exception,error] of [
+    ['sqrt',double(-9),3,[1,-9,0,NaN,1],0],
+    ['pow',[...double(-2),...double(0.5)],7,[1,-2,0.5,NaN,0],33],
+    ['log',double(0),-42,[2,0,0,-Infinity,1],0],
+    ['exp',double(1000),99,[3,1000,0,Infinity,0],34]
+]){
+    invoke('msvcr71.dll',api,args,{expected,exception})
+    assert.equal(get(errno),error)
+}
+math('sqrt',double(9),3)
+crt('__setusermatherr',0)
+math('sqrt',double(-9),NaN)
+assert.equal(get(errno),33)
 math('difftime',[1,3],-2)
 for(const dll of ['msvcr71.dll','msvcrt.dll']){
     const math=(name,args,expected)=>invoke(dll,name,args,{expected})
@@ -792,6 +821,17 @@ assert.equal(str(errText),'Unknown error')
     const stamp='Thu Jan 01/01/70 12:00 AM'
     assert.equal(crt('_Strftime',c,128,b,tm,0),stamp.length)
     assert.equal(str(c),stamp)
+    const names=crt('_Gettnames'),copy=crt('_Gettnames')
+    assert(names&&copy&&copy!==names)
+    assert.deepEqual([0,7,14,26,38,39].map(i=>str(get(names+i*4))),['Sun','Sunday','Jan','January','AM','PM'])
+    assert.equal(crt('_Strftime',c,128,b,tm,names),stamp.length)
+    assert.equal(str(c),stamp)
+    put(names,0)
+    assert.equal(crt('_Strftime',c,128,b,tm,names),0)
+    crt('free',names)
+    assert.equal(crt('_Strftime',c,128,b,tm,copy),stamp.length)
+    crt('free',copy)
+    assert.equal(crt('_Strftime',c,128,b,tm,copy),0)
     assert.equal(crt('_Strftime',c,128,b,tm,1),0)
     assert.equal(get(errno),22)
     for(const args of [[c,128,b,guest.length-1],[guest.length-1,128,b,tm],[c,128,0,tm]]){

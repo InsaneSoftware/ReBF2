@@ -30,6 +30,8 @@ function coreManagedCopy(create,destroy,locked,unavailable){
 // Win32 stdcall: counts include the COM receiver. Returned addresses are
 // guest trampoline PCs, never JavaScript or Wasm function pointers.
 const interfaces={
+    IAVIFile:['2000020000000000c000000000000046','IUnknown'],
+    IAVIStream:['2100020000000000c000000000000046','IUnknown'],
     IDirectInput8A:['308079bf3a48a24daa995d64ed369700','IUnknown'],
     IDirectInputDevice8A:['8010d45415dc3348a41b748f73a38179','IUnknown'],
     IUnknown:['0000000000000000c000000000000046',null],
