@@ -30,7 +30,7 @@ function invoke(key,...args){
     assert.equal(r[4],sp+4+args.length*4,key)
     for(const i of [3,5,6,7])assert.equal(r[i],0xabc0+i)
     rows.push([key,digest(cpuBytes),digest(guest.subarray(p,q+96)),get(teb+52)])
-    if(key && (!key.startsWith('kernel32.dll!')||key.endsWith('!OpenProcess'))){
+    if(key && (!key.startsWith('kernel32.dll!')||key.endsWith('!OpenProcess')||key.startsWith('kernel32.dll!Global'))){
         words[key]??=args.length
         assert.equal(words[key],args.length)
         counts[key]=(counts[key]||0)+1
@@ -461,5 +461,40 @@ function virtual(ptr,slot,name,...args){
     const end=p+2*expected.length
     assert.equal(Buffer.from(guest.slice(p,end)).toString('utf16le'),expected)
     assert.equal(guest[end],0xcc)
+}
+{
+    const clip=(name,...args)=>invoke('user32.dll!'+name,...args)
+    const h=kernel('GlobalAlloc',0x42,32)
+    assert(h)
+    assert.equal(clip('GetClipboardData',1),0)
+    assert.equal(clip('EmptyClipboard'),0)
+    assert.equal(clip('OpenClipboard',42),1)
+    assert.equal(clip('OpenClipboard',43),0)
+    assert.equal(clip('SetClipboardData',1,h),0)
+    assert.equal(clip('EmptyClipboard'),1)
+    const ptr=kernel('GlobalLock',h)
+    assert(ptr && ptr!==h && live.get(ptr))
+    assert(guest.subarray(ptr,ptr+32).every(x=>!x))
+    put(ptr,0x636261)
+    assert.equal(kernel('GlobalLock',h),ptr)
+    assert.equal(clip('SetClipboardData',1,h),0)
+    assert.equal(kernel('GlobalUnlock',h),1)
+    assert.equal(kernel('GlobalUnlock',h),0);assert.equal(get(teb+52),0)
+    assert.equal(kernel('GlobalUnlock',h),0);assert.equal(get(teb+52),158)
+    assert.equal(clip('SetClipboardData',2,h),0)
+    assert.equal(clip('SetClipboardData',1,h),h)
+    assert.equal(clip('CloseClipboard'),1)
+    assert.equal(clip('IsClipboardFormatAvailable',1),1)
+    assert.equal(clip('IsClipboardFormatAvailable',2),0)
+    assert.equal(clip('GetClipboardData',1),0)
+    assert.equal(clip('OpenClipboard',43),1)
+    assert.equal(clip('GetClipboardData',1),h)
+    assert.equal(get(kernel('GlobalLock',h)),0x636261)
+    assert.equal(kernel('GlobalUnlock',h),0)
+    assert.equal(clip('EmptyClipboard'),1)
+    assert(!live.get(ptr))
+    assert.equal(clip('IsClipboardFormatAvailable',1),0)
+    assert.equal(kernel('GlobalLock',h),0);assert.equal(get(teb+52),6)
+    assert.equal(clip('CloseClipboard'),1)
 }
 console.log(JSON.stringify({wasm:build,counts,words,trace:digest(JSON.stringify(rows))}))

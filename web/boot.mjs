@@ -436,6 +436,7 @@ function coreMemory(guest,{alloc,release},error){
             const first=Math.floor((a-base)/page),end=Math.ceil((a+b-base)/page)
             for(let i=first;i<end;i++){
                 if(!commit||!pages[i])guest.fill(0,base+i*page,base+(i+1)*page)
+                if(region.protection&&(!commit||!pages[i]))region.protection[i]=commit?4:0
                 pages[i]=+commit
             }
             return commit?base+first*page:1
@@ -471,6 +472,39 @@ function coreMemory(guest,{alloc,release},error){
             regions.set(value,{raw,size,pages})
             guest.fill(0,value,value+size)
             return value
+        },
+        // Private reservations only. A consumer may answer other queries from
+        // its loader. These attributes do not restrict direct Wasm accesses.
+        virtualQuery(address,out,length){
+            if(length<28||!coreGuestRange(guest,out,28)||address>=guest.length)return fail(87)
+            for(const [base,region] of regions){
+                if(address<base||address>=base+region.size)continue
+                const first=Math.floor((address-base)/page)
+                const access=i=>region.protection?.[i]??(region.pages?.[i]===0?0:4)
+                const protection=access(first)
+                let end=first+1
+                while(end<region.size/page&&access(end)===protection)end++
+                const view=new DataView(guest.buffer,guest.byteOffset+out,28)
+                const fields=[base+first*page,base,4,(end-first)*page,protection?0x1000:0x2000,protection,0x20000]
+                fields.forEach((v,i)=>view.setUint32(i*4,v,true))
+                return 28
+            }
+            return fail(487)
+        },
+        virtualProtect(address,size,protection,old){
+            if(!size||!coreGuestRange(guest,old,4)||![1,2,4,16,32,64].includes(protection))return fail(87)
+            for(const [base,region] of regions){
+                if(address<base||address>=base+region.size)continue
+                if(size>base+region.size-address)return fail(487)
+                const first=Math.floor((address-base)/page),end=Math.ceil((address-base+size)/page)
+                if(region.pages?.subarray(first,end).includes(0))return fail(487)
+                const access=region.protection??=(region.pages?region.pages.map(v=>v?4:0):
+                    new Uint8Array(region.size/page).fill(4))
+                new DataView(guest.buffer,guest.byteOffset+old,4).setUint32(0,access[first],true)
+                access.fill(protection,first,end)
+                return 1
+            }
+            return fail(487)
         },
         virtualFree(a,b,c){
             if(c===0x4000)return changePages(a,b,false)
@@ -1130,6 +1164,77 @@ function coreTempFile(view,path,prefix,unique,out,wide,dir,create,error){
     }
     error(80);return 0
 }
+
+// Process-local CF_TEXT. Clipboard ownership transfers only after EmptyClipboard.
+// The state map is part of the guest checkpoint. Never read the host clipboard.
+function coreClipboard(guest,{alloc,release},thread,error){
+    const state=new Map()
+    function session(){
+        if(!state.has(0))state.set(0,{next:0x46000000,thread:0,window:0,owner:0,text:0})
+        return state.get(0)
+    }
+    function fail(code){error(code);return 0}
+    function drop(handle){
+        if(!handle)return
+        release(state.get(handle).address)
+        state.delete(handle)
+    }
+    function exit(id){
+        const s=state.get(0)
+        if(s&&s.thread===id){s.thread=0;s.window=0}
+    }
+    function invoke(name,a,b){
+        const s=session(),block=a?state.get(a):null
+        switch(name){
+        case 'GlobalAlloc':{
+            const movable=!!(a&2)
+            if(a&~0x42||movable&&!b)return fail(87)
+            if(b>=guest.length||movable&&s.next>0xffffffff)return fail(8)
+            let address
+            try{address=alloc(Math.max(1,b))}
+            catch(e){if(e?.message?.startsWith('heap exhausted'))return fail(8);throw e}
+            if(!address)return fail(8)
+            if(a&64)guest.fill(0,address,address+b)
+            const handle=movable?s.next++:address
+            state.set(handle,{address,movable,locks:0})
+            return handle
+        }
+        case 'GlobalFree':
+            if(!a)return 0
+            if(!block||a===s.text){error(6);return a}
+            drop(a);return 0
+        case 'GlobalLock':
+            if(!block)return fail(6)
+            if(block.movable)block.locks++
+            return block.address
+        case 'GlobalUnlock':
+            if(!block)return fail(6)
+            if(!block.movable)return 1
+            if(!block.locks)return fail(158)
+            if(--block.locks)return 1
+            error(0);return 0
+        case 'OpenClipboard':
+            if(s.thread)return 0
+            s.thread=thread();s.window=a;return 1
+        case 'CloseClipboard':
+            if(s.thread!==thread())return 0
+            exit(s.thread);return 1
+        case 'EmptyClipboard':
+            if(s.thread!==thread())return 0
+            drop(s.text);s.text=0;s.owner=s.window;return 1
+        case 'SetClipboardData':{
+            const item=state.get(b)
+            if(s.thread!==thread()||!s.owner||s.owner!==s.window||a!==1||!item?.movable||item.locks)return 0
+            if(s.text!==b)drop(s.text)
+            s.text=b;return b
+        }
+        case 'IsClipboardFormatAvailable':return +(a===1&&!!s.text)
+        case 'GetClipboardData':return s.thread===thread()&&a===1?s.text:0
+        default:throw Error('unknown guest clipboard operation '+name)
+        }
+    }
+    return {state,invoke,exit}
+}
 // End RecompCore
 import {localJoinArgs} from './transport.mjs'
 import {isFrameLimiter} from './timing.mjs'
@@ -1592,7 +1697,9 @@ export async function load(read,assets,options={}){
     let focus=0,cursor=0,cursorCount=0
     const tls=new CoreTLS(()=>threads.id,code=>put(teb+52,code))
     const apartments=new CoreApartments()
+    const clipboard=coreClipboard(guest,pool,()=>threads.id,code=>put(teb+52,code))
     function cleanupThread(id){
+        clipboard.exit(id)
         apartments.exit(id)
         tls.exit(id)
         strtok.exit(id)
@@ -1618,7 +1725,7 @@ export async function load(read,assets,options={}){
     const threads=scheduler({pid,onExit:cleanupThread,stats:scheduleStats,cpu:cpuBytes,blank:cpuBytes.slice(),guest,teb,get,put})
     let quantum=0
     const collections={live,bins,retired:pool.retired,handles,libs,classes,dirs,attached,used:fs.used,
-        tlsSlots:tls.slots,apartments:apartments.threads,regions:processMemory.regions,heapBlocks:processMemory.blocks}
+        clipboard:clipboard.state,tlsSlots:tls.slots,apartments:apartments.threads,regions:processMemory.regions,heapBlocks:processMemory.blocks}
     let restoredSteps=0
     function saveRoot(){
         if(attaching.length)throw Error('busy loader')
@@ -1643,7 +1750,7 @@ export async function load(read,assets,options={}){
         if(imports.get(r[8])?.[1]!=='Direct3DCreate9')throw Error('checkpoint mismatch')
         for(const [name,target] of Object.entries(collections)){
             target.clear()
-            if(name==='retired'&&!state.collections.retired)continue // older checkpoints
+            if((name==='retired'||name==='clipboard')&&!state.collections[name])continue // older checkpoints
             for(const item of state.collections[name]){
                 if(target instanceof Map||target===live)target.set(...item)
                 else target.add(item)
@@ -2275,6 +2382,13 @@ export async function load(read,assets,options={}){
         case 'GetDesktopWindow':value=0x10001;break
         case 'GetFocus':case 'GetForegroundWindow':value=focus;break
         case 'LoadIconA':case 'LoadCursorA':n=2;value=serial++;break
+        case 'GlobalAlloc':case 'SetClipboardData':
+            n=2;value=clipboard.invoke(s,a,b);break
+        case 'GlobalLock':case 'GlobalUnlock':case 'GlobalFree':case 'OpenClipboard':
+        case 'IsClipboardFormatAvailable':case 'GetClipboardData':
+            n=1;value=clipboard.invoke(s,a);break
+        case 'CloseClipboard':case 'EmptyClipboard':
+            value=clipboard.invoke(s);break
         case 'RegisterClassExA':{
             const name=str(get(a+40))
             classes.set(name,get(a+8));n=1;value=classes.size;break
