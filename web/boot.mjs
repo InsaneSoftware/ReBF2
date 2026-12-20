@@ -126,6 +126,61 @@ function coreClearVariant(guest,p,release){
     guest.fill(0,p,p+16)
     return 0
 }
+
+// Process heap and PAGE_READWRITE regions backed by a consumer's Wasm allocator.
+function coreMemory(guest,{alloc,release},error){
+    const regions=new Map(), blocks=new Set()
+    function fail(code){error(code);return 0}
+    function reserve(size){
+        try{return alloc(size)}
+        catch(e){if(!e.message.startsWith('heap exhausted'))throw e;return 0}
+    }
+    return {
+        heapAlloc(heap,flags,n){
+            if(heap!==0x100||flags&~9)return fail(87)
+            const ptr=reserve(Math.max(1,n))
+            if(!ptr)return 0
+            if(flags&8)guest.fill(0,ptr,ptr+n)
+            blocks.add(ptr)
+            return ptr
+        },
+        heapFree(heap,flags,ptr){
+            if(heap!==0x100||flags&~1||!blocks.delete(ptr))return fail(87)
+            release(ptr)
+            return 1
+        },
+        virtualAlloc(a,b,c,d){
+            if(!b||d!==4||!c||c&~0x3000)return fail(87)
+            if(a){
+                if(c===0x1000)for(const [base,{size}] of regions)
+                    if(a>=base&&a+b<=base+size)return a&~4095
+                return fail(487)
+            }
+            const size=Math.ceil(b/4096)*4096
+            const raw=reserve(size+65535)
+            if(!raw)return fail(8)
+            const value=Math.ceil(raw/65536)*65536
+            regions.set(value,{raw,size})
+            guest.fill(0,value,value+size)
+            return value
+        },
+        virtualFree(a,b,c){
+            if(c===0x8000&&!b&&regions.has(a)){
+                release(regions.get(a).raw)
+                regions.delete(a)
+                return 1
+            }
+            if(c===0x4000)for(const [base,{size}] of regions){
+                if(!b&&a===base)b=size
+                if(b&&a>=base&&a+b<=base+size){
+                    guest.fill(0,Math.floor(a/4096)*4096,Math.ceil((a+b)/4096)*4096)
+                    return 1
+                }
+            }
+            return fail(487)
+        }
+    }
+}
 // End RecompCore
 import {localJoinArgs} from './transport.mjs'
 import {isFrameLimiter} from './timing.mjs'
@@ -464,7 +519,8 @@ export async function load(read,assets,options={}){
         }
     }
     const pool=guestHeap(guest.length,!!options.save)
-    const {alloc,release,live,bins}=pool,regions=new Map()
+    const {alloc,release,live,bins}=pool
+    const processMemory=coreMemory(guest,pool,code=>put(teb+52,code))
     function text(s){
         const bytes=new TextEncoder().encode(s+'\0'),a=alloc(bytes.length)
         guest.set(bytes,a);return a
@@ -1035,31 +1091,10 @@ export async function load(read,assets,options={}){
         }
         case 'IsProcessorFeaturePresent':value=+[2,3,6,8,10].includes(a);n=1;break
         case '_isnan':value=+Number.isNaN(view.getFloat64(sp+4,true));break
-        case 'VirtualAlloc':{
-            n=4
-            if(!b||d!==4||c&~0x3000)throw Error('unsupported virtual allocation '+[a,b,c,d].map(hex))
-            if(!a){
-                const size=Math.ceil(b/4096)*4096
-                const raw=alloc(size+65535)
-                value=(raw+65535)&~65535
-                regions.set(value,{raw,size})
-                guest.fill(0,value,value+size)
-            }else{
-                for(const [base,{size}] of regions)if(a>=base&&a+b<=base+size)value=a&~4095
-            }
-            break
-        }
-        case 'VirtualFree':{
-            n=3
-            if(c===0x8000&&!b&&regions.has(a)){
-                release(regions.get(a).raw);regions.delete(a);value=1
-            }else if(c===0x4000){
-                for(const [base,{size}] of regions)if(a>=base&&a+b<=base+size){
-                    guest.fill(0,a&~4095,(a+b+4095)&~4095);value=1
-                }
-            }
-            break
-        }
+        case 'VirtualAlloc':n=4;value=processMemory.virtualAlloc(a,b,c,d);break
+        case 'VirtualFree':n=3;value=processMemory.virtualFree(a,b,c);break
+        case 'HeapAlloc':n=3;value=processMemory.heapAlloc(a,b,c);break
+        case 'HeapFree':n=3;value=processMemory.heapFree(a,b,c);break
         case '_strdup':{
             const len=guest.indexOf(0,a)-a+1
             value=alloc(len);guest.copyWithin(value,a,a+len);break
