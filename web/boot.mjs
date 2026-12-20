@@ -2477,13 +2477,15 @@ export async function load(read,assets,options={}){
         case 'SetEvent':case 'ResetEvent':{
             n=1;const h=handles.get(a)
             if(h?.kind!=='CreateEventA'){put(teb+52,6);break}
-            h.signaled=s==='SetEvent';value=1;break
+            h.signaled=s==='SetEvent'
+            if(h.signaled)threads.notify(h)
+            value=1;break
         }
         case 'ReleaseSemaphore':{
             n=3
             const h=handles.get(a),error=coreReleaseSemaphore(h,b,c,view)
             if(error)put(teb+52,error)
-            else value=1
+            else {threads.notify(h);value=1}
             break
         }
         case 'FindClose':case 'CloseHandle':value=+coreCloseHandle(handles,a,s,flushFile);if(!value)put(teb+52,6);n=1;break
@@ -2507,7 +2509,10 @@ export async function load(read,assets,options={}){
         case 'ReleaseMutex':{
             const h=handles.get(a)
             if(h?.kind!=='CreateMutexA')put(teb+52,6)
-            else if(h.locked&&h.owner===threads.id){h.locked--;value=1}
+            else if(h.locked&&h.owner===threads.id){
+                if(!--h.locked){h.owner=0;threads.notify(h)}
+                value=1
+            }
             else put(teb+52,288)
             n=1;break
         }

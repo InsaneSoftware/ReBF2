@@ -27,7 +27,7 @@ export function scheduler({cpu,blank,guest,teb,get,put,stats,onExit,pid=1,now=()
     function ready(t){
         if(t.done||t.suspended)return false
         if(!t.wait)return true
-        const value=t.wait.test?.(t.id)
+        const value=t.wait.objects?pollObjectWait(t,now):t.wait.test?.(t.id)
         if(value===undefined&&now()<t.wait.deadline)return false
         let result=value??t.wait.timedOut
         // A socket may be closed by a different guest while select waits.
@@ -158,29 +158,55 @@ export function scheduler({cpu,blank,guest,teb,get,put,stats,onExit,pid=1,now=()
         if(task!==current)tasks.splice(slot,1)
         return 0
     }
+
+    // Complete object waits at the signal boundary. A later reset, competing poll
+    // or expired timer must not undo an acquisition before the CPU is restored.
+    function pollObjectWait(task,now){
+        const wait=task.wait
+        if(wait.completed!==undefined)return wait.completed
+        if(wait.deadline!==Infinity&&now()>=wait.deadline)return wait.completed=wait.timedOut
+        return wait.completed=wait.test(task.id)
+    }
+
+    function notifyObjectWaiters(tasks,changed,now){
+        const pending=tasks.filter(t=>!t.done&&t.wait?.objects&&t.wait.completed===undefined&&
+            (!changed||t.wait.objects.includes(changed)))
+        if(!pending.length)return
+        // Tie-break eligible waiters by registration order in this cooperative VM.
+        pending.sort((a,b)=>a.wait.order-b.wait.order)
+        const instant=pending.some(t=>t.wait.deadline!==Infinity)?now():0
+        for(const task of pending)pollObjectWait(task,()=>instant)
+    }
     // End RecompCore
+    let waitOrder=0
+    function waitFor(objects,test,timeout){
+        const value=test(current.id)
+        if(value!==undefined)return value
+        if(!timeout)return 258
+        block(test,timeout)
+        current.wait.objects=objects
+        current.wait.order=++waitOrder
+        return 0
+    }
+    function terminate(task,code){
+        const error=finishGuestThread(tasks,current,task,code,onExit)
+        // Thread completion may signal the thread and abandon several mutexes.
+        if(!error)notifyObjectWaiters(tasks,null,now)
+        return error
+    }
     return {get id(){return current.id},get count(){return tasks.length},
         get blocked(){return !!(current.wait||current.done)},block,create,schedule,
         sleep(timeout){block(null,timeout,null)},
         get current(){return current},
-        finish(code){return finishGuestThread(tasks,current,current,code,onExit)},
-        terminate(task,code){return finishGuestThread(tasks,current,task,code,onExit)},
+        finish(code){return terminate(current,code)},terminate,
+        notify(object){notifyObjectWaiters(tasks,object,now)},
         waitMany(objects,all,timeout){
             if(!objects.length||objects.length>64||!objects.every(waitable))return -1
-            const test=id=>signalMany(objects,id,all)
-            const value=test(current.id)
-            if(value!==undefined)return value
-            if(!timeout)return 258
-            block(test,timeout)
-            return 0
+            return waitFor(objects,id=>signalMany(objects,id,all),timeout)
         },
         wait(h,timeout){
             if(!waitable(h))return -1
-            const value=signal(h,current.id)
-            if(value!==undefined)return value
-            if(!timeout)return 258
-            block(id=>signal(h,id),timeout)
-            return 0
+            return waitFor([h],id=>signal(h,id),timeout)
         }}
 }
 

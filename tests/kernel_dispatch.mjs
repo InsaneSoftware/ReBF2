@@ -87,6 +87,28 @@ const entry=0x401080
     assert.deepEqual([wait(sem),wait(sem),wait(sem)],[0,0,258])
     close(sem)
     failure(6,'ReleaseSemaphore',sem,1,p)
+    // A completed wait cannot be stolen before the peer gets its next turn.
+    for(const kind of ['manual','auto','semaphore']){
+        const h=kind==='semaphore'?call('CreateSemaphoreA',0,0,1,0):call('CreateEventA',0,+(kind==='manual'),0,0)
+        const waiter=threads.create(entry,0,0,false)
+        assert(threads.schedule()&&threads.id===waiter.id)
+        call('WaitForSingleObject',h,0xffffffff)
+        assert(threads.blocked&&threads.schedule()&&threads.id===1)
+        if(kind==='semaphore'){
+            assert.equal(call('ReleaseSemaphore',h,1,p),1)
+            assert.equal(get(p),0)
+        }else{
+            assert.equal(call('SetEvent',h),1)
+            if(kind==='manual')assert.equal(call('ResetEvent',h),1)
+        }
+        assert.equal(wait(h),258)
+        assert(threads.schedule()&&threads.id===waiter.id)
+        assert.equal(r[0],0)
+        assert.equal(get(teb+52),0xabcd)
+        finishThread(0)
+        assert(threads.schedule()&&threads.id===1)
+        close(h)
+    }
     const mutex=call('CreateMutexA',0,1,named)
     assert.equal(wait(mutex),0)
     const peer=threads.create(entry,0,0,false)
@@ -101,6 +123,7 @@ const entry=0x401080
     assert(threads.schedule())
     assert.equal(threads.id,1)
     assert.equal(call('ReleaseMutex',mutex),1)
+    assert.equal(wait(mutex),258)
     assert(threads.schedule())
     assert.equal(threads.id,peer.id)
     assert.equal(r[0],0)

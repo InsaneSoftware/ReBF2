@@ -220,3 +220,45 @@ assert.throws(()=>threads.schedule(),/no runnable/)
     assert.equal(vm.wait(replacement,0),258)
     assert.deepEqual(exited,[owner.id,next.id])
 }
+
+// Complete each wait once, across a signal/reset pair and a late peer resumption.
+for(const manual of [false,true]){
+    let clock=0
+    const vm=scheduler({cpu,blank:new Uint8Array(512),teb,guest,get,put,now:()=>clock})
+    r[4]=0xeffff00
+    const event={kind:'CreateEventA',manual,signaled:false}
+    const sem={kind:'CreateSemaphoreA',count:0}
+    const first=vm.create(0x401000,0,0,false),second=vm.create(0x402000,0,0,false)
+    assert(vm.schedule()&&vm.id===first.id)
+    vm.waitMany([sem,event],false,10)
+    assert(vm.schedule()&&vm.id===second.id)
+    vm.wait(event,10)
+    assert(vm.schedule()&&vm.id===1)
+    event.signaled=true
+    vm.notify(event)
+    assert.equal(event.signaled,manual)
+    event.signaled=false
+    clock=11
+    assert(vm.schedule()&&vm.id===first.id)
+    assert.equal(r[0],1)
+    assert(vm.schedule()&&vm.id===second.id)
+    assert.equal(r[0],manual?0:258)
+}
+{
+    let clock=0
+    const vm=scheduler({cpu,blank:new Uint8Array(512),teb,guest,get,put,now:()=>clock})
+    r[4]=0xeffff00
+    const event={kind:'CreateEventA',signaled:false},sem={kind:'CreateSemaphoreA',count:0}
+    const peer=vm.create(0x401000,0,0,false)
+    vm.waitMany([event,sem],true,10)
+    assert(vm.schedule()&&vm.id===peer.id)
+    event.signaled=true;vm.notify(event)
+    assert(event.signaled)
+    clock=10
+    sem.count++;vm.notify(sem)
+    assert(vm.schedule()&&vm.id===1)
+    assert.equal(r[0],258)
+    assert(event.signaled&&sem.count===1)
+    assert.equal(vm.waitMany([event,sem],true,0),0)
+    assert(!event.signaled&&!sem.count)
+}
