@@ -51,6 +51,16 @@ function invoke(dll,name,args,fp){
 const crt=(name,...args)=>invoke('msvcr71.dll',name,args)
 const old=(name,...args)=>invoke('msvcrt.dll',name,args)
 const math=(name,args,expected,inputs)=>invoke('msvcr71.dll',name,args,{expected,inputs})
+// The C locale's flag and reader count are distinct. Only the reader
+// accessor returns an address that guest code updates across calls.
+const readers=crt('___unguarded_readlc_active_add_func')
+assert(readers && !(readers&3) && readers+4<=guest.length)
+assert.equal(get(readers),0)
+put(readers,2)
+assert.equal(crt('___setlc_active_func'),0)
+assert.equal(crt('___unguarded_readlc_active_add_func'),readers)
+assert.equal(get(readers),2)
+put(readers,0)
 for(const x of [-0,0.25,1,4]){
     for(const name of ['atan','exp','sqrt'])math(name,double(x),Math[name](x))
     math('fabs',double(-x),Math.abs(x))
