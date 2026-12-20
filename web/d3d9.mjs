@@ -153,6 +153,7 @@ export function graphics({imports,alloc,get,put,view,guest,handles,wideStr,relea
     }
     const words=(addr,...values)=>values.forEach((v,i)=>put(addr+4*i,v))
     function caps(p){
+        if(!span(p,304))return invalid
         // Fixed guest SM3 profile. Device-specific resource creation is
         // validated separately against WebGPU limits.
         guest.fill(0,p,p+304)
@@ -182,12 +183,16 @@ export function graphics({imports,alloc,get,put,view,guest,handles,wideStr,relea
         }
         case 6:return b===22||b===23?modes.length:0
         case 7:
-            if(!d||!modes[c]||b!==22&&b!==23)return invalid
+            if(!span(d,16)||!modes[c]||b!==22&&b!==23)return invalid
             words(d,...modes[c],60,b);return 0
-        case 8:if(!b)return invalid;words(b,1024,768,60,22);return 0
+        case 8:if(!span(b,16))return invalid;words(b,1024,768,60,22);return 0
         case 9:return colors.has(c)&&colors.has(d)?0:unavailable
         case 10:return (d&2?depths:d&1?colors:textures).has(f)?0:unavailable
-        case 11:if(e!==0)return unavailable;if(f)put(f,1);return 0
+        case 11:
+            if(e!==0)return unavailable
+            if(f&&!span(f,4))return invalid
+            if(f)put(f,1)
+            return 0
         case 12:return colors.has(d)&&depths.has(e)?0:unavailable
         case 13:return colors.has(c)&&colors.has(d)?0:unavailable
         case 14:return d===undefined&&c?caps(c):invalid
@@ -281,7 +286,7 @@ export function graphics({imports,alloc,get,put,view,guest,handles,wideStr,relea
         const replaced=()=>generation!==gpu.generation
         const targets=new Map()
         function buffer(index,size,usage,format,pool,out,shared){
-            if(!size||!out||shared||index&&format!==101&&format!==102)return invalid
+            if(!size||!span(out,4)||shared||index&&format!==101&&format!==102)return invalid
             const kind=index?2:1,type=index?7:6
             let base=0,locked=null,priority=0
             const ptr=object(index?'IDirect3DIndexBuffer9':'IDirect3DVertexBuffer9',
@@ -295,7 +300,7 @@ export function graphics({imports,alloc,get,put,view,guest,handles,wideStr,relea
                     case 10:return type
                     case 11:{
                         const n=b||size-a
-                        if(locked||!c||a>=size||n>size-a)return invalid
+                        if(locked||!span(c,4)||a>=size||n>size-a)return invalid
                         if(!base)base=alloc(size)
                         locked={offset:a,n,flags:d};put(c,base+a);return 0
                     }
@@ -307,7 +312,7 @@ export function graphics({imports,alloc,get,put,view,guest,handles,wideStr,relea
                         locked=null;return 0
                     }
                     case 13:
-                        if(!a)return invalid
+                        if(!span(a,index?20:24))return invalid
                         words(a,index?format:100,type,usage,pool,size)
                         if(!index)put(a+20,format)
                         return 0
@@ -363,16 +368,21 @@ export function graphics({imports,alloc,get,put,view,guest,handles,wideStr,relea
             put(out,ptr);return 0
         }
         function declaration(elements,out){
-            if(!elements||!out)return invalid
+            if(!span(out,4))return invalid
             let count=0
-            while(count<=64&&view.getUint16(elements+count*8,true)!==255)count++
+            while(count<=64){
+                const current=elements+count*8
+                if(!span(current,8))return invalid
+                if(view.getUint16(current,true)===255)break
+                count++
+            }
             if(!count||count>64)return invalid
             const data=guest.slice(elements,elements+(count+1)*8)
             const ptr=object('IDirect3DVertexDeclaration9',
                 ['QueryInterface','AddRef','Release','GetDevice','GetDeclaration'],[3,1,1,2,3],(i,a,b)=>{
                     if(i===3)return reference(id,a)
                     if(i===4){
-                        if(!b)return invalid
+                        if(!span(b,4)||a&&!span(a,data.length))return invalid
                         if(a)guest.set(data,a)
                         put(b,count+1);return 0
                     }
@@ -418,7 +428,7 @@ export function graphics({imports,alloc,get,put,view,guest,handles,wideStr,relea
             const uploaded=!usage&&!pool&&format===21&&!gpu.capturing?new Map():null
             const size=level=>[Math.max(1,w>>level),Math.max(1,h>>level)]
             function desc(level,p,type=1){
-                if(level>=count||!p)return invalid
+                if(level>=count||!span(p,depth?28:32))return invalid
                 if(depth)words(p,format,2,usage,pool,...size(level),slices(level))
                 else words(p,format,type,usage,pool,0,0,...size(level))
                 return 0
@@ -576,9 +586,9 @@ export function graphics({imports,alloc,get,put,view,guest,handles,wideStr,relea
             }
             put(out,tex);return 0
         }
-        const reference=(ptr,out)=>{if(!out)return invalid;objects.get(ptr).refs++;put(out,ptr);return 0}
+        const reference=(ptr,out)=>{if(!span(out,4))return invalid;objects.get(ptr).refs++;put(out,ptr);return 0}
         function target(kind,out){
-            if(!out)return invalid
+            if(!span(out,4))return invalid
             const prior=targets.get(kind)
             if(objects.has(prior))return reference(prior,out)
             const swap=kind==='swap',depth=kind==='depth'
@@ -935,6 +945,7 @@ export function graphics({imports,alloc,get,put,view,guest,handles,wideStr,relea
             case 'SetCursorPosition':return submit(name,{x:a|0,y:b|0,flags:c})
             case 'ShowCursor':{const old=cursorShown;cursorShown=!!a;submit(name,{show:+cursorShown});return +old}
             case 'StretchRect':{
+                if(b&&!span(b,16)||d&&!span(d,16))return invalid
                 const fields={filter_point:e===2?0:1}
                 for(const [label,ptr,rect] of [['source',a,b],['destination',c,d]]){
                     const surf=objects.get(ptr)?.surface
@@ -1009,13 +1020,13 @@ export function graphics({imports,alloc,get,put,view,guest,handles,wideStr,relea
                 return 0
             }
             case 'SetScissorRect':return send({left:get(a),top:get(a+4),right:get(a+8),bottom:get(a+12)})
-            case 'ValidateDevice':if(!a)return invalid;put(a,1);return 0 // XP proxy single-pass profile
+            case 'ValidateDevice':if(!span(a,4))return invalid;put(a,1);return 0 // XP proxy single-pass profile
             case 'TestCooperativeLevel':return gpu.lost?deviceLost:replaced()?deviceNotReset:0
             case 'GetAvailableTextureMem':return 256*1024*1024
-            case 'GetDirect3D':put(a,parent);objects.get(parent).refs++;return 0
+            case 'GetDirect3D':return reference(parent,a)
             case 'GetDeviceCaps':return caps(a)
-            case 'GetDisplayMode':if(a)return invalid;words(b,1024,768,60,22);return 0
-            case 'GetCreationParameters':words(a,adapter,type,window,flags);return 0
+            case 'GetDisplayMode':if(a||!span(b,16))return invalid;words(b,1024,768,60,22);return 0
+            case 'GetCreationParameters':if(!span(a,16))return invalid;words(a,adapter,type,window,flags);return 0
             case 'GetSwapChain':return a?invalid:target('swap',b)
             case 'GetBackBuffer':return a||b||c?invalid:target('color',d)
             case 'CreateDepthStencilSurface':return makeTarget(true,a,b,c,d,e,f,g,h)
