@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import {guestExports} from './guest_exports.mjs'
-const {run,invoke,image,report,p,q,m,out,tmp,get,put,view,guest}=await guestExports('msvcp71.dll',Number(process.argv[2]??4096))
+const {run,invoke,imported,image,report,p,q,m,out,tmp,get,put,view,guest}=await guestExports('msvcp71.dll',Number(process.argv[2]??4096))
 const cdecl=(name,...args)=>invoke(name,'cdecl',0,...args)
 for(const type of ['D','G']){
     const wide=type==='G',unit=wide?2:1,encoding=wide?'utf16le':'latin1'
@@ -327,4 +327,134 @@ for(const wide of [false,true]){
         finish('o')
     }
 }
-console.log(JSON.stringify(report()))
+
+// Data imports use the same IAT and owner checks as functions but no call ABI.
+const objects={}
+function data(api){
+    const {pc,sites}=imported(api)
+    assert.equal(pc,addr(api))
+    objects[api]={rva:pc-image.base,owners:[...new Set(sites.map(([owner])=>owner))].sort()}
+    return pc
+}
+assert.equal(get(data('_FInf')),0x7f800000)
+assert.equal(get(data('?_Id_cnt@id@locale@std@@0HA')),6)
+for(const [i,type] of ['D','G'].entries()){
+    assert.equal(get(data('?id@?$ctype@'+type+'@std@@2V0locale@2@A')),i+1)
+    assert.equal(get(data('?npos@?$basic_string@'+type+'U?$char_traits@'+type+'@std@@V?$allocator@'+type+'@2@@std@@2IB')),0xffffffff)
+}
+const cout=data('?cout@std@@3V?$basic_ostream@DU?$char_traits@D@std@@@1@A')
+const state=self=>auxiliary(ios(self),'?rdstate@ios_base@std@@QBEHXZ')
+assert.equal(state(cout),0)
+const flags=()=>auxiliary(ios(cout),'?flags@ios_base@std@@QBEHXZ')
+const initial=flags()
+// Two address-taken BF2.exe callbacks at the locked operator<< import sites.
+for(const [pc,mask,bits] of [[0x4c4a60,0x600,0x800],[0x5b1330,0x1000,0x2000]]){
+    const before=flags()
+    assert.equal(member(cout,'??6'+output+'QAEAAV01@P6AAAVios_base@1@AAV21@@Z@Z',pc),cout)
+    assert.equal(flags(),(before&~mask)|bits)
+}
+auxiliary(ios(cout),'?flags@ios_base@std@@QAEHH@Z',initial)
+assert.equal(flags(),initial)
+
+const basic='?$basic_ios@'+traits+'@std@@'
+guest.fill(0,p,p+256)
+assert.equal(member(p,'??0'+basic+'IAE@XZ'),p)
+assert.equal(get(p),data('??_7'+basic+'6B@'))
+member(p,'??1ios_base@std@@UAE@XZ')
+assert.equal(get(p),data('??_7ios_base@std@@6B@'))
+assert.equal(auxiliary(p,'??0_Mutex@std@@QAE@XZ'),p)
+const mutex=get(p)
+for(const depth of [1,2,1,0]){
+    member(p,depth>get(mutex+8)?'?_Lock@_Mutex@std@@QAEXXZ':'?_Unlock@_Mutex@std@@QAEXXZ')
+    assert.equal(get(mutex+8),depth)
+    assert.equal(get(mutex+12),depth?1:0)
+}
+auxiliary(p,'??1_Mutex@std@@QAE@XZ')
+
+const buf='?$basic_streambuf@'+traits+'@std@@',legacy='strstreambuf@std@@'
+const init=(self,size,ptr)=>{
+    assert.equal(member(self,'??0'+buf+'IAE@XZ'),self)
+    member(self,'?_Init@'+legacy+'IAEXHPAD0H@Z',size,ptr,0,0)
+}
+const peek=()=>member(p,'?underflow@'+legacy+'MAEHXZ')|0
+const push=ch=>member(p,'?overflow@'+legacy+'MAEHH@Z',ch)|0
+const back=()=>member(p,'?pbackfail@'+legacy+'MAEHH@Z',-1)|0
+guest.fill(0,p,p+256)
+init(p,5,text('abcde'))
+assert.equal(peek(),97);assert.equal(back(),-1);assert.equal(push(88),-1)
+for(const [relative,position,origin,expected] of [
+    [true,2,0,2],[true,-1,2,4],[true,6,0,-1],
+    [false,3,0,3],[false,5,0,5],[false,6,0,-1],[false,0,0,0]
+]){
+    const prior=get(p+24)
+    guest.fill(0xab,out,out+24)
+    const pos=relative?member(p,'?seekoff@'+legacy+'MAE?AV?$fpos@H@2@JHH@Z',out,position,origin,1):
+        member(p,'?seekpos@'+legacy+'MAE?AV?$fpos@H@2@V32@H@Z',out,position,0,0,0,0,0,1)
+    assert.equal(pos,out)
+    assert.deepEqual([get(out)|0,get(out+4),get(out+8),get(out+12),get(out+16),get(out+20)],
+        [expected,0xabababab,0,0,0,0xabababab])
+    assert.equal(get(p+24),expected<0?prior:tmp+expected)
+    assert.equal(peek(),get(p+24)===tmp+5?-1:guest[get(p+24)])
+    if(expected===2){assert.equal(back(),0);assert.equal(peek(),98)}
+}
+member(p,'??1'+legacy+'UAE@XZ')
+init(p,0,0)
+assert.equal(peek(),-1);assert.equal(push(88),88);assert.equal(peek(),88)
+member(p,'??1'+legacy+'UAE@XZ')
+
+// Supply the virtual base at +92 for the non-most-derived input constructor.
+guest.fill(0,p,p+256)
+put(out,0);put(out+4,92);put(p,out)
+member(p+92,'??0'+basic+'IAE@XZ')
+init(p+8,5,text('hello'))
+const inputCtor='??0'+input+'QAE@PAV?$basic_streambuf@'+traits+'@1@_N1@Z'
+assert.equal(member(p,inputCtor,p+8,0,0,0),p)
+assert.equal(ios(p),p+92)
+assert.equal(auxiliary(p,'?get@'+input+'QAEHXZ'),104)
+const locale=member(p+92,'?getloc@ios_base@std@@QBE?AVlocale@2@XZ',m)
+const before=get(p+8+56)
+member(p+8,'?imbue@'+buf+'MAEXABVlocale@2@@Z',locale)
+assert.equal(get(p+8+56),before)
+member(m,'??1locale@std@@QAE@XZ')
+member(p+92,'??1istrstream@std@@UAE@XZ')
+assert.equal(get(p+92),addr('??_7'+input+'6B@'))
+auxiliary(p+92,'??1'+basic+'UAE@XZ')
+guest.fill(0,p,p+256)
+assert.equal(member(p,inputCtor,0,0,0,1),p)
+assert.equal(ios(p),p+8)
+assert.notEqual(state(p),0)
+auxiliary(p,'??_D'+input+'QAEXXZ')
+
+// All file traffic stays in this dispatcher's guest overlay.
+for(const kind of ['missing','o','i']){
+    const write=kind==='o',file='?$basic_'+(write?'o':'i')+'fstream@'+traits+'@std@@'
+    guest.fill(0,p,p+256)
+    assert.equal(member(p,'??0'+file+'QAE@PBDHH@Z',text('unit-stream.bin'),(write?2:1)|32,64,1),p)
+    assert.equal(ios(p)-p,write?96:100)
+    if(kind==='missing')assert.notEqual(state(p),0)
+    else{
+        assert.equal(state(p),0)
+        if(write){
+            for(const byte of [65,0,255])assert.equal(auxiliary(p,'?put@'+output+'QAEAAV12@D@Z',byte),p)
+            member(p,'?close@'+file+'QAEXXZ')
+            assert.equal(state(p),0)
+            member(p,'?close@'+file+'QAEXXZ')
+            assert.notEqual(state(p),0)
+        }else{
+            for(const byte of [65,0,255,-1])assert.equal(auxiliary(p,'?get@'+input+'QAEHXZ')|0,byte)
+            assert.notEqual(state(p),0)
+        }
+    }
+    member(p,'??_D'+file+'QAEXXZ')
+}
+
+// Registration inserts a cleanup-list node. The DLL now owns this facet.
+put(out,0)
+assert.equal(cdecl('?_Getcat@?$ctype@D@std@@SAIPAPBVfacet@locale@2@@Z',out),2)
+const facet=get(out),reg='?_Register@facet@locale@std@@QAEXXZ'
+const head=get(imported(reg).pc+2),prior=get(head)
+assert(head>=image.base&&head+4<=image.base+image.size)
+member(facet,reg)
+assert.notEqual(get(head),prior)
+assert.equal(get(get(head)),prior);assert.equal(get(get(head)+4),facet)
+console.log(JSON.stringify({...report(),objects}))

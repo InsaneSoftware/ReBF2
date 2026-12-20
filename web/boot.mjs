@@ -825,7 +825,7 @@ function coreHapticSystem(guest,view,system,alloc,release,standardName,devices=[
 // RecompCore: seh
 // Cooperative i386 SEH. All callback frames and exception records reside in
 // guest memory. Only one guest can run while a host continuation is active.
-function coreSeh({guest,r,get,put,teb,callback,continuations,terminate}){
+function coreSeh({guest,r,get,put,teb,callback,continuations,terminate,isCppHandler}){
     const cpp=0xe06d7363,end=0xffffffff
     let active,filtering=false
     function check(p,size){
@@ -1012,6 +1012,26 @@ function coreSeh({guest,r,get,put,teb,callback,continuations,terminate}){
         if(unwinding)return step()
         buildCatch(hit,object,frame,target,()=>outer(record,frame,record+80,step))
     }
+    // Some registered VC71 handlers are not standalone translated blocks.
+    // Recognize only mov eax,FuncInfo / jmp rel32 / jmp [bound CRT IAT].
+    function registration(pc,args,done){
+        if(isCppHandler&&pc>0&&pc<=guest.length-10&&guest[pc]===0xb8&&guest[pc+5]===0xe9){
+            const thunk=pc+10+(get(pc+6)|0)
+            if(thunk>0&&thunk<=guest.length-6&&guest[thunk]===0xff&&guest[thunk+1]===0x25){
+                const slot=get(thunk+2)
+                if(slot&&slot<=guest.length-4){
+                    const handler=get(slot)
+                    if(isCppHandler(handler,slot)){
+                        const info=check(get(pc+1),20)
+                        invoke(handler,args,done)
+                        r[0]=info
+                        return
+                    }
+                }
+            }
+        }
+        invoke(pc,args,done)
+    }
     function outer(record,frame,context,done){
         const flags=get(record+4)
         put(record+4,flags|2)
@@ -1024,7 +1044,7 @@ function coreSeh({guest,r,get,put,teb,callback,continuations,terminate}){
             stack(head,8)
             const next=get(head)
             if(next<=head||next>frame)throw Error('invalid SEH unwind chain')
-            invoke(get(head+4),[record,head,context,0],disposition=>{
+            registration(get(head+4),[record,head,context,0],disposition=>{
                 if(disposition!==1)throw Error('unsupported SEH unwind disposition')
                 put(teb,next)
                 step()
@@ -1082,7 +1102,7 @@ function coreSeh({guest,r,get,put,teb,callback,continuations,terminate}){
             if(frame<sp)throw Error('invalid exception registration')
             const next=get(frame)
             if(next<=frame)throw Error('cyclic exception registration')
-            invoke(get(frame+4),[record,frame,context,0],result=>{
+            registration(get(frame+4),[record,frame,context,0],result=>{
                 if(result!==1)throw Error('cannot resume noncontinuable C++ exception')
                 search(next)
             })
@@ -3925,7 +3945,13 @@ export async function load(read,assets,options={}){
     const rebind=bindingPoll()
     const input=directInput({onPoll:options.frame?rebind.poll:null,now:()=>performance.now()-start,object:video.object,objects:video.objects,guest,put,get,alloc,release,callback})
     const continuations=[],effects=[],sources=[]
-    const seh=coreSeh({guest,r,get,put,teb,callback,continuations,terminate:code=>{exitCode=code|0}})
+    const cppSlots=new Map()
+    for(const mod of Object.values(modules))for(const [off,dll,name] of mod.imports){
+        if(name==='__CxxFrameHandler'&&/^(msvcr71|msvcrt)[.]dll$/i.test(dll))
+            cppSlots.set(mod.base+off,symbols.get(dll.toLowerCase()+'!'+name))
+    }
+    const seh=coreSeh({guest,r,get,put,teb,callback,continuations,
+        isCppHandler:(pc,slot)=>pc!==0&&cppSlots.get(slot)===pc,terminate:code=>{exitCode=code|0}})
     function callback(pc,args,done,cdecl=false){
         const saved=r.slice()
         continuations.push({saved,done,cleanup:cdecl?4*args.length:0})
