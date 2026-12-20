@@ -1,0 +1,11 @@
+{
+  "kind": "bf",
+  "image": "build/input/BF2.exe",
+  "lock": "profiles/bf2-150/inputs.lock.json",
+  "field": [
+    "files",
+    "BF2.exe"
+  ],
+  "pc": 4203306,
+  "unit": "generated/client/src/main/units/BF2/00001080.cpp"
+}
