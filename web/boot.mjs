@@ -262,6 +262,21 @@ function coreTransfer(file,buffer,count,out,overlapped,write,{fs,guest,view,erro
     if(out)view.setUint32(out,transferred,true)
     return 1
 }
+
+// One process map also contains HWNDs, registry keys and CRT streams. Each
+// close API must refuse other object types before it runs any finalizer.
+function coreCloseHandle(handles,id,api,flush){
+    const object=handles.get(id)
+    if(!object)return false
+    if(api==='FindClose')return Array.isArray(object)&&handles.delete(id)
+    if(api==='CloseHandle'){
+        if(coreCloseSync(handles,id))return true
+        if(object.kind==='thread'||object.process===1)return handles.delete(id)
+        if(!object.f||object.stream)return false
+    }else if(api!=='fclose'||!object.f||!object.stream)return false
+    flush(object)
+    return handles.delete(id)
+}
 // End RecompCore
 import {localJoinArgs} from './transport.mjs'
 import {isFrameLimiter} from './timing.mjs'
@@ -511,12 +526,9 @@ export async function load(read,assets,options={}){
     const codecBytes=options.d3dx?await read('codec.wasm'):null
     if(options.profiles)fs.restoreProfiles(await options.profiles.read())
     let saving,pendingProtection
-    function closeHandle(id){
-        if(coreCloseSync(handles,id))return true
-        const file=handles.get(id)
+    function flushFile(file){
         if(options.profiles&&file?.profile&&file.dirty)saving=options.profiles.write(fs.saveProfiles())
         if(file?.effect&&file.dirty)assets.effects.save(file.effect,file.f.data)
-        return handles.delete(id)
     }
     const start=performance.now()
     const env=Object.assign(Object.create(Math),{ticks:()=>performance.now()*2000000,nextafterf,ldexp:(x,n)=>x*2**n})
@@ -1389,9 +1401,9 @@ export async function load(read,assets,options={}){
             const h=fs.open(path,mode.startsWith('w')?2:mode.startsWith('a')?4:3)
             if(!h){put(teb+0x400,2);break}
             if(mode.startsWith('a'))h.pos=h.f.size
-            value=alloc(32);handles.set(value,h);break
+            h.stream=true;value=alloc(32);handles.set(value,h);break
         }
-        case 'fclose':value=closeHandle(a)?0:-1;if(!value)release(a);break
+        case 'fclose':value=coreCloseHandle(handles,a,s,flushFile)?0:-1;if(!value)release(a);break
         case 'ftell':value=handles.get(a).pos;break
         case 'fseek':{
             const h=handles.get(a),pos=(b|0)+[0,h.pos,h.f.size][c]
@@ -1468,11 +1480,12 @@ export async function load(read,assets,options={}){
             break
         }
         case 'FlushFileBuffers':n=1;value=+!!handles.get(a)?.f;break
-        case 'FindClose':n=1;value=+handles.delete(a);break
+
         case 'FindFirstFileW':case 'FindFirstFileA':case 'FindNextFileW':case 'FindNextFileA':{
             const wide=s.endsWith('W'),first=s.startsWith('FindFirst')
             const items=first?fs.find(wide?wideStr(a):str(a)):handles.get(a)
             n=2
+            if(!first&&!Array.isArray(items)){put(teb+52,6);break}
             if(!items?.length){put(teb+52,first?2:18);value=first?-1:0;break}
             const {name,attr,size,modified}=items.shift()
             guest.fill(0,b,b+(wide?592:320));put(b,attr);put(b+32,size)
@@ -1853,7 +1866,7 @@ export async function load(read,assets,options={}){
             else{if(c)put(c,h.count-b);value=1}
             break
         }
-        case 'CloseHandle':value=+closeHandle(a);if(!value)put(teb+52,6);n=1;break
+        case 'FindClose':case 'CloseHandle':value=+coreCloseHandle(handles,a,s,flushFile);if(!value)put(teb+52,6);n=1;break
         case 'WaitForSingleObject':{
             const h=handles.get(a)
             n=2
