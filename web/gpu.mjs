@@ -396,10 +396,12 @@ export async function initialize(canvas,capture,onDeviceState){
     }
     async function verify(){
         ensureOpen()
-        const {device}=executor
-        await queue.drain()
-        await device.queue.onSubmittedWorkDone()
-        const error=await device.popErrorScope()
+        const {device,pipelineCache}=executor
+        const current=queue
+        await pipelineCache.waitForDevice(device,()=>current.drain())
+        await pipelineCache.waitForDevice(device,()=>device.queue.onSubmittedWorkDone())
+        const error=await pipelineCache.waitForDevice(device,()=>device.popErrorScope())
+        if(executor.device!==device||lost)throw Error('D9WG device lost')
         if(error)errors.push(error.message)
         const {shadersTranslated,shaderTranslationFailures,drawCalls,indexedDrawCalls,presents}=executor.stats
         if(shaderTranslationFailures||executor.hostErrors.length||executor.gpuErrors.errors.length)
