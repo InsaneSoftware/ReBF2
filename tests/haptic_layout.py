@@ -85,7 +85,7 @@ def verify(sample):
             raise ValueError(('unexpected default fields',cls,[i+4 for i,(a,b) in enumerate(
                 zip(expected[4:],bytes.fromhex(item['bytes']))) if a!=b]))
         vt=int.from_bytes(expected[:4],'little')-base
-        if len(item['slots'])!=42:
+        if len(item['slots'])!=44:
             raise ValueError('missing virtual slots')
         for i,name in enumerate(item['slots']):
             target=image.get_dword_at_rva(vt+4*i)-base

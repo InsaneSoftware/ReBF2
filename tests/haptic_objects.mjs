@@ -39,7 +39,7 @@ for(const [cls,size,n] of [['Constant',32,3],['ControlBox',288,14],['Envelope',6
     const vt=get(obj),slot=i=>get(vt+4*i)
     assert(vt&&!seen.has(vt));seen.add(vt)
     const slots=[]
-    for(let j=0;j<42;j++){
+    for(let j=0;j<44;j++){
         const entry=slot(j)
         assert(entry)
         if(j===38){slots.push('delete');continue}
