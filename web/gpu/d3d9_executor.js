@@ -58,6 +58,16 @@
             this.epoch=0
             this.stats={hits:0,misses:0,coalesced:0,created:0,failed:0}
         }
+        bind(device){
+            if(this.device===device)return this
+            this.clear()
+            this.device=device
+            const token=this.binding={}
+            device?.lost?.then(()=>{
+                if(this.binding===token)this.bind(null)
+            })
+            return this
+        }
         bucket(kind){
             if(!this.resources.has(kind))this.resources.set(kind,new Map())
             return this.resources.get(kind)
@@ -76,6 +86,7 @@
             return value
         }
         set(key,value){
+            this.pending.delete(key)
             this.entries.set(key,value)
             this.last={key,value}
             this.stats.created++
@@ -1510,6 +1521,7 @@ fn d9_ps_main() -> @location(0) vec4<f32> {
                     this.context = this.context || this.host.context;
                     this.format = this.format || this.host.format;
                 }
+                this.pipelineCache.bind(this.device);
                 // A device supplied by the caller (the fake device in tests, or
                 // a shared one) reports its own features.
                 if (!this.deviceFeatures) {
