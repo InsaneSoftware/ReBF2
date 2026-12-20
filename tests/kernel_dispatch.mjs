@@ -846,6 +846,43 @@ assert.equal(handles.size,before)
 assert.equal(get(p),77)
 assert.equal(threads.count,7)
 // No host path is opened. The linked imports operate on a disposable overlay.
+{
+    const info=(locale,type,ptr,cap)=>call('GetLocaleInfoA',locale,type,ptr,cap)
+    for(const [locale,type,text] of [[0,1,'0409'],[0x400,0x14,'$'],[0x800,0x1f,'M/d/yyyy'],
+        [0x809,0x14,'£'],[0x809,0x1004,'1252'],[0x409,0x1003,'h:mm:ss tt'],[0x809,0x50,'']]){
+        const need=info(locale,type,0,0)
+        assert.equal(need,text.length+1)
+        guest.fill(0xcc,p,p+need+2)
+        if(need>1)failure(122,'GetLocaleInfoA',locale,type,p+1,need-1)
+        assert(guest.subarray(p,p+need+2).every(x=>x===0xcc))
+        assert.equal(info(locale,type|0x80000000,p+1,need),need)
+        assert.equal(get(teb+52),0xabcd)
+        assert.equal(Buffer.from(guest.subarray(p+1,p+need+1)).toString('latin1'),text+'\0')
+        assert.equal(guest[p+need+1],0xcc)
+    }
+    assert.equal(info(0x809,0x20000001,p,4),4)
+    assert.equal(get(p),0x809)
+    assert.equal(info(0,0x20001004,p,4),4)
+    assert.equal(get(p),1252)
+    failure(122,'GetLocaleInfoA',0,0x20000001,p,3)
+    failure(87,'GetLocaleInfoA',0x411,1,p,8)
+    failure(87,'GetLocaleInfoA',0,1,bad,8)
+    failure(1004,'GetLocaleInfoA',0,0x2000000e,p,8)
+    failure(1004,'GetLocaleInfoA',0,0x1234,p,8)
+    const q=p+32
+    guest.set([97,0,66],p);guest.set([65,0,67],q)
+    const cmp=(flags,n)=>call('CompareStringA',0x409,flags,p,n,q,n)
+    assert.equal(cmp(0,-1),1)
+    assert.equal(cmp(1,-1),2)
+    assert.equal(cmp(1,3),1)
+    assert.equal(cmp(1,0),2)
+    assert.equal(call('CompareStringA',0x809,1,q,3,p,3),3)
+    guest[p]=0xc9;guest[q]=0xe9
+    assert.equal(cmp(1,1),2)
+    failure(87,'CompareStringA',0,0,0,1,q,1)
+    failure(87,'CompareStringA',0,0,bad,4,q,1)
+    failure(1004,'CompareStringA',0,8,p,1,q,1)
+}
 const vectors=process.argv[2]==='--mapping-cases'?readFileSync(0):null
 {
     const total=65547,src=0x60000
