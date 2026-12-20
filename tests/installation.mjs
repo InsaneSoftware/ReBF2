@@ -8,6 +8,8 @@ let id=100
 const reg=installationRegistry(Uint8Array.of(65,66,67),{handles,next:()=>++id,str:i=>names[i],get,put,guest})
 assert.equal(reg.open(0x80000001,1,8),2)
 assert.equal(reg.open(0x80000002,1,8),0)
+assert.equal(reg.open(0x80000002,1,guest.length-3),998)
+assert.equal(handles.size,1)
 const parent=get(8)
 assert.equal(reg.open(parent,2,12),0)
 const leaf=get(12)

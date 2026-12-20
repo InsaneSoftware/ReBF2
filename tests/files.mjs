@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {mount} from '../web/files.mjs'
+import {fullPath,mount} from '../web/files.mjs'
 const slices=[]
 const fs=mount({list:[{path:'mods/BF2/test.Zip',size:4194306}],
     read(i,p,n){slices.push([i,p,n]);return new Uint8Array(n).fill(42)}})
@@ -163,3 +163,10 @@ assert.match(new TextDecoder().decode(nextSession.entries.find(([k])=>k.endsWith
     assert.equal(file.dirty,false)
     assert.throws(()=>fs.truncate(h),{win32Error:5})
 }
+
+assert(!fs.dir(''))
+assert.equal(fullPath('x/../test/./a'),'D:/BF2/test/a')
+assert.equal(fullPath('D:/../../a'),'D:/a')
+assert.equal(fullPath('/a/../b/'),'D:/b/')
+assert.equal(fullPath('//host/share/../../a'),'//host/share/a')
+assert.equal(fs.stat('mods/BF2/../BF2/test.zip'),fs.stat('mods/BF2/test.zip'))

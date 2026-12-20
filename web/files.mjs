@@ -1,4 +1,22 @@
 import {effectPath} from './effects.mjs'
+
+// Resolve only guest paths. A drive root or UNC share bounds parent traversal.
+export function fullPath(path){
+    let p=path.replaceAll('\\','/')
+    if(p.startsWith('//?/'))p=p.slice(4)
+    const unc=p.startsWith('//')
+    const drive=p[1]===':'?p.slice(0,2):'D:'
+    if(p[1]===':')p=p.slice(2)
+    const parts=!p.startsWith('/')&&drive.toUpperCase()==='D:'?['BF2']:[]
+    for(const part of p.split('/')){
+        if(!part||part==='.')continue
+        if(part==='..'){
+            if(parts.length>(unc?2:0))parts.pop()
+        }else parts.push(part)
+    }
+    return (unc?'//':drive+'/')+parts.join('/')+(parts.length&&p.endsWith('/')?'/':'')
+}
+
 export function mount({list,read,effects}){
     function range(index,pos,size){
         const data=read(index,pos,size)
@@ -13,11 +31,7 @@ export function mount({list,read,effects}){
         return h.cache
     }
     const spelling=new Map(),files=new Map(),dirs=new Set(),used=new Set()
-    const norm=p=>{
-        if(p.startsWith(String.raw`\\?`+String.fromCharCode(92)))p=p.slice(4)
-        const name=p.toLowerCase().replaceAll('\\','/').replace(/\/+/g,'/').replace(/\/$/,'')
-        return (name[1]===':'?name:'d:/bf2/'+name).replaceAll('/./','/')
-    }
+    const norm=p=>fullPath(p).toLowerCase().replace(/[/]$/,'')
     function parents(k){
         for(let j=k.indexOf('/');j>=0;j=k.indexOf('/',j+1))dirs.add(k.slice(0,j))
     }
@@ -65,7 +79,7 @@ export function mount({list,read,effects}){
             }
             for(const [k,data] of entries){parents(k);files.set(k,{size:data.length,data:data.slice()})}
         },
-        stat:p=>files.get(norm(p)),dir:p=>dirs.has(norm(p)),
+        stat:p=>files.get(norm(p)),dir:p=>!!p&&dirs.has(norm(p)),
         find(p){
             const k=norm(p),j=k.lastIndexOf('/')+1,base=k.slice(0,j),mask=k.slice(j)
             record('find',k)
@@ -87,7 +101,10 @@ export function mount({list,read,effects}){
             let f=files.get(k)
             record('open'+mode+(f?'+':'-'),k)
             if(mode===1&&f||!f&&(mode===3||mode===5))return null
-            if(!f||mode===2||mode===5){f={size:0,data:new Uint8Array()};files.set(k,f)}
+            if(!f){f={size:0,data:new Uint8Array()};files.set(k,f)}
+            else if(mode===2||mode===5){
+                f.size=0;f.data=new Uint8Array();f.restored=false
+            }
             used.add(k)
             if(profilePath(k))parents(k)
             return {f,pos:0,effect:effects&&effectPath(k)?k:null,profile:profilePath(k),dirty:mode===2||mode===5}

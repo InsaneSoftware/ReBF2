@@ -112,10 +112,14 @@ class CoreTLS {
     exit(id){for(const slot of this.slots.values())slot.delete(id)}
 }
 
-function coreReleaseSemaphore(h,n){
+function coreReleaseSemaphore(h,n,previous=0,view){
     if(h?.kind!=='CreateSemaphoreA')return 6
     if((n|0)<=0)return 87
     if(h.count+n>h.max)return 298
+    if(previous){
+        if(!view||!coreGuestRange(view,previous,4))return 998
+        view.setUint32(previous,h.count,true)
+    }
     h.count+=n
     return 0
 }
@@ -160,12 +164,13 @@ function coreSetFilePointer(file,low,highPtr,origin,view,error){
 
 function coreRegString(bytes,type,data,size,{get,put,guest}){
     if(data&&!size)return 87
+    if(type&&!coreGuestRange(guest,type,4)||size&&!coreGuestRange(guest,size,4))return 998
     const required=bytes.length+1,capacity=size&&get(size)
+    if(data&&capacity>=required&&!coreGuestRange(guest,data,required))return 998
     if(type)put(type,1)
     if(size)put(size,required)
     if(data){
         if(capacity<required)return 234
-        if(data+required>guest.length)return 998
         guest.set(bytes,data)
         guest[data+bytes.length]=0
     }
@@ -372,12 +377,17 @@ function coreTransfer(file,buffer,count,out,overlapped,write,{fs,guest,view,erro
     }
     if(!file?.f)return fail(6)
     if(overlapped)return fail(50)
+    if(file.access!==undefined&&!(file.access&(write?0x50000006:0x90000001)))return fail(5)
     if(count&&(!buffer||buffer<0||buffer+count>guest.byteLength))return fail(998)
     if(!count)return 1
     let transferred
     try{
         if(write){
-            fs.write(file,guest.subarray(buffer,buffer+count))
+            const appendOnly=file.access!==undefined&&!(file.access&0x50000002)&&(file.access&4)
+            const prior=file.pos
+            if(appendOnly)file.pos=file.f.size
+            try{fs.write(file,guest.subarray(buffer,buffer+count))}
+            catch(e){file.pos=prior;throw e}
             transferred=count
         }else transferred=fs.readInto(file,count,guest,buffer)
     }catch(e){
@@ -544,7 +554,7 @@ function coreCopyVariant(guest,dst,src,indirect,{alloc,release,interfaces,alloca
 }
 
 function coreGuestRange(guest,p,size){
-    return Number.isInteger(p)&&p>0&&Number.isInteger(size)&&size>=0&&p<=guest.length-size
+    return Number.isInteger(p)&&p>0&&Number.isInteger(size)&&size>=0&&p<=guest.byteLength-size
 }
 
 // StringFromGUID2 counts UTF-16 units including the terminator.
@@ -559,6 +569,48 @@ function coreGuidString(guest,src,out,capacity){
     }
     return id.length
 }
+
+// WIN32_FIND_DATAA/W on x86. Do not consume an entry on a failed copy.
+function coreFindData(view,out,wide,{name,attr,size,modified}){
+    const length=wide?592:320
+    if(!coreGuestRange(view,out,length))return 998
+    const encoded=wide?null:new TextEncoder().encode(name)
+    if((wide?name.length:encoded.length)>=260)return 206
+    if(!Number.isSafeInteger(size)||size<0)return 87
+    const record=new Uint8Array(view.buffer,view.byteOffset+out,length)
+    record.fill(0)
+    view.setUint32(out,attr,true)
+    if(Number.isSafeInteger(modified))view.setBigUint64(out+20,coreFileTime(modified),true)
+    view.setUint32(out+28,Math.floor(size/4294967296),true)
+    view.setUint32(out+32,size,true)
+    if(wide){
+        for(let i=0;i<name.length;i++)view.setUint16(out+44+i*2,name.charCodeAt(i),true)
+    }else record.set(encoded,44)
+    return 0
+}
+
+// Directory and full path queries count bytes (A) or UTF-16 units (W).
+function corePathResult(view,path,out,capacity,wide,part,error){
+    const encoded=wide?null:new TextEncoder().encode(path)
+    const n=wide?path.length:encoded.length,unit=wide?2:1
+    if(capacity<=n)return n+1
+    if(!coreGuestRange(view,out,(n+1)*unit)||part&&!coreGuestRange(view,part,4)){
+        error(998);return 0
+    }
+    if(wide){
+        for(let i=0;i<n;i++)view.setUint16(out+2*i,path.charCodeAt(i),true)
+        view.setUint16(out+2*n,0,true)
+    }else{
+        new Uint8Array(view.buffer,view.byteOffset+out,n).set(encoded)
+        view.setUint8(out+n,0)
+    }
+    if(part){
+        const start=wide?Math.max(path.lastIndexOf('/'),path.lastIndexOf('\\'))+1:
+            Math.max(encoded.lastIndexOf(47),encoded.lastIndexOf(92))+1
+        view.setUint32(part,start===n?0:out+start*unit,true)
+    }
+    return n
+}
 // End RecompCore
 import {localJoinArgs} from './transport.mjs'
 import {isFrameLimiter} from './timing.mjs'
@@ -570,7 +622,7 @@ import {internetJoinArgs} from './directory.mjs'
 import {offline} from './offline.mjs'
 import {bindingPoll,directInput,messages,virtualKey,asciiKey} from './input.mjs'
 import {graphics} from './d3d9.mjs'
-import {mount} from "./files.mjs"
+import {mount,fullPath} from "./files.mjs"
 const hex=x=>'0x'+(x>>>0).toString(16)
 // Read runtime/initializers.cpp's wasm32 records. Symbols may be imported
 // by ordinal and exported without a name.
@@ -1803,20 +1855,24 @@ export async function load(read,assets,options={}){
             }
             // No device when the optional Web Audio endpoint is disabled.
             n=2;value=0x88780078;break
-        case 'GetCurrentDirectoryW':{
-            const path='D:'+String.fromCharCode(92)+'BF2'
-            n=2;value=path.length
-            if(a>value)for(let i=0;i<=value;i++)view.setUint16(b+i*2,path.charCodeAt(i)||0,true)
-            else value++
+        case 'GetCurrentDirectoryW':case 'GetCurrentDirectoryA':{
+            const wide=s.endsWith('W')
+            n=2;value=corePathResult(view,wide?'D:\\BF2':'D:/BF2',b,a,wide,0,code=>put(teb+52,code))
             break
         }
         case 'CreateFileW':case 'CreateFileA':{
             const path=s.endsWith('W')?wideStr(a):str(a)
             trace.latest().push(path)
-            const file=fs.open(path,arg(4))
-            if(file){file.access=b;value=serial++;handles.set(value,file)}
-            else{value=-1;put(teb+52,2)}
-            n=7;break
+            n=7
+            const disposition=arg(4),exists=!!fs.stat(path)
+            if(disposition<1||disposition>5){value=-1;put(teb+52,87);break}
+            if(disposition===5&&!(b&0x50000002)){value=-1;put(teb+52,5);break}
+            const file=fs.open(path,disposition)
+            if(file){
+                file.access=b;value=serial++;handles.set(value,file)
+                if(exists&&(disposition===2||disposition===4))put(teb+52,183)
+            }else{value=-1;put(teb+52,exists?80:2)}
+            break
         }
         case 'GetFileType':value=handles.get(a)?.f?1:0;n=1;break
         case 'GetFileSize':case 'GetFileSizeEx':
@@ -1863,12 +1919,9 @@ export async function load(read,assets,options={}){
             n=2
             if(!first&&!Array.isArray(items)){put(teb+52,6);break}
             if(!items?.length){put(teb+52,first?2:18);value=first?-1:0;break}
-            const {name,attr,size,modified}=items.shift()
-            guest.fill(0,b,b+(wide?592:320));put(b,attr);put(b+32,size)
-            // WIN32_FIND_DATA.ftLastWriteTime counts 100 ns intervals since 1601.
-            if(modified)view.setBigUint64(b+20,coreFileTime(modified),true)
-            if(wide)for(let i=0;i<name.length;i++)view.setUint16(b+44+i*2,name.charCodeAt(i),true)
-            else guest.set(new TextEncoder().encode(name),b+44)
+            const error=coreFindData(view,b,wide,items[0])
+            if(error){put(teb+52,error);value=first?-1:0;break}
+            items.shift()
             if(first){value=serial++;handles.set(value,items)}else value=1
             break
         }
@@ -2020,13 +2073,10 @@ export async function load(read,assets,options={}){
             value=b;break
         }
         case 'GetFullPathNameA':{
-            const p=str(a)
-            const path=(p[1]===':'?p:'D:/BF2/'+p).replaceAll('/',String.fromCharCode(92))
-            n=4;value=path.length
-            if(value<b){
-                guest.set(new TextEncoder().encode(path+String.fromCharCode(0)),c)
-                if(d)put(d,c+path.lastIndexOf(String.fromCharCode(92))+1)
-            }else value++
+            n=4
+            if(!a||!str(a)){put(teb+52,87);break}
+            value=corePathResult(view,fullPath(str(a)).replaceAll('/',String.fromCharCode(92)),
+                c,b,false,d,code=>put(teb+52,code))
             break
         }
         case 'time':value=Math.floor(Date.now()/1000);if(a)put(a,value);break
@@ -2182,8 +2232,7 @@ export async function load(read,assets,options={}){
         case 'SystemParametersInfoA':n=4;put(teb+52,50);break
         case 'GetWindowsDirectoryA':case 'GetSystemDirectoryA':{
             const path=s==='GetWindowsDirectoryA'?'C:/WINDOWS':'C:/WINDOWS/system32'
-            value=path.length;n=2
-            if(value<b)guest.set(new TextEncoder().encode(path+String.fromCharCode(0)),a);else value++
+            n=2;value=corePathResult(view,path,a,b,false,0,code=>put(teb+52,code))
             break
         }
         case 'CreateDirectoryW':case 'CreateDirectoryA':
@@ -2220,11 +2269,6 @@ export async function load(read,assets,options={}){
         case 'SetUnhandledExceptionFilter':n=1;value=get(teb+0x204);put(teb+0x204,a);break
         case 'FindWindowA':n=2;break
         case 'IsDebuggerPresent':break
-        case 'GetCurrentDirectoryA':{
-            const dir='D:/BF2';value=dir.length;n=2
-            if(a<=value)value++;else guest.set(new TextEncoder().encode(dir+String.fromCharCode(0)),b)
-            break
-        }
         case 'GetSystemMetrics':{
             const v={0:1024,1:768,4:24,16:1024,17:744,80:1}
             value=v[a]||0;n=1;break
@@ -2278,9 +2322,9 @@ export async function load(read,assets,options={}){
         }
         case 'ReleaseSemaphore':{
             n=3
-            const h=handles.get(a),error=coreReleaseSemaphore(h,b)
+            const h=handles.get(a),error=coreReleaseSemaphore(h,b,c,view)
             if(error)put(teb+52,error)
-            else{if(c)put(c,h.count-b);value=1}
+            else value=1
             break
         }
         case 'FindClose':case 'CloseHandle':value=+coreCloseHandle(handles,a,s,flushFile);if(!value)put(teb+52,6);n=1;break
@@ -2759,6 +2803,7 @@ export function installationRegistry(bytes,{handles,next,str,put,get,guest,onRea
             const name=(base&&path?base+'\\':base)+(path?str(path).toLowerCase():'')
             if(name!==root&&name!==leaf)return 2
             if(!out)return 87
+            if(!coreGuestRange(guest,out,4))return 998
             const id=next()
             handles.set(id,{installationPath:name})
             put(out,id)
