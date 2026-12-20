@@ -20,7 +20,7 @@ function invoke(key,...args){
         assert(callback)
         const s=r[4]
         assert.equal(get(s),0xfff0010)
-        const result=callback(str(get(s+4)),get(s+8),get(s+12),get(s+16))
+        const result=callback(get(s+4)?str(get(s+4)):null,get(s+8),get(s+12),get(s+16))
         r[0]=result;r[8]=get(s);r[4]+=20;host()
     }
     assert.equal(r[8],ret,key)
@@ -107,6 +107,23 @@ assert.equal(input(0x800,q,q),0x80004002)
 assert.equal(input(0x800,p,q),0)
 assert(get(q)&&get(get(q))&&get(get(get(q))))
 const sound=(id,...args)=>invoke('dsound.dll!#'+id,...args)
+put(teb+52,77)
+assert.equal(sound(2,0,123),0x80070057)
+assert.equal(get(teb+52),77)
+for(const more of [0,1]){
+    const seen=[]
+    callback=(guid,name,driver,ctx)=>{
+        assert.equal(ctx,123)
+        seen.push([guid,str(name),str(driver)])
+        return more
+    }
+    assert.equal(sound(2,cb,123),0)
+    const expected=[[null,'Primary Sound Driver','']]
+    if(more)expected.push(['BF2-WebAudio-001','Web Audio','web-audio'])
+    assert.deepEqual(seen,expected)
+    assert.equal(get(teb+52),77)
+}
+callback=null
 for(const id of [1,6]){
     assert.equal(sound(id,0,bad,0),0x80070057)
     put(q,42)

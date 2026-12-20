@@ -1902,6 +1902,7 @@ export async function load(read,assets,options={}){
         case '_errno':value=teb+0x400;break
         case 2:
             if(dll.toLowerCase()!=='dsound.dll')throw Error(key)
+            if(!a){n=2;value=0x80070057;break}
             if(sound){
                 const done=()=>{r[0]=0;r[4]=sp+12;r[8]=ret}
                 callback(a,[0,device.primary,device.empty,b],more=>{
