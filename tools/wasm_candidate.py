@@ -1,5 +1,6 @@
 """Repair validated BF2 supplemental entry points in an isolated source tree."""
 import argparse
+from dataclasses import asdict
 import json
 import os
 from pathlib import Path
@@ -12,7 +13,7 @@ import tempfile
 from common import BASE, ROOT, module
 from lift import emit, kit, translator
 from chain import block, extra_entry, extra_table
-from recompcore.diagnostics import decode
+from recompcore.diagnostics import decode, record_fault
 from recompcore.pe import load_image
 from recompcore.release import digest
 
@@ -106,10 +107,17 @@ def main():
     mode.add_argument('--probe',type=Path)
     parser.add_argument('--module',default='BF2.exe',choices=BASE)
     parser.add_argument('--wasm-sha256')
+    parser.add_argument('--scenario',default='startup')
+    parser.add_argument('--step',type=int,default=0)
+    parser.add_argument('--seed',type=int,default=0)
+    parser.add_argument('--diagnostics',type=Path,help='deduplicated fault directory outside staging')
     parser.add_argument('--out',required=True,type=Path)
     parser.add_argument('--link',action='store_true')
     args = parser.parse_args()
     out = args.out.resolve()
+    fault = None
+    if args.diagnostics and args.diagnostics.resolve().is_relative_to(out):
+        parser.error('keep diagnostic evidence outside the candidate')
     if out.exists() or out.is_relative_to(SOURCE):
         parser.error('choose a new directory outside the source snapshot')
     target = FIXTURE
@@ -120,7 +128,9 @@ def main():
         record = json.loads(args.probe.read_text())['records'][-1]
         if record.get('reason')!='guest fault 6' or len(record.get('regs',[]))!=9:
             raise ValueError('expected an x86 missing-entry stop')
-        fault = decode(record,[mod],args.wasm_sha256,'probe',record['steps'])
+        fault = decode(record,[mod],args.wasm_sha256,args.scenario,args.step,args.seed)
+        if args.diagnostics:
+            record_fault(args.diagnostics,fault)
         if fault.category!='candidate':
             raise ValueError('not a missing entry in the requested image')
         target = fault.target
@@ -135,7 +145,11 @@ def main():
             return
         result = dict(entries=[f'{pc:08x}' for pc in entries],fixture=args.fixture,
                       original=args.wasm_sha256,status='pending-browser')
+        if fault:
+            result['observation']=asdict(fault)
         if args.link:
+            if args.probe and digest(ROOT/'build/web/bf2fx.wasm')!=fault.build:
+                raise ValueError('loaded Wasm changed while staging')
             env = os.environ.copy()
             if env.get('EMSDK'):
                 env['PATH'] = str(Path(env['EMSDK'])/'upstream/bin')+os.pathsep+env['PATH']
