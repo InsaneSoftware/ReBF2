@@ -16,7 +16,7 @@ async function resource(path){
 }
 const resolutions=process.env.BF2_RESOLUTIONS==='1'?[]:undefined
 const onResolve=resolutions&&((dll,api,found)=>resolutions.push({dll,api,found}))
-const vm=await load(resource,assets(),{d3dx,onResolve,entryDiagnostics:true,...(mode==='save'?{save:state=>writeFileSync(checkpoint,serialize(state))}:{})})
+const vm=await load(resource,assets(),{d3dx,onResolve,entryDiagnostics:true,resume:mode==="resume",...(mode==='save'?{save:state=>writeFileSync(checkpoint,serialize(state))}:{})})
 if(mode==="resume")await vm.resume(deserialize(await readFile(checkpoint)))
 else for(const n of process.argv.slice(2))if(!await vm.execute(n))break
 for(const record of vm.records){

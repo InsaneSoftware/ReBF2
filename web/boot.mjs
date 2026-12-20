@@ -1100,6 +1100,15 @@ export async function load(read,assets,options={}){
     // across repeated LoadLibrary calls and restored diagnostic snapshots.
     const exportLibraries=new Set()
     for(const name of symbols.keys())exportLibraries.add(name.slice(0,name.indexOf('!')))
+    const dynamicExports=[]
+    function bindPsapi(sym,pc=0xff00000+imports.size*16){
+        const key='psapi.dll!'+sym
+        if(!['GetProcessMemoryInfo','GetPerformanceInfo'].includes(sym)||symbols.has(key)||
+            pc!==0xff00000+imports.size*16||pc>=0xfff0000)throw Error('unexpected PSAPI binding')
+        exportLibraries.add('psapi.dll')
+        symbols.set(key,pc);imports.set(pc,['psapi.dll',sym])
+        dynamicExports.push([sym,pc])
+    }
     const librariesByHandle=new Map()
     function indexLibraryHandles(){
         librariesByHandle.clear()
@@ -1171,13 +1180,26 @@ export async function load(read,assets,options={}){
     let quantum=0
     const collections={live,bins,retired:pool.retired,handles,libs,classes,dirs,attached,used:fs.used,
         tlsSlots:tls.slots,apartments:apartments.threads,regions:processMemory.regions,heapBlocks:processMemory.blocks}
+    let restoredSteps=0
     function saveRoot(){
         if(attaching.length)throw Error('busy loader')
         options.save({cpu:cpuBytes,guest,profiles:fs.saveProfiles(),collections,
+            root:{dynamicExports,importCount:imports.size,steps:w.count()+restoredSteps,moduleEvents,
+                references,unloadedImages,profileAccess:fs.profileAccess},
             counters:[pool.top,focus,cursor,cursorCount,seed,active,serial],callbacks,records,trace:recent(),calls})
     }
     function resume(state){
         if(!state.collections.tlsSlots)throw Error('Recreate the diagnostic checkpoint with BF2_CHECKPOINT=save')
+        if(state.root){
+            const root=state.root
+            for(const [sym,pc] of root.dynamicExports)bindPsapi(sym,pc)
+            if(imports.size!==root.importCount)throw Error('checkpoint import table mismatch')
+            for(const [name,count] of root.references)references.set(name,count)
+            for(const [name,image] of root.unloadedImages)unloadedImages.set(name,image)
+            for(const item of root.profileAccess)fs.profileAccess.add(item)
+            moduleEvents.push(...root.moduleEvents)
+            restoredSteps=root.steps
+        }
         guest.set(state.guest);cpuBytes.set(state.cpu)
         if(imports.get(r[8])?.[1]!=='Direct3DCreate9')throw Error('checkpoint mismatch')
         for(const [name,target] of Object.entries(collections)){
@@ -1208,7 +1230,7 @@ export async function load(read,assets,options={}){
         for(const counter of clockCounters)total+=counter[0]
         return clockCounters.length?total:null
     }
-    const allowFast=w.bind_fast&&!options.save&&!globalThis.BF2_TRACE
+    const allowFast=w.bind_fast&&!options.save&&!options.resume&&!globalThis.BF2_TRACE
     function bindFast(pc,key,kind){
         const ptr=w.bind_fast((pc-0xff00000)>>>4,kind)
         if(ptr){
@@ -2314,10 +2336,7 @@ export async function load(read,assets,options={}){
             const sym=b<65536?b:str(b)
             trace.latest().push(lib,sym)
             if(lib==='psapi.dll'&&['GetProcessMemoryInfo','GetPerformanceInfo'].includes(sym)&&!symbols.has(lib+'!'+sym)){
-                const pc=0xff00000+imports.size*16
-                if(pc>=0xfff0000)throw Error('import capacity')
-                exportLibraries.add(lib)
-                symbols.set(lib+'!'+sym,pc);imports.set(pc,[lib,sym])
+                bindPsapi(sym)
             }
             value=symbols.get(lib+'!'+sym)||0
             if(!value)put(teb+52,127)
@@ -2749,7 +2768,7 @@ export async function load(read,assets,options={}){
             const limit=options.d3dx?(options.longRun?120000000000:12000000000):400000000
             const networkTurn=networkTurns()
             let networkCheck=w.count()+50000
-            const batch=!globalThis.BF2_TRACE&&!options.save&&w.run_quantum
+            const batch=!globalThis.BF2_TRACE&&!options.save&&!options.resume&&w.run_quantum
             while(w.count()<limit){
                 if(frameThreads)runStart=w.count()
                 const startRun=timed&&performance.now()
@@ -2852,7 +2871,7 @@ export async function load(read,assets,options={}){
                 }
             }
         }catch(e){reason=e.message}
-        const rec={name,reason:reason||'budget',steps:w.count(),last:hex(w.last()),regs:Array.from(r,hex),tail:recent()}
+        const rec={name,reason:reason||'budget',steps:w.count()+restoredSteps,last:hex(w.last()),regs:Array.from(r,hex),tail:recent()}
         if(reason==='exit')rec.exitCode=exitCode
         if(reason==='guest fault 6'){
             const target=r[8]>>>0
