@@ -1194,14 +1194,59 @@ function coreSetEndOfFile(file,fs,error){
 
 // Synchronous guest I/O. The mount owns the file position and storage limits.
 // Map only explicit host errors. Unexpected backend failures must stay visible.
-function coreTransfer(file,buffer,count,out,overlapped,write,{fs,guest,view,error}){
+// Overlay I/O completes inline. Keep the result in the guest OVERLAPPED so
+// callers can query multiple independent offsets without a host-side cache.
+function coreOverlappedResult(file,request,out,wait,view,error){
+    const fail=code=>{error(code);return 0}
+    if(!file?.f||file.stream)return fail(6)
+    if(!coreGuestRange(view,request,20)||!coreGuestRange(view,out,4))return fail(998)
+    const status=view.getUint32(request,true)
+    // This provider never queues work. A foreign pending request cannot be
+    // waited on by spinning the browser thread.
+    if(status===0x103)return fail(wait?50:996)
+    const bytes=view.getUint32(request+4,true)
+    view.setUint32(out,bytes,true)
+    if(status===0xc0000011)return fail(38)
+    return status===0?1:fail(87)
+}
+
+function coreTransfer(file,buffer,count,out,overlapped,write,context){
+    const {view,error,handles,notify}=context
     const fail=code=>{error(code);return 0}
     if(out){
         if(out<0||out+4>view.byteLength)return fail(998)
         view.setUint32(out,0,true)
     }
     if(!file?.f)return fail(6)
-    if(overlapped)return fail(50)
+    if(file.overlapped&&!overlapped)return fail(87)
+    if(overlapped){
+        if(!file.overlapped)return fail(50)
+        if(!coreGuestRange(view,overlapped,20))return fail(998)
+        const low=view.getUint32(overlapped+8,true),high=view.getUint32(overlapped+12,true)
+        const eventId=view.getUint32(overlapped+16,true)
+        const event=eventId?handles.get(eventId):null
+        if(eventId&&event?.kind!=='CreateEventA')return fail(6)
+        const append=write&&high===0xffffffff&&low===0xffffffff
+        if(!append&&high>0x1fffff)return fail(87)
+        const prior=file.pos
+        file.pos=append?file.f.size:high*0x100000000+low
+        view.setUint32(overlapped,0xc000000d,true) // invalidate an earlier completion
+        view.setUint32(overlapped+4,0,true)
+        try{
+            if(!coreDiskTransfer(file,buffer,count,overlapped+4,write,context))return 0
+        }finally{file.pos=prior}
+        const bytes=view.getUint32(overlapped+4,true)
+        const eof=!write&&count>0&&!bytes
+        view.setUint32(overlapped,eof?0xc0000011:0,true)
+        if(out)view.setUint32(out,bytes,true)
+        if(event){event.signaled=true;notify(event)}
+        return eof?fail(38):1
+    }
+    return coreDiskTransfer(file,buffer,count,out,write,context)
+}
+
+function coreDiskTransfer(file,buffer,count,out,write,{fs,guest,view,error}){
+    const fail=code=>{error(code);return 0}
     if(file.access!==undefined&&!(file.access&(write?0x50000006:0x90000001)))return fail(5)
     if(count&&(!buffer||buffer<0||buffer+count>guest.byteLength))return fail(998)
     if(!count)return 1
@@ -3418,6 +3463,7 @@ export async function load(read,assets,options={}){
             }
             const file=fs.open(path,disposition)
             if(file){
+                file.overlapped=!!(arg(5)&0x40000000)
                 file.access=b;file.share=c;value=serial++;handles.set(value,file)
                 if(exists&&(disposition===2||disposition===4))put(teb+52,183)
             }else{value=-1;put(teb+52,exists?80:2)}
@@ -3427,6 +3473,8 @@ export async function load(read,assets,options={}){
         case 'GetFileSize':case 'GetFileSizeEx':
             value=coreFileSize(handles.get(a),b,s==='GetFileSizeEx',view,code=>put(teb+52,code))
             n=2;break
+        case 'GetOverlappedResult':
+            n=4;value=coreOverlappedResult(handles.get(a),b,c,d,view,code=>put(teb+52,code));break
         case 'ReadFile':case 'WriteFile':{
             if(s==='WriteFile'&&handles.get(a)?.kind==='console'){
                 n=5;value=terminal.write(a,b,c,d,arg(4));break
@@ -3434,7 +3482,7 @@ export async function load(read,assets,options={}){
             if(options.coreFileIO!==false){
                 n=5
                 value=coreTransfer(handles.get(a),b,c,d,arg(4),s==='WriteFile',
-                    {fs,guest,view,error:code=>put(teb+52,code)})
+                    {fs,guest,view,handles,notify:h=>threads.notify(h),error:code=>put(teb+52,code)})
                 break
             }
             if(arg(4))throw Error('overlapped IO')
