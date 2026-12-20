@@ -132,4 +132,55 @@ if(process.argv.includes('--png')){
     }
     imageInfo(png.length,[1,1,1,1,51,3,3])
 }
+for(const [name,src,hr,diagnostic] of [
+    ['AssembleShader','vs.1.1\nmov oPos, v0\n',0],
+    ['AssembleShader','vs.1.1\ninvalid\n',0x88760b59,'(2): error X2000'],
+    ['CreateEffectCompiler','float4 tint; technique T { pass P {} }',0],
+    ['CreateEffectCompiler','float4 bad = ;',0x80004005,'(1): error X3000']
+]){
+    guest.set(Buffer.from(src+'\0'),p)
+    put(out,0);put(out+4,0)
+    assert.equal(call(name,p,src.length,0,0,0,out,out+4),hr)
+    assert.equal(get(hr?out:out+4),0)
+    const obj=get(hr?out+4:out)
+    assert(obj)
+    if(!hr&&name==='CreateEffectCompiler'){
+        assert.equal(method(obj,3,tmp),0)
+        assert.deepEqual([4,8,12].map(i=>get(tmp+i)),[1,1,0]) // parameters, techniques, functions
+    }else{
+        const data=method(obj,3),size=method(obj,4)
+        assert(data&&size&&data+size<=guest.length)
+        if(hr){
+            assert.equal(guest[data+size-1],0)
+            assert(Buffer.from(guest.subarray(data,data+size)).toString().includes(diagnostic))
+        }else{
+            assert.equal(size,20)
+            assert.deepEqual([0,4,8,12,16].map(i=>get(data+i)),[0xfffe0101,1,0xc00f0000,0x90e40000,0xffff])
+        }
+    }
+    release(obj)
+}
+// Missing device, mesh, surface or texture. No renderer or host files.
+const one=bits(1)
+guest.set(Buffer.from('fixture.bmp\0'),p)
+for(const [name,args] of Object.entries({
+    ComputeNormals:[0,0],ConvertMeshSubsetToSingleStrip:[0,0,0,out,out+4],
+    CreateBox:[0,one,one,one,out,out+4],CreateCylinder:[0,one,one,one,8,2,out,out+4],
+    CreateFontA:[0,16,8,400,1,0,1,0,0,0,p,out],
+    CreateLine:[0,out],CreateMesh:[1,3,0,0,0,out],CreateMeshFVF:[1,3,0,2,0,out],
+    CreatePolygon:[0,one,6,out,out+4],CreateRenderToSurface:[0,8,8,21,0,0,out],
+    CreateSphere:[0,one,8,8,out,out+4],CreateTexture:[0,8,8,1,0,21,1,out],
+    CreateTextureFromFileExA:[0,p,8,8,1,0,21,1,1,1,0,0,0,out],
+    CreateTextureFromFileInMemory:[0,p,11,out],CreateTorus:[0,one,bits(2),8,8,out,out+4],
+    DisassembleEffect:[0,0,out],FillTexture:[0,0,0],FilterTexture:[0,0,0,1],
+    GetImageInfoFromFileA:[0,out],LoadSurfaceFromMemory:[0,0,0,p,21,4,0,0,1,0],
+    SaveSurfaceToFileA:[p,0,0,0,0],SaveTextureToFileA:[p,0,0,0]
+})){
+    put(out,0xdeadbeef);put(out+4,0xdeadbeef)
+    const hr=name==='CreateTextureFromFileExA'?0x88760b59:0x8876086c
+    assert.equal(call(name,...args),hr,name)
+    const expected=0xdeadbeef
+    assert.equal(get(out),expected,name)
+    assert.equal(get(out+4),expected,name)
+}
 console.log(JSON.stringify(report()))

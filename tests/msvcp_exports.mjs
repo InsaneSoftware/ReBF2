@@ -218,7 +218,9 @@ for(const kind of ['','i']){
         const read=(name,params,...args)=>member(p,'?'+name+'@'+input+params,...args)
         assert.equal(read('_Ipfx','QAE_N_N@Z',1)&255,1)
         assert.equal(read('peek','QAEHXZ'),32)
-        assert.equal(cdecl('?ws@std@@YAAAV?$basic_istream@'+traits+'@1@AAV21@@Z',p),p)
+        const ws='?ws@std@@YAAAV?$basic_istream@'+traits+'@1@AAV21@@Z'
+        assert.equal(member(p,'??5'+input+'QAEAAV01@P6AAAV01@AAV01@@Z@Z',addr(ws)),p)
+        assert.equal(cdecl(ws,p),p)
         assert.equal(read('get','QAEHXZ'),65)
         assert.equal(read('putback','QAEAAV12@D@Z',65),p)
         assert.equal(read('get','QAEAAV12@AAD@Z',tmp),p)
@@ -260,5 +262,69 @@ for(const [type,source,expected] of [
     assert.equal(guest[tmp+({N:8,G:2,_N:1}[type]??4)],0xaa)
     finish('i')
     member(out,'??1'+string+'std@@QAE@XZ')
+}
+function addr(name){return image.base+image.exports.find(([,symbol])=>symbol===name)[0]}
+const wideName=name=>name.replaceAll('@D@','@G@').replaceAll('DU?','GU?')
+const ios=ptr=>ptr+get(get(ptr)+4)
+for(const wide of [false,true]){
+    guest.fill(0,p,p+256)
+    if(wide){
+        guest.set(Buffer.from('  AΩ\0','utf16le'),tmp)
+        assert.equal(member(out,wideName('??0'+string+'std@@QAE@PBG@Z'),tmp),out)
+        assert.equal(member(p,wideName('??0'+stream('')+'QAE@ABV'+string+'1@H@Z'),out,3,1),p)
+    }else start('o',2)
+    const base=ios(p)
+    assert.equal(base-p,wide?84:76)
+    const state=()=>auxiliary(base,'?rdstate@ios_base@std@@QBEHXZ')
+    assert.equal(state(),0)
+    member(base,'?clear@ios_base@std@@QAEXH_N@Z',2,0)
+    assert.equal(state(),2)
+    member(base,'?clear@ios_base@std@@QAEXH_N@Z',0,0)
+    assert.equal(state(),0)
+    const widen='?widen@?$basic_ios@'+traits+'@std@@QBEDD@Z'
+    assert.equal(member(base,wide?wideName(widen).replace('QBEDD','QBEGD'):widen,65)&(wide?65535:255),65)
+    assert.equal(member(base,'?getloc@ios_base@std@@QBE?AVlocale@2@XZ',m),m)
+    assert(get(m))
+    const ctype='?$ctype@'+(wide?'G':'D')+'@std@@'
+    const category='?_Getcat@'+ctype+'SAIPAPBVfacet@locale@2@@Z'
+    assert.equal(cdecl(category,0),2)
+    put(tmp,0)
+    assert.equal(cdecl(category,tmp),2)
+    const facet=get(tmp)
+    assert(facet)
+    assert.equal(cdecl(category,tmp),2)
+    assert.equal(get(tmp),facet)
+    const id=get(addr('?id@'+ctype+'2V0locale@2@A'))
+    assert.equal(id,wide?2:1)
+    assert.equal(member(m,'?_Getfacet@locale@std@@QBEPBVfacet@12@I@Z',id),0)
+    if(wide){
+        const is=(mask,c)=>member(facet,'?is@'+ctype+'QBE_NFG@Z',mask,c.charCodeAt(0))&255
+        assert.equal(is(1,'A'),1)
+        assert.equal(is(1,'a'),0)
+        assert.equal(is(4,'0'),1)
+        assert.equal(is(4,'A'),0)
+    }
+    member(facet,'?_Incref@facet@locale@std@@QAEXXZ')
+    const unref=()=>auxiliary(facet,'?_Decref@facet@locale@std@@QAEPAV123@XZ')
+    assert.equal(get(facet+4),1)
+    assert.equal(unref(),facet)
+    assert.equal(get(facet+4),0)
+    run('facet deleting destructor',get(get(facet)),[1],facet,'thiscall')
+    member(m,'??1locale@std@@QAE@XZ')
+    if(wide){
+        assert.equal(member(p,wideName('?_Ipfx@'+input+'QAE_N_N@Z'),0)&255,1)
+        assert.equal(auxiliary(p,wideName('?peek@'+input+'QAEGXZ'))&65535,65)
+        const os=p+8
+        assert.equal(ios(os),base)
+        member(os,wideName('?_Osfx@'+output+'QAEXXZ'))
+        assert.equal(member(os,wideName('?flush@'+output+'QAEAAV12@XZ')),os)
+        member(p,wideName('??_D'+stream('')+'QAEXXZ'))
+        member(out,wideName('??1'+string+'std@@QAE@XZ'))
+    }else{
+        const endl=addr('?endl@std@@YAAAV?$basic_ostream@'+traits+'@1@AAV21@@Z')
+        assert.equal(member(p,'??6'+output+'QAEAAV01@P6AAAV01@AAV01@@Z@Z',endl),p)
+        contents('o','\n')
+        finish('o')
+    }
 }
 console.log(JSON.stringify(report()))
