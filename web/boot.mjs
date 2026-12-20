@@ -893,6 +893,10 @@ export function guestHeap(capacity,save=false){
             else recycle(lo,hi-lo)
         }
     }
+    // Commit the arena transition only when the allocation succeeds.
+    function allocationBase(n){
+        return heap<0x10000000&&n>0xe000000-heap?0x10000000:heap
+    }
     function alloc(n){
         // Bound the integer fast path before rounding, including calloc
         // products that could wrap back to a valid small allocation.
@@ -904,22 +908,22 @@ export function guestHeap(capacity,save=false){
             return a
         }
         // Preserve the original stack, synthetic DLLs, TEB and import page.
-        if(heap<0x10000000&&n>0xe000000-heap)heap=0x10000000
-        if(n>capacity-heap){
+        let a=allocationBase(n)
+        if(n>capacity-a){
             if(!Number.isSafeInteger(n)||n>capacity)throw Error('heap exhausted '+n)
             for(const [ptr,size] of retired)recycle(ptr,size)
             retired.clear()
             const block=splitFree(n)
             if(block)return block
             coalesce()
-            if(n>capacity-heap){
+            a=allocationBase(n)
+            if(n>capacity-a){
                 const merged=splitFree(n)
                 if(merged)return merged
                 throw Error('heap exhausted '+n)
             }
         }
-        const a=heap
-        heap+=n
+        heap=a+n
         live.set(a,n)
         return a
     }

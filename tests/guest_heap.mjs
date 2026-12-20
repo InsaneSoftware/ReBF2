@@ -118,6 +118,21 @@ for(const save of [false,true]){
     assert.equal(vm.alloc(16),last+32)
 }
 
+for(const save of [false,true]){
+    const vm=guestHeap(0x10001000,save)
+    const base=vm.top
+    for(const n of [0xffffffff,0x6000000]){
+        assert.throws(()=>vm.alloc(n),/heap exhausted/)
+        assert.equal(vm.top,base)
+    }
+    assert.equal(vm.alloc(16),base)
+    const tail=vm.alloc(0xe000000-vm.top)
+    vm.release(tail)
+    assert.throws(()=>vm.alloc(0x6000000),/heap exhausted/)
+    assert.equal(vm.alloc(32),tail)
+    assert.equal(vm.live.get(base),16)
+}
+
 const tiny=guestHeap(0x10001000)
 tiny.alloc(80*1024*1024)
 const first=tiny.alloc(16),second=tiny.alloc(32)
