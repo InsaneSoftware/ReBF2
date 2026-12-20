@@ -22,7 +22,7 @@ function invoke(dll,name,args,fp){
     put(sp,jump?cmp:ret)
     args.forEach((v,i)=>put(sp+4+4*i,v))
     for(const i of [3,5,6,7])r[i]=(jump?0x1230:0xabc0)+i
-    put(errno,0)
+    put(errno,name==='perror'?13:0)
     put(teb+52,91)
     if(fp){w.push_float(123);for(const x of fp.inputs??[])w.push_float(x)}
     host()
@@ -702,6 +702,19 @@ const timeText=crt('ctime',a)
 assert.equal(str(timeText),'Wed Dec 31 16:00:00 1969\n')
 assert.equal(crt('gmtime',a),tm)
 assert.deepEqual(calendar(),[0,0,0,1,0,70,4,0,0])
+{
+    const saved=console.error,trace=globalThis.BF2_TRACE,lines=[]
+    try{
+        console.error=(...args)=>lines.push(args)
+        globalThis.BF2_TRACE=true
+        text(c,'audio');crt('perror',c)
+        assert.equal(get(errno),13)
+        text(c,'');crt('perror',c)
+        crt('perror',0)
+        assert.equal(get(errno),13)
+    }finally{console.error=saved;globalThis.BF2_TRACE=trace}
+    assert.deepEqual(lines,[['stdio','audio: Permission denied\n'],['stdio','Permission denied\n'],['stdio','Permission denied\n']])
+}
 const errText=crt('strerror',2)
 assert.equal(str(errText),'No such file or directory')
 assert.equal(crt('strerror',0xffffffff),errText)
@@ -880,5 +893,44 @@ assert.equal(get(errno),22)
     assert.throws(()=>old('longjmp',a,1),/unsupported longjmp unwind/)
     put(a+24,get(teb));put(a+16,0)
     assert.throws(()=>old('longjmp',a,1),/invalid longjmp stack/)
+}
+for(const isWide of [false,true]){
+    const suffix=isWide?'W':'A',width=isWide?2:1
+    const store=(ptr,v)=>guest.set(Buffer.from(v+'\0',isWide?'utf16le':'latin1'),ptr)
+    const unit=p=>isWide?view.getUint16(p,true):guest[p]
+    const cmp=(flags,n,m,cp=1252)=>crt('__crtCompareString'+suffix,1033,flags,a,n,b,m,cp)
+    const map=(flags,n,ptr,cap,cp=1252)=>crt('__crtLCMapString'+suffix,1033,flags,a,n,ptr,cap,cp,...(isWide?[]:[1]))
+    store(a,'éa');store(b,'ÉA')
+    assert.equal(cmp(0,-1,-1),1)
+    assert.equal(cmp(1,-1,-1),2)
+    assert.equal(cmp(1,2,1),3)
+    assert.equal(cmp(1,4,4),2)
+    assert.equal(cmp(1,1,1,932),0)
+    assert.equal(cmp(1,-2,1),0)
+    put(c,0xdeadbeef)
+    assert.equal(map(0x200,-1,0,0),3)
+    assert.equal(map(0x200,-1,c,2),0)
+    assert.equal(map(0x400,-1,c,8),0)
+    assert.equal(map(0x100,-1,guest.length-1,8),0)
+    assert.equal(map(0x200,2,a+width,8),0)
+    assert.equal(get(c),0xdeadbeef)
+    assert.equal(map(0x200,-1,c,3),3)
+    assert.deepEqual([unit(c),unit(c+width),unit(c+2*width)],[201,65,0])
+    assert.equal(map(0x200,2,a,2,0),2)
+    assert.deepEqual([unit(a),unit(a+width)],[201,65])
+    assert.equal(map(0x100,-1,a,3),3)
+    assert.deepEqual([unit(a),unit(a+width)],[233,97])
+}
+{
+    const type=(src,n,out)=>crt('__crtGetStringTypeW',1,src,n,out,1252,1033)
+    wide(a,'Az7')
+    put(c+8,123)
+    assert.equal(type(a,-1,c),1)
+    assert.deepEqual([0,2,4,6].map(i=>view.getUint16(c+i,true)&0x127),[257,258,4,32])
+    assert.equal(get(c+8),123)
+    assert.equal(type(a,3,a),0)
+    assert.equal(type(a,3,guest.length-5),0)
+    assert.equal(type(guest.length-1,-1,c),0)
+    assert.equal(type(a,0,c),0)
 }
 console.log(JSON.stringify({wasm:build,counts,words,trace:digest(JSON.stringify(rows))}))

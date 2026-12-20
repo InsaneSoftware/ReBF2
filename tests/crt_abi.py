@@ -56,4 +56,41 @@ if (load.mnemonic!='mov' or load.op_str.split(',')[0]!='eax' or load.operands[1]
     raise ValueError('unexpected commit mode accessor')
 words={delete:inputs('free'),mode:0,'__set_app_type':inputs('__set_app_type',X86_REG_ESP),
        '__dllonexit':inputs('__dllonexit'),'__getmainargs':inputs('__getmainargs')}
-print(json.dumps(dict(runtime=digest(data),words=words)))
+# Compare guest English error text to the locked VC71 table, including
+# the fallback entry immediately following the valid errno range.
+count=pe.get_dword_at_rva(exports['_sys_nerr'])
+if count!=43:
+    raise ValueError('unexpected VC71 errno range')
+messages=[]
+for index in range(count+1):
+    ptr=pe.get_dword_at_rva(exports['_sys_errlist']+4*index)
+    messages.append(pe.get_string_at_rva(ptr-pe.OPTIONAL_HEADER.ImageBase,64))
+# Check each direct call to a VC71 NLS import thunk. The two type queries
+# move a result before restoring ESP. All other callers pop immediately.
+caller=module('msvcp71.dll').read_bytes()
+image=pefile.PE(data=caller)
+nls={}
+for lib in image.DIRECTORY_ENTRY_IMPORT:
+    if lib.dll.lower()!=b'msvcr71.dll':continue
+    for entry in lib.imports:
+        name=(entry.name or b'').decode()
+        if not name.startswith('__crt'):continue
+        thunk=b'\xff\x25'+entry.address.to_bytes(4,'little')
+        code,=[s.get_data() for s in image.sections if s.IMAGE_SCN_MEM_EXECUTE and thunk in s.get_data()]
+        if code.count(thunk)!=1:raise ValueError(name)
+        target=code.index(thunk)
+        widths=[]
+        pos=code.find(b'\xe8')
+        while pos>=0:
+            end=pos+5
+            if end+int.from_bytes(code[pos+1:end],'little',signed=True)==target:
+                ops=iter(decoder.disasm(code[end:end+12],end))
+                ins=next(ops)
+                if ins.mnemonic in ('mov','movsx'):ins=next(ops)
+                if ins.bytes[:2]!=b'\x83\xc4' or ins.bytes[2]%4:raise ValueError(name)
+                widths.append(ins.bytes[2]//4)
+            pos=code.find(b'\xe8',pos+1)
+        if len(set(widths))!=1:raise ValueError(name)
+        nls[name]=[widths[0],len(widths)]
+print(json.dumps(dict(runtime=digest(data),words=words,errors=digest(b'\0'.join(messages)),
+                      caller=digest(caller),nls=nls)))

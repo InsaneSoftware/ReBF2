@@ -1,11 +1,13 @@
 // Check the linked IATs and their live guest data. No startup or filesystem.
 import assert from 'node:assert/strict'
 import {moduleTable} from '../web/boot.mjs'
-import {dispatcher} from './guest_dispatch.mjs'
+import {dispatcher,digest} from './guest_dispatch.mjs'
 
-const {w,r,guest,put,get,host,teb,live,symbols,build}=await dispatcher()
+const {w,r,guest,put,get,host,teb,live,symbols,build}=await dispatcher({guestEnvironment:{TZ:'IST-5:30'}})
 const vc='msvcr71.dll!',legacy='msvcrt.dll!'
 const entries=new Map([['_acmdln',4],['_iob',640],['_adjust_fdiv',4]].map(([s,n])=>[vc+s,n]))
+for(const [name,size] of [['_timezone',4],['_daylight',4],['_tzname',8],['_sys_nerr',4],['_sys_errlist',44*4]])
+    entries.set(vc+name,size)
 entries.set(legacy+'_adjust_fdiv',4)
 const sites={}
 for(const [owner,m] of Object.entries(moduleTable(w))){
@@ -70,4 +72,24 @@ for(const p of [streams+1,streams+63,streams+96]){
     assert.equal(invoke(vc+'_fileno',p),0xffffffff)
     assert.equal(get(teb+0x400),9)
 }
-console.log(JSON.stringify({wasm:build,sites}))
+const slot=name=>symbols.get(vc+name)
+const string=p=>Buffer.from(guest.subarray(p,guest.indexOf(0,p))).toString()
+const names=slot('_tzname'),standard=get(names),daylight=get(names+4)
+assert.deepEqual([get(slot('_timezone'))|0,get(slot('_daylight')),string(standard),string(daylight)],[-19800,0,'IST',''])
+guest.set(Buffer.from('TZ\0'),0x3010)
+const tz=invoke(vc+'getenv',0x3010)
+assert.equal(string(tz),'IST-5:30')
+guest.set(Buffer.from('PST8\0'),tz)
+assert.equal(string(standard),'IST')
+invoke(vc+'_tzset')
+assert.deepEqual([get(slot('_timezone')),get(names),get(names+4),string(standard)],[28800,standard,daylight,'PST'])
+assert.equal(get(slot('_sys_nerr')),43)
+const messages=Array.from({length:44},(_,i)=>{
+    const p=get(slot('_sys_errlist')+4*i)
+    assert(p && p<guest.length && guest.indexOf(0,p)-p<64)
+    const result=string(p)
+    assert(result && result===string(invoke(vc+'strerror',i)))
+    return result
+})
+assert.equal(string(invoke(vc+'strerror',0xffffffff)),messages[43])
+console.log(JSON.stringify({wasm:build,sites,errors:digest(messages.join('\0'))}))

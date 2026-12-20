@@ -82,17 +82,75 @@ function coreCompareEnglish(guest,page,locale,flags,a,na,b,nb,error){
     na=length(a,na);nb=length(b,nb)
     if(na<0||nb<0)return fail(87)
     const decode=x=>x<128?x:page.charCodeAt(x-128)
+    return coreCompareUnits(i=>decode(guest[a+i]),na,j=>decode(guest[b+j]),nb,flags)
+}
+
+function coreCompareUnits(left,na,right,nb,flags){
     const fold=x=>String.fromCharCode(x).toLowerCase().charCodeAt(0)
     let i=0,j=0,secondary=2
     for(;;){
         let x=0,y=0
-        while(i<na&&!x)x=decode(guest[a+i++])
-        while(j<nb&&!y)y=decode(guest[b+j++])
+        while(i<na&&!x)x=left(i++)
+        while(j<nb&&!y)y=right(j++)
         if(!x||!y)return x?3:y?1:secondary
         const u=fold(x),v=fold(y)
         if(u!==v)return u<v?1:3
         if(!(flags&1)&&x!==y&&secondary===2)secondary=x===u?1:y===v?3:x<y?1:3
     }
+}
+
+// VC71 wrappers truncate positive counts at the first NUL. A terminated
+// mapping includes its NUL in both the required and written character count.
+function coreCrtLocale(view,page,ctype){
+    const valid=(p,n,width)=>p>0&&n>=0&&n<=Math.floor((view.byteLength-p)/width)
+    function length(p,n,width,include){
+        n|=0
+        if(n < -1 || !valid(p,0,width))return -1
+        const limit=Math.floor((view.byteLength-p)/width)
+        for(let i=0;i<(n<0?limit:Math.min(n,limit));i++){
+            if(!(width===1?view.getUint8(p+i):view.getUint16(p+2*i,true)))return i+Number(include)
+        }
+        return n>=0&&n<=limit?n:-1
+    }
+    function read(p,i,width){
+        if(width===2)return view.getUint16(p+2*i,true)
+        const x=view.getUint8(p+i)
+        return x<128?x:page.charCodeAt(x-128)
+    }
+    function compare(width,locale,flags,a,na,b,nb,cp){
+        if(!coreEnglish(locale)||flags&~0x1001||cp&&cp!==1252)return 0
+        na=length(a,na,width,false)
+        nb=length(b,nb,width,false)
+        if(na<0||nb<0)return 0
+        return coreCompareUnits(i=>read(a,i,width),na,i=>read(b,i,width),nb,flags)
+    }
+    function map(width,locale,flags,src,count,dst,cap,cp){
+        if(!coreEnglish(locale)||cp&&cp!==1252||![0x100,0x200].includes(flags)||(cap|0)<0)return 0
+        const n=length(src,count,width,true)
+        if(n<=0)return 0
+        if(!cap)return n
+        if(cap<n||!valid(dst,n,width))return 0
+        if(src!==dst&&Math.abs(src-dst)<n*width)return 0
+        for(let i=0;i<n;i++){
+            const old=read(src,i,width),s=String.fromCharCode(old)
+            const t=flags===0x100?s.toLowerCase():s.toUpperCase()
+            const code=t.length===1?t.charCodeAt(0):old
+            if(width===2)view.setUint16(dst+2*i,code,true)
+            else{
+                const idx=page.indexOf(String.fromCharCode(code))
+                view.setUint8(dst+i,code<128?code:idx<0?view.getUint8(src+i):128+idx)
+            }
+        }
+        return n
+    }
+    function type(kind,src,count,dst){
+        if(kind!==1)return 0
+        const n=(count|0)===-1?length(src,count,2,true):count|0
+        if(n<=0||!valid(src,n,2)||!valid(dst,n,2)||Math.abs(src-dst)<n*2)return 0
+        for(let i=0;i<n;i++)view.setUint16(dst+2*i,ctype(view.getUint16(src+2*i,true)),true)
+        return 1
+    }
+    return {compare,map,type}
 }
 // End RecompCore
 // RecompCore: pe_resources
@@ -733,15 +791,58 @@ function coreStrftime(guest,out,capacity,format,fields,errno){
 function coreCrtErrorText(code){
     return ({0:'No error',1:'Operation not permitted',2:'No such file or directory',3:'No such process',
         4:'Interrupted function call',5:'Input/output error',6:'No such device or address',
-        7:'Argument list too long',8:'Exec format error',9:'Bad file descriptor',10:'No child processes',
+        7:'Arg list too long',8:'Exec format error',9:'Bad file descriptor',10:'No child processes',
         11:'Resource temporarily unavailable',12:'Not enough space',13:'Permission denied',14:'Bad address',
-        16:'Device or resource busy',17:'File exists',18:'Improper link',19:'No such device',20:'Not a directory',
+        16:'Resource device',17:'File exists',18:'Improper link',19:'No such device',20:'Not a directory',
         21:'Is a directory',22:'Invalid argument',23:'Too many open files in system',24:'Too many open files',
         25:'Inappropriate I/O control operation',27:'File too large',28:'No space left on device',
         29:'Invalid seek',30:'Read-only file system',31:'Too many links',32:'Broken pipe',
-        33:'Domain error',34:'Result too large',36:'Resource deadlock avoided',38:'File name too long',
+        33:'Domain error',34:'Result too large',36:'Resource deadlock avoided',38:'Filename too long',
         39:'No locks available',40:'Function not implemented',41:'Directory not empty',
         42:'Illegal byte sequence'}[code]??'Unknown error')
+}
+
+// VC71 data exports are addresses of guest objects, never import trampolines.
+// Keep the two zone buffers stable when the guest refreshes TZ.
+function coreCrtGlobals(guest,base,put){
+    if(!Number.isInteger(base)||base<=0||base%4||base>guest.length-2048)
+        throw Error('invalid CRT data area')
+    const count=43,names=base+32,list=names+128
+    const slots={_timezone:base,_daylight:base+4,_tzname:base+8,_sys_nerr:base+16,_sys_errlist:list}
+    put(slots._sys_nerr,count)
+    const encoder=new TextEncoder()
+    let next=list+4*(count+1)
+    for(let i=0;i<=count;i++){
+        const bytes=encoder.encode(coreCrtErrorText(i)+'\0')
+        if(next+bytes.length>base+2048)throw Error('CRT error table overflow')
+        put(list+4*i,next)
+        guest.set(bytes,next)
+        next+=bytes.length
+    }
+    function update(tz,year=new Date().getFullYear()){
+        const fixed=coreZoneOffset(tz)
+        let standard=tz.slice(0,3),summer='',offset=fixed
+        if(fixed==null){
+            // Same January/July approximation used by coreLocalCalendar.
+            const dates=[new Date(year,0,1),new Date(year,6,1)]
+            dates.sort((a,b)=>b.getTimezoneOffset()-a.getTimezoneOffset())
+            offset=dates[0].getTimezoneOffset()*60
+            const format=new Intl.DateTimeFormat('en-US',{timeZoneName:'short'})
+            const name=date=>format.formatToParts(date).find(p=>p.type==='timeZoneName').value
+            standard=name(dates[0])
+            if(dates[1].getTimezoneOffset()*60!==offset)summer=name(dates[1])
+        }
+        put(slots._timezone,offset)
+        put(slots._daylight,+!!summer)
+        for(const [i,label] of [standard,summer].entries()){
+            const ptr=names+64*i
+            guest.fill(0,ptr,ptr+64)
+            guest.set(encoder.encode(label).subarray(0,63),ptr)
+            put(slots._tzname+i*4,ptr)
+        }
+        return fixed
+    }
+    return {slots,update}
 }
 // End RecompCore
 // RecompCore: win32
@@ -2509,6 +2610,7 @@ export async function load(read,assets,options={}){
         const bytes=new TextEncoder().encode(s+'\0'),a=alloc(bytes.length)
         guest.set(bytes,a);return a
     }
+    const crtLocale=coreCrtLocale(view,coreSingleBytePages[1252],ctype1)
     const formatGuest=formatter(guest,view,get,str)
     function str(a){
         const z=guest.indexOf(0,a)
@@ -2525,11 +2627,6 @@ export async function load(read,assets,options={}){
     const {envp,lookup:environment}=coreEnvironment(options.guestEnvironment,alloc,text,put)
     const variable=name=>{const p=environment(name);return p?str(p):undefined}
     const fmode=alloc(4),commode=alloc(4)
-    function zone(){
-        const tz=environment('TZ')
-        return tz?coreZoneOffset(str(tz)):null
-    }
-    let west=zone()
     args.forEach((s,i)=>put(argv+4*i,text(s)))
     put(argv+4*args.length,0)
     // One flag per CRT, shared only by importers of the same DLL.
@@ -2543,11 +2640,22 @@ export async function load(read,assets,options={}){
         put(stream+16,fd)
     }
     put(data._acmdln,cmd)
+    // threads.mjs swaps the first 16 KiB of the TEB reservation.
+    // CRT data must stay process-wide and outside the allocation arenas.
+    const teb=0xfe00000
+    const globals=coreCrtGlobals(guest,teb+0x4000,put)
+    Object.assign(data,globals.slots)
+    const zone=()=>globals.update(variable('TZ')??'')
+    let west=zone()
     for(const m of Object.values(modules))for(const [off,dll,s] of m.imports){
         const key=dll.toLowerCase()+'!'+s
         if(!symbols.has(key)){
             if(lookup.has(dll.toLowerCase()))throw Error('missing export '+key)
-            if(dll.toLowerCase()==='msvcr71.dll'&&Object.hasOwn(data,s))symbols.set(key,data[s])
+            if(dll.toLowerCase()==='msvcr71.dll'&&Object.hasOwn(data,s)){
+                symbols.set(key,data[s])
+                // Retire the old callable slots without renumbering later imports.
+                if(Object.hasOwn(globals.slots,s))imports.set(0xff00000+imports.size*16,[dll,null])
+            }
             else if(key==='msvcrt.dll!_adjust_fdiv')symbols.set(key,data._adjust_fdiv+4)
             else {
                 const pc=0xff00000+imports.size*16
@@ -2585,7 +2693,6 @@ export async function load(read,assets,options={}){
         for(const [name,base] of libs)librariesByHandle.set(base,name)
     }
     indexLibraryHandles()
-    const teb=0xfe00000
     const protection=sessionProtection({guest,get,put,alloc,release,teb})
     put(teb,0xffffffff);put(teb+4,0xf000000);put(teb+8,0xe800000);put(teb+24,teb)
     const dirs=new Set(['c:','c:/windows','c:/windows/temp','d:','d:/bf2','c:/documents and settings','c:/documents and settings/player','c:/documents and settings/player/my documents'])
@@ -2678,7 +2785,7 @@ export async function load(read,assets,options={}){
     function saveRoot(){
         if(attaching.length)throw Error('busy loader')
         options.save({cpu:cpuBytes,guest,profiles:fs.saveProfiles(),collections,
-            root:{dynamicExports,importCount:imports.size,steps:w.count()+restoredSteps,moduleEvents,
+            root:{dynamicExports,crtGlobals:true,west,importCount:imports.size,steps:w.count()+restoredSteps,moduleEvents,
                 references,unloadedImages,profileAccess:fs.profileAccess},
             counters:[pool.top,focus,cursor,cursorCount,seed,active,serial],callbacks,records,trace:recent(),calls})
     }
@@ -2695,6 +2802,15 @@ export async function load(read,assets,options={}){
             restoredSteps=root.steps
         }
         guest.set(state.guest);cpuBytes.set(state.cpu)
+        if(state.root?.crtGlobals)west=state.root.west
+        else{
+            // Old diagnostic roots stored callable placeholders in these IATs.
+            coreCrtGlobals(guest,teb+0x4000,put)
+            west=zone()
+            for(const m of Object.values(modules))for(const [off,dll,s] of m.imports)
+                if(dll.toLowerCase()==='msvcr71.dll'&&Object.hasOwn(globals.slots,s))
+                    put(m.base+off,globals.slots[s])
+        }
         if(imports.get(r[8])?.[1]!=='Direct3DCreate9')throw Error('checkpoint mismatch')
         for(const [name,target] of Object.entries(collections)){
             target.clear()
@@ -3922,6 +4038,12 @@ export async function load(read,assets,options={}){
             if(!coreGuestRange(guest,d,36)||s==='_Strftime'&&arg(4)){crtError(22);break}
             value=coreStrftime(guest,a,b,c,Array.from({length:9},(_,i)=>get(d+4*i)|0),crtError)
             break
+        case 'perror':{
+            const message=coreCrtErrorText(get(teb+0x400))
+            const prefix=a?str(a):''
+            if(globalThis.BF2_TRACE)console.error('stdio',(prefix?prefix+': ':'')+message+'\n')
+            break
+        }
         case 'strerror':{
             const key='crt.strerror.'+threads.id
             value=handles.get(key)
@@ -3991,17 +4113,13 @@ export async function load(read,assets,options={}){
                 toBytes?arg(6):0,toBytes?arg(7):0,code=>put(teb+52,code))
             break
         }
-        case '__crtGetStringTypeW':case 'GetStringTypeW':{
+        case '__crtCompareStringA':case '__crtCompareStringW':
+            value=crtLocale.compare(s.endsWith('W')?2:1,a,b,c,d,arg(4),arg(5),arg(6));break
+        case '__crtLCMapStringA':case '__crtLCMapStringW':
+            value=crtLocale.map(s.endsWith('W')?2:1,a,b,c,d,arg(4),arg(5),arg(6));break
+        case '__crtGetStringTypeW':case 'GetStringTypeW':
             n=s==='GetStringTypeW'?4:0
-            if(a!==1||!b||!c||!d)break
-            let length=c
-            if(c===0xffffffff){
-                length=0
-                while(view.getUint16(b+2*length++,true)){}
-            }
-            for(let i=0;i<length;i++)view.setUint16(d+2*i,ctype1(view.getUint16(b+2*i,true)),true)
-            value=1;break
-        }
+            value=crtLocale.type(a,b,c,d);break
         case 'wcstombs':case 'mbstowcs':
             value=coreLocaleConvert(view,a,b,c,s==='wcstombs',code=>put(teb+0x400,code));break
         case 'wcslen':value=coreWideLength(view,a);break
