@@ -327,4 +327,33 @@ function virtual(ptr,slot,name,...args){
     assert.equal(virtual(obj,2,null),0)
     assert(!video.objects.has(obj))
 }
+// Offline registry calls cannot expose a host key or write any outputs.
+{
+    const reg=(name,...args)=>invoke('advapi32.dll!Reg'+name,...args)
+    const before=handles.size
+    put(teb+52,77)
+    guest.fill(0xcc,q,q+96)
+    const path=text('Software\\OfflineFixture')
+    for(const hive of [0x80000001,0x80000002]){
+        assert.equal(reg('OpenKeyA',hive,path,q),2)
+        assert.equal(reg('OpenKeyExA',hive,path,0,0x20019,q),2)
+    }
+    assert.equal(reg('QueryValueExA',0x12345678,text('Sample'),0,q,q+4,q+64),6)
+    assert.equal(reg('CloseKey',0x12345678),6)
+    assert(guest.subarray(q,q+96).every(x=>x===0xcc))
+    assert.equal(get(teb+52),77)
+    assert.equal(handles.size,before)
+}
+{
+    const brush=()=>invoke('gdi32.dll!CreateSolidBrush',0x335577)
+    const a=brush(),b=brush()
+    assert(a && b && a!==b)
+    for(const id of [a,b]){
+        assert.equal(handles.get(id).color,0x335577)
+        assert.equal(kernel('CloseHandle',id),0)
+        assert.equal(get(teb+52),6)
+        assert.equal(handles.get(id).color,0x335577)
+        handles.delete(id) // Test cleanup only. DeleteObject is unavailable.
+    }
+}
 console.log(JSON.stringify({wasm:build,counts,words,trace:digest(JSON.stringify(rows))}))
