@@ -1,13 +1,15 @@
 """Build a locked support DLL in its own translation workspace."""
-from common import ROOT,VENDOR,LOCK
+from common import ROOT,VENDOR,LOCK,CORE
 import os,sys,shutil,subprocess
 from pathlib import Path
 profiles={'fx24':('d3dx9_24.dll',0x08800000),'stl':('msvcp71.dll',0xc00000),'fx':('d3dx9_25.dll',0x08400000)}
 key=sys.argv[1] if len(sys.argv)>1 else 'stl'
 name,base=profiles[key]
 work=ROOT/'build'/{'fx24':'d3dx24','fx':'d3dx','stl':'stl'}[key]
+if CORE:
+    os.environ['RECOMP_CORE_ROOT'] = str(CORE)
 work.mkdir(parents=True,exist_ok=True)
-for script in ['common','s1','lift','export','compile']:
+for script in ['core_loader','common','s1','lift','export','compile']:
     p=Path('tools')/(script+'.py')
     t=p.read_text()
     if script=='common':

@@ -7,8 +7,13 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 os.chdir(ROOT)
-VENDOR = Path(os.environ.get('BF2_VENDOR', ROOT.parent/'MapleStory_v083_Recompile/tools/vendor')).resolve()
+VENDOR = Path(os.environ.get('BF2_VENDOR', ROOT/'tools/vendor')).resolve()
+from core_loader import activate
+CORE = activate()
 KIT = VENDOR/'recomp-kit'
+if CORE:
+    from recompcore.dependencies import checked_kit
+    KIT = checked_kit(KIT)
 sys.path[:0] = [str(VENDOR), str(KIT/'tools/recomp')]
 GAME = Path(os.environ.get('BF2_GAME', Path.home()/'Downloads/Battlefield 2/Battlefield 2'))
 PROFILE = Path('profiles/bf2-150')
