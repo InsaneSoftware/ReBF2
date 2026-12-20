@@ -808,7 +808,9 @@ function coreCrtGlobals(guest,base,put){
     if(!Number.isInteger(base)||base<=0||base%4||base>guest.length-2048)
         throw Error('invalid CRT data area')
     const count=43,names=base+32,list=names+128
-    const slots={_timezone:base,_daylight:base+4,_tzname:base+8,_sys_nerr:base+16,_sys_errlist:list}
+    const slots={_timezone:base,_daylight:base+4,_tzname:base+8,_sys_nerr:base+16,_sys_errlist:list,_HUGE:base+24}
+    put(slots._HUGE,0)
+    put(slots._HUGE+4,0x7ff00000)
     put(slots._sys_nerr,count)
     const encoder=new TextEncoder()
     let next=list+4*(count+1)
@@ -843,6 +845,60 @@ function coreCrtGlobals(guest,base,put){
         return fixed
     }
     return {slots,update}
+}
+
+// Guest-only CRT worker and numbered lock state. Wait predicates run before
+// the scheduler restores the waiter's TEB, so use the supplied guest ID.
+function coreCrtThreads(threads,handles,next,put,valid,error){
+    function begin(extended,entry,size,arg,flags,out,security){
+        const fail=code=>{error(code);return extended?0:0xffffffff}
+        if(!valid(entry,1)||security||flags&~0x10004||out&&!valid(out,4))return fail(22)
+        const task=threads.create(entry,arg,size,!!(flags&4))
+        if(!task)return fail(11)
+        const handle=next()
+        if(!extended)task.crtAutoClose=true
+        handles.set(handle,task)
+        if(out)put(out,task.id)
+        return handle
+    }
+    function lock(number){
+        const key='crt.lock.'+number
+        function acquire(id){
+            const state=handles.get(key)
+            if(!state)handles.set(key,{owner:id,depth:1})
+            else if(state.owner===id)state.depth++
+            else return
+            return 0
+        }
+        if(acquire(threads.id)===undefined)threads.block(acquire)
+    }
+    function unlock(number){
+        const key='crt.lock.'+number,state=handles.get(key)
+        if(state?.owner!==threads.id){error(1);return}
+        if(!--state.depth)handles.delete(key)
+    }
+    function exit(id){
+        for(const [key,state] of handles){
+            if(typeof key==='string'&&key.startsWith('crt.lock.')&&state.owner===id)
+                handles.delete(key)
+            if(state?.kind==='thread'&&state.id===id&&state.crtAutoClose)handles.delete(key)
+        }
+    }
+    return {begin,lock,unlock,exit}
+}
+
+// Pop before invoking the guest so callbacks registered during teardown
+// run before older entries. Never keep a JS frame across a guest return.
+function coreCrtExit(callbacks,invoke,handles,flush,done){
+    function advance(){
+        while(callbacks.length){
+            const pc=callbacks.pop()
+            if(pc)return invoke(pc,[],advance,true)
+        }
+        for(const h of handles.values())if(h?.stream)flush(h)
+        done()
+    }
+    advance()
 }
 // End RecompCore
 // RecompCore: win32
@@ -2751,6 +2807,7 @@ export async function load(read,assets,options={}){
     const apartments=new CoreApartments()
     const clipboard=coreClipboard(guest,pool,()=>threads.id,code=>put(teb+52,code))
     function cleanupThread(id){
+        crtThreads.exit(id)
         clipboard.exit(id)
         apartments.exit(id)
         tls.exit(id)
@@ -2763,7 +2820,7 @@ export async function load(read,assets,options={}){
     }
     const handles=new Map(),locale=alloc(128),ctype=alloc(514)+2
     function finishThread(code){
-        if(threads.finish(code))throw Error('invalid guest thread exit')
+        if(threads.finish(threads.current.crtAutoClose?0:code))throw Error('invalid guest thread exit')
     }
     const initialSeed=options.coreSeed==null?1:options.coreSeed>>>0
     let seed=initialSeed,active=alloc(4),serial=0x200
@@ -2777,6 +2834,7 @@ export async function load(read,assets,options={}){
     w.enter(0,0)
     const scheduleStats=options.profile?.time?{attempts:0,kept:0,saves:0,restores:0,selfRestores:0}:undefined
     const threads=scheduler({pid,onExit:cleanupThread,stats:scheduleStats,cpu:cpuBytes,blank:cpuBytes.slice(),guest,teb,get,put})
+    const crtThreads=coreCrtThreads(threads,handles,()=>serial++,put,writable,crtError)
     const terminal=coreConsole(guest,handles,()=>serial++,code=>put(teb+52,code),threads.block)
     let quantum=0
     const collections={live,bins,retired:pool.retired,handles,libs,classes,dirs,attached,used:fs.used,
@@ -2785,7 +2843,7 @@ export async function load(read,assets,options={}){
     function saveRoot(){
         if(attaching.length)throw Error('busy loader')
         options.save({cpu:cpuBytes,guest,profiles:fs.saveProfiles(),collections,
-            root:{dynamicExports,crtGlobals:true,west,importCount:imports.size,steps:w.count()+restoredSteps,moduleEvents,
+            root:{dynamicExports,crtGlobals:true,crtHuge:true,west,importCount:imports.size,steps:w.count()+restoredSteps,moduleEvents,
                 references,unloadedImages,profileAccess:fs.profileAccess},
             counters:[pool.top,focus,cursor,cursorCount,seed,active,serial],callbacks,records,trace:recent(),calls})
     }
@@ -2802,7 +2860,14 @@ export async function load(read,assets,options={}){
             restoredSteps=root.steps
         }
         guest.set(state.guest);cpuBytes.set(state.cpu)
-        if(state.root?.crtGlobals)west=state.root.west
+        if(state.root?.crtGlobals){
+            west=state.root.west
+            if(!state.root.crtHuge){
+                put(data._HUGE,0);put(data._HUGE+4,0x7ff00000)
+                for(const m of Object.values(modules))for(const [off,dll,s] of m.imports)
+                    if(dll.toLowerCase()==='msvcr71.dll'&&s==='_HUGE')put(m.base+off,data._HUGE)
+            }
+        }
         else{
             // Old diagnostic roots stored callable placeholders in these IATs.
             coreCrtGlobals(guest,teb+0x4000,put)
@@ -3571,10 +3636,17 @@ export async function load(read,assets,options={}){
             if(value){focus=a;events.receive(a,{type:'focus'})}
             break
         case 'UpdateWindow':value=+!!handles.get(a)?.proc;n=1;break
-        case 'exit':
-            if(dll.toLowerCase()!=='msvcr71.dll')throw Error('unexpected exit import '+key)
-            exitCode=a|0
-            break
+        case '_exit':exitCode=a|0;break
+        case 'abort':exitCode=3;break
+        case '_c_exit':break // quick cleanup returns without callbacks or flushing
+        case '_cexit':case 'exit':{
+            const registered=dll.toLowerCase()==='msvcr71.dll'?callbacks:[]
+            coreCrtExit(registered,callback,handles,flushFile,()=>{
+                r[4]=sp+4;r[8]=ret
+                if(s==='exit')exitCode=a|0
+            })
+            return
+        }
         case 'PostQuitMessage':
             // Bound resources hold references back to their device.
             for(const obj of video.objects.values())obj.releaseBindings?.()
@@ -4395,7 +4467,13 @@ export async function load(read,assets,options={}){
         case 'strcpy':value=coreStringCopy(guest,a,b);break
         case '??_U@YAPAXI@Z':value=alloc(a);break
         case '??_V@YAXPAX@Z':release(a);break
-        case '_lock':case '_unlock':break
+        case '_beginthread':value=crtThreads.begin(false,a,b,c,0,0,0);break
+        case '_beginthreadex':value=crtThreads.begin(true,c,b,d,arg(4),arg(5),a);break
+        case '_endthread':
+            if(threads.id===1)throw Error('main CRT thread exit')
+            finishThread(0);break
+        case '_lock':crtThreads.lock(a);break
+        case '_unlock':crtThreads.unlock(a);break
         case 'GetSystemTimeAsFileTime':
             view.setBigUint64(a,coreFileTime(Date.now()),true);n=1;break
         case 'InitializeCriticalSection':
@@ -4456,7 +4534,7 @@ export async function load(read,assets,options={}){
         case '__p__commode':value=commode;break
         case '__getmainargs':put(a,args.length);put(b,argv);put(c,envp);break
         case '__set_app_type':case '__setusermatherr':case '_ismbblead':break
-        case '_onexit':callbacks.push(a);value=a;break
+        case '_onexit':if(a)callbacks.push(a);value=a;break
         case '_aligned_malloc':{
             if(!b||(b&(b-1))){crtError(22);break}
             const align=Math.max(4,b)
@@ -4708,7 +4786,10 @@ export async function load(read,assets,options={}){
                         r[0]=await pendingProtection
                         pendingProtection=null
                     }
-                    if(exitCode!==undefined){reason='exit';break}
+                    if(exitCode!==undefined){
+                        if(saving){await saving;saving=null}
+                        reason='exit';break
+                    }
                     if(emptyReceives>=32||rebind.needsYield()){
                         emptyReceives=0
                         await new Promise(resolve=>setTimeout(resolve,1))

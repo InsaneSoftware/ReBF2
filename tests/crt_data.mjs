@@ -6,7 +6,7 @@ import {dispatcher,digest} from './guest_dispatch.mjs'
 const {w,r,guest,put,get,host,teb,live,symbols,build}=await dispatcher({guestEnvironment:{TZ:'IST-5:30'}})
 const vc='msvcr71.dll!',legacy='msvcrt.dll!'
 const entries=new Map([['_acmdln',4],['_iob',640],['_adjust_fdiv',4]].map(([s,n])=>[vc+s,n]))
-for(const [name,size] of [['_timezone',4],['_daylight',4],['_tzname',8],['_sys_nerr',4],['_sys_errlist',44*4]])
+for(const [name,size] of [['_HUGE',8],['_timezone',4],['_daylight',4],['_tzname',8],['_sys_nerr',4],['_sys_errlist',44*4]])
     entries.set(vc+name,size)
 entries.set(legacy+'_adjust_fdiv',4)
 const sites={}
@@ -74,6 +74,7 @@ for(const p of [streams+1,streams+63,streams+96]){
 }
 const slot=name=>symbols.get(vc+name)
 const string=p=>Buffer.from(guest.subarray(p,guest.indexOf(0,p))).toString()
+assert.equal(new DataView(guest.buffer,guest.byteOffset+slot('_HUGE'),8).getFloat64(0,true),Infinity)
 const names=slot('_tzname'),standard=get(names),daylight=get(names+4)
 assert.deepEqual([get(slot('_timezone'))|0,get(slot('_daylight')),string(standard),string(daylight)],[-19800,0,'IST',''])
 guest.set(Buffer.from('TZ\0'),0x3010)

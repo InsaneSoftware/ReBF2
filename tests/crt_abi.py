@@ -58,6 +58,8 @@ words={delete:inputs('free'),mode:0,'__set_app_type':inputs('__set_app_type',X86
        '__dllonexit':inputs('__dllonexit'),'__getmainargs':inputs('__getmainargs')}
 # Compare guest English error text to the locked VC71 table, including
 # the fallback entry immediately following the valid errno range.
+if pe.get_data(exports['_HUGE'],8)!=bytes.fromhex('000000000000f07f'):
+    raise ValueError('unexpected VC71 infinity')
 count=pe.get_dword_at_rva(exports['_sys_nerr'])
 if count!=43:
     raise ValueError('unexpected VC71 errno range')

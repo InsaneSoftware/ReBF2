@@ -2,7 +2,8 @@
 import assert from 'node:assert/strict'
 import {dispatcher,digest} from './guest_dispatch.mjs'
 let now=4294968.25
-const {w,r,guest,view,put,get,host,symbols,handles,threads,cpuBytes,teb,build,live,finishThread,callbacks:exitCallbacks}=await dispatcher({now:()=>now,guestEnvironment:{TZ:'UTC0',Game:'BF2'},guestPid:42})
+const testClock=()=>now
+const {w,r,guest,view,put,get,host,symbols,handles,threads,cpuBytes,teb,build,live,finishThread,callbacks:exitCallbacks}=await dispatcher({now:testClock,guestEnvironment:{TZ:'UTC0',Game:'BF2'},guestPid:42})
 const ret=0xfdfff00,a=0x3000,b=a+128,c=b+128,d=c+128,e=d+128
 const counts={},words={},rows=[],errno=teb+0x400,cmp=0x401080
 const double=x=>[...new Uint32Array(Float64Array.of(x).buffer)]
@@ -30,6 +31,13 @@ function invoke(dll,name,args,fp){
         for(const fn of [cmp+16,cmp+32]){
             assert.equal(r[8],fn)
             r[8]=get(r[4]);r[4]+=4
+        }
+    }
+    if(name==='_cexit'&&r[8]!==ret){
+        for(const fn of [cmp+4,cmp]){
+            assert.equal(r[8],fn)
+            assert.equal(get(r[4]),0xfff0010)
+            r[8]=get(r[4]);r[4]+=4;host()
         }
     }
     let callbacks=0
@@ -857,6 +865,12 @@ assert.equal(get(errno),22)
     const start=exitCallbacks.length
     for(const fn of [cmp,cmp+4])assert.equal(crt('_onexit',fn),fn)
     assert.deepEqual(exitCallbacks.slice(start),[cmp,cmp+4])
+    assert.equal(crt('_onexit',0),0)
+    crt('_c_exit')
+    assert.deepEqual(exitCallbacks.slice(start),[cmp,cmp+4])
+    crt('_cexit')
+    assert.equal(exitCallbacks.length,0)
+    crt('_cexit')
 }
 {
     const ptr=crt('malloc',55)
@@ -932,5 +946,91 @@ for(const isWide of [false,true]){
     assert.equal(type(a,3,guest.length-5),0)
     assert.equal(type(guest.length-1,-1,c),0)
     assert.equal(type(a,0,c),0)
+}
+// Use the real guest scheduler and CRT import table. The callback body is
+// stepped by the test so it can inspect both worker stacks at entry.
+{
+    const count=threads.count
+    assert.equal(crt('_beginthread',0,0,42),0xffffffff)
+    assert.equal(get(errno),22)
+    assert.equal(crt('_beginthread',cmp,0x100001,42),0xffffffff)
+    assert.equal(get(errno),11)
+    put(a,77)
+    for(const args of [[1,0,cmp,0,0,a],[0,0,0,0,0,a],[0,0,cmp,0,2,a],[0,0,cmp,0,0,guest.length-3]]){
+        assert.equal(crt('_beginthreadex',...args),0)
+        assert.equal(get(errno),22)
+    }
+    assert.equal(crt('_beginthreadex',0,0x100001,cmp,0,0,a),0)
+    assert.equal(get(errno),11)
+    assert.equal(get(a),77)
+    assert.equal(threads.count,count)
+    const ex=crt('_beginthreadex',0,4096,cmp,0x12345678,0x10004,a)
+    const worker=handles.get(ex)
+    assert(worker && worker.id===get(a) && worker.suspended===1)
+    assert(threads.schedule() && threads.id===1)
+    // ResumeThread uses the same task object.
+    worker.suspended--
+    crt('_lock',7);crt('_lock',7)
+    put(errno,17)
+    assert(threads.schedule() && threads.id===worker.id)
+    assert.equal(r[8],cmp);assert.equal(get(r[4]),ret);assert.equal(get(r[4]+4),0x12345678)
+    assert.equal(get(errno),0)
+    crt('_unlock',7)
+    assert.equal(get(errno),1)
+    crt('_lock',8)
+    crt('_lock',7)
+    assert(threads.blocked && threads.schedule() && threads.id===1)
+    assert.equal(get(errno),17)
+    crt('_unlock',7)
+    assert(threads.schedule() && threads.id===1)
+    crt('_unlock',7)
+    assert(threads.schedule() && threads.id===worker.id)
+    assert(!threads.blocked && get(errno)===0)
+    crt('_unlock',7)
+    finishThread(0x81234567)
+    assert(threads.schedule() && threads.id===1)
+    assert(worker.done && handles.get(ex)===worker && worker.code===0x81234567)
+    assert.equal(threads.wait(worker,0),0)
+    for(const [name,args] of [['GetExitCodeThread',[ex,a]],['CloseHandle',[ex]]]){
+        const sp=0xefffe00
+        r[8]=symbols.get('kernel32.dll!'+name);r[4]=sp;put(sp,ret)
+        args.forEach((v,i)=>put(sp+4+4*i,v))
+        host()
+        assert.equal(r[0],1);assert.equal(r[8],ret);assert.equal(r[4],sp+4+4*args.length)
+    }
+    assert.equal(get(a),0x81234567);assert(!handles.has(ex))
+    crt('_lock',8);assert(!threads.blocked);crt('_unlock',8)
+    for(const explicit of [true,false]){
+        const h=crt('_beginthread',cmp,0,0x87654321),task=handles.get(h)
+        assert(task && threads.schedule() && threads.id===task.id)
+        assert.equal(r[8],cmp);assert.equal(get(r[4]),ret);assert.equal(get(r[4]+4),0x87654321)
+        const buf=crt('strerror',1)
+        assert(live.get(buf))
+        if(explicit)crt('_endthread')
+        else finishThread(99)
+        assert(task.done && !task.code && !handles.has(h) && !live.get(buf))
+        assert(threads.schedule() && threads.id===1)
+    }
+    assert.equal(threads.count,count)
+}
+// A fresh VM for each non-returning path. Drive an actual cdecl import as
+// the onexit handler, including the return through the continuation PC.
+for(const [dll,api,code,run] of [['msvcr71','exit',0xf0000001,true],['msvcrt','exit',12,false],
+                                 ['msvcr71','_exit',97,false],['msvcr71','abort',3,false]]){
+    const vm=await dispatcher({now:testClock})
+    const key=dll+'.dll!'+api,sp=0xefffe00,n=api==='abort'?0:1
+    const cb=vm.symbols.get('msvcr71.dll!___lc_handle_func')
+    assert(cb && vm.symbols.get(key))
+    vm.callbacks.push(cb)
+    vm.w.enter(vm.symbols.get(key),sp)
+    vm.put(sp,ret);vm.put(sp+4,code)
+    await vm.execute('BF2.exe',true)
+    const rec=vm.records.at(-1)
+    assert.equal(rec.reason,'exit')
+    assert.equal(rec.exitCode>>>0,code)
+    assert.equal(vm.r[4],sp+4)
+    assert.equal(vm.callbacks.length,run?0:1)
+    counts[key]=1;words[key]=n
+    rows.push([key,rec.reason,rec.exitCode,digest(vm.cpuBytes)])
 }
 console.log(JSON.stringify({wasm:build,counts,words,trace:digest(JSON.stringify(rows))}))
