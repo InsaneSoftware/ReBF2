@@ -162,10 +162,8 @@ with tempfile.TemporaryDirectory(dir=out) as tmp:
         for extra in (args.layout, args.entry_hints):
             if extra:
                 inputs.update(sha256(extra.read_bytes()).digest())
-        for item in sorted(src.glob('*/include/*')):
-            inputs.update(item.read_bytes())
-        if (work/'x86.h').exists():
-            inputs.update((work/'x86.h').read_bytes())
+        from object_inputs import header_digest
+        inputs.update(header_digest(src, work))
         inputs.update(str([str(flag) for flag in common if flag != work]).encode())
         inputs.update(Path(__file__).read_bytes())
 
