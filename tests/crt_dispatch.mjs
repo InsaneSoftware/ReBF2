@@ -53,6 +53,12 @@ const old=(name,...args)=>invoke('msvcrt.dll',name,args)
 const math=(name,args,expected,inputs)=>invoke('msvcr71.dll',name,args,{expected,inputs})
 // The C locale's flag and reader count are distinct. Only the reader
 // accessor returns an address that guest code updates across calls.
+const locale=crt('___lc_handle_func')
+assert(locale && !(locale&3) && locale+24<=guest.length)
+assert.notEqual(locale,crt('___unguarded_readlc_active_add_func'))
+assert.equal(crt('___lc_codepage_func'),0)
+assert.equal(crt('___lc_handle_func'),locale)
+for(let i=0;i<6;i++)assert.equal(get(locale+4*i),0)
 const readers=crt('___unguarded_readlc_active_add_func')
 assert(readers && !(readers&3) && readers+4<=guest.length)
 assert.equal(get(readers),0)
@@ -65,7 +71,10 @@ for(const x of [-0,0.25,1,4]){
     for(const name of ['atan','exp','sqrt'])math(name,double(x),Math[name](x))
     math('fabs',double(-x),Math.abs(x))
 }
-math('_CIfmod',[],-1.5,[-7.5,2])
+for(const [x,y,result] of [[-7.5,2,-1.5],[-6,2,-0],[3,0,NaN],[Infinity,2,NaN],[3,Infinity,3]]){
+    math('_CIfmod',[],result,[x,y])
+    assert.equal(get(errno),0)
+}
 math('difftime',[1,3],-2)
 for(const [x,f,n] of [[0,0,0],[-0,-0,0],[-12,-0.75,4],[Number.MIN_VALUE,0.5,-1073],
     [Number.MAX_VALUE,1-Number.EPSILON/2,1024]]){

@@ -48,7 +48,7 @@ if(!mode){
     const kernel=(name,...args)=>call('KERNEL32.dll!'+name,args)
     for(const x of [0,9,32,48,65,97,127,128,255,0xffffffff])
         for(const name of ['tolower','toupper','isalpha','isalnum','isspace'])crt(name,x)
-    for(const x of [-1,0,0.5])call('MSVCR71.dll!_CIsinh',[],{inputs:[x],expected:Math.sinh(x)})
+    for(const x of [-1,0,0.5,-1000,1000])call('MSVCR71.dll!_CIsinh',[],{inputs:[x],expected:Math.sinh(x)})
     const legacy=(name,...args)=>call('msvcrt.dll!'+name,args)
     for(const x of [-1,0,9,32,48,57,65,70,71,90,97,102,103,122,127,128,255]){
         const char=String.fromCharCode(x)
@@ -60,11 +60,11 @@ if(!mode){
         assert.equal(legacy('tolower',x),(/[A-Z]/.test(char)?x+32:x)>>>0)
     }
     for(const dll of ['MSVCR71.dll','msvcrt.dll']){
-        for(const x of [-1,-0,0.5,1]){
+        for(const x of [-2,-1,-0,0.5,1,2]){
             call(dll+'!_CIacos',[],{inputs:[x],expected:Math.acos(x)})
             if(dll==='MSVCR71.dll')call(dll+'!_CIasin',[],{inputs:[x],expected:Math.asin(x)})
         }
-        for(const [x,y] of [[-2,3],[4,0.5],[2,-3],[0,0]])
+        for(const [x,y] of [[-2,3],[4,0.5],[2,-3],[0,0],[-1,0.5],[-0,-3],[2,1024]])
             call(dll+'!_CIpow',[],{inputs:[x,y],expected:x**y})
         for(const x of [-2.75,-0,0.25,Number.MIN_VALUE,Infinity,-Infinity,NaN]){
             const args=[...new Uint32Array(Float64Array.of(x).buffer)]

@@ -249,9 +249,17 @@ assert.equal(call(q,7,888,4,0),1)
 await assert.rejects(queryObject.waitResult(Promise.reject(Error('GPU failed'))),/GPU failed/)
 assert.equal(call(q,2),0)
 assert.equal(call(device,57,7,1),0)
+// PreLoad is a void hint. The offline path currently queues no work.
+function preload(ptr){
+    const refs=video.objects.get(ptr).refs,before=commands.length
+    assert.equal(call(ptr,9),0)
+    assert.equal(video.objects.get(ptr).refs,refs)
+    assert.equal(commands.length,before)
+}
 for(const slot of [26,27]){
     assert.equal(call(device,slot,64,0,slot===27?101:0,1,1400,0),0)
     const ptr=get(1400)
+    preload(ptr)
     assert.equal(call(ptr,1),2)
     assert.equal(call(ptr,2),1)
     assert.equal(call(ptr,13,guest.length-19),0x8876086c)
@@ -456,6 +464,7 @@ assert.equal(call(device,36,4,4,21,2,2000,0),0)
 assert.equal(call(device,23,8,8,1,0,21,0,2004,0),0)
 const tile=get(2000),atlas=get(2004)
 identity(atlas)
+preload(atlas)
 assert.equal(call(atlas,7,7),0)
 assert.equal(call(atlas,7,0),7)
 assert.equal(call(atlas,10),3)
