@@ -6,39 +6,9 @@ import sys
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'tools'))
 from common import LOCK,module
 import capstone as cs
-from capstone.x86 import X86_OP_IMM,X86_OP_MEM,X86_REG_EBP,X86_REG_ESP
+from capstone.x86 import X86_OP_MEM,X86_REG_EBP,X86_REG_ESP
 import pefile
-
-
-def cleanup(image,rva,decoder):
-    # Several VC7.1 methods share an epilogue. A linear scan may find
-    # an unrelated method's RET. Never enter a called subroutine.
-    pending=[rva]
-    visited=set()
-    pops=set()
-    while pending:
-        pc=pending.pop()
-        if pc in visited:
-            continue
-        section=image.get_section_by_rva(pc)
-        if len(visited)>=512 or not section or not section.IMAGE_SCN_MEM_EXECUTE:
-            raise ValueError('unexpected C++ return path')
-        visited.add(pc)
-        ins=next(decoder.disasm(image.get_data(pc,15),pc,count=1))
-        if ins.mnemonic=='ret':
-            pops.add(ins.operands[0].imm if ins.operands else 0)
-            continue
-        if ins.group(cs.CS_GRP_JUMP):
-            if ins.operands[0].type!=X86_OP_IMM:
-                raise ValueError('indirect C++ epilogue')
-            pending.append(ins.operands[0].imm)
-            if ins.mnemonic=='jmp':
-                continue
-        if ins.mnemonic not in ('int3','ud2'):
-            pending.append(pc+ins.size)
-    if len(pops)!=1:
-        raise ValueError(('inconsistent stack cleanup',pops))
-    return pops.pop()
+from pe_returns import trace
 
 
 def cdecl_inputs(image,rva,decoder):
@@ -79,7 +49,7 @@ if __name__=='__main__':
             entries={}
             for name in sorted(names):
                 rva=symbols[name]
-                record=dict(pop=cleanup(image,rva,decoder))
+                record=dict(pop=trace(image,rva,decoder)[0])
                 if dll=='msvcp71.dll' and name.startswith(('??$','?set')):
                     record['reads']=cdecl_inputs(image,rva,decoder)
                 entries[name]=record
