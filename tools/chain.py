@@ -68,6 +68,13 @@ def lower_call(body):
     return body[:tail.start()] + f'        c->eip = {target}; return;\n    }}\n'
 
 
+# Minimal exported builds retain their standalone implementation.
+from pathlib import Path
+if Path(__file__).with_name('core_loader.py').is_file():
+    from core_loader import activate
+    if activate():
+        from recompcore.optimize import lower_call, direct_calls, carry32, call_site
+
 next_helper = '''
 // Scheduler scalars never have guest addresses. Use actual Wasm globals
 // so guest stores cannot alias the budget or the diagnostic PC.

@@ -26,6 +26,15 @@ def select(groups, profiles):
     return sorted(common)
 
 
+# Minimal exported builds retain their standalone implementation.
+from pathlib import Path
+if Path(__file__).with_name('core_loader.py').is_file():
+    from core_loader import activate
+    if activate():
+        from recompcore.optimize import select as core_select
+        def select(groups, profiles):
+            return core_select(groups, profiles, ('startup','loading','game','deploy'))
+
 if __name__=='__main__':
     import sys
     groups=json.loads(Path(__file__).with_name('hot_groups.json').read_text())['groups']

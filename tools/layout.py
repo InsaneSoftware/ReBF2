@@ -41,6 +41,13 @@ def clusters(weights, max_nodes=10000, width=32):
     return [[[pc,*links[pc]] for pc in sorted(g)] for a,g in groups.items() if a==g[0]]
 
 
+# Minimal exported builds retain their standalone implementation.
+from pathlib import Path
+if Path(__file__).with_name('core_loader.py').is_file():
+    from core_loader import activate
+    if activate():
+        from recompcore.optimize import clusters
+
 def collect(paths, pcs):
     bodies = {}
     for path in paths:
