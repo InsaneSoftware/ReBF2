@@ -9,6 +9,49 @@ function coreSeek32(file, distance, origin) {
 }
 function coreDigit(c) { return +(c>=48 && c<=57) }
 function coreSpace(c) { return +(c===32 || c>=9 && c<=13) }
+
+// Slot identity belongs to the process. Values belong to the current thread.
+class CoreTLS {
+    constructor(thread,error){this.thread=thread;this.error=error;this.slots=new Map()}
+    alloc(){
+        for(let i=0;i<1088;i++)if(!this.slots.has(i)){
+            this.slots.set(i,new Map())
+            return i
+        }
+        this.error(8)
+        return 0xffffffff
+    }
+    invalid(){this.error(87);return 0}
+    free(i){return this.slots.delete(i)?1:this.invalid()}
+    get(i){
+        if(!this.slots.has(i))return this.invalid()
+        this.error(0)
+        return this.slots.get(i).get(this.thread())??0
+    }
+    set(i,value){
+        if(!this.slots.has(i))return this.invalid()
+        this.slots.get(i).set(this.thread(),value)
+        return 1
+    }
+    exit(id){for(const slot of this.slots.values())slot.delete(id)}
+}
+
+function coreReleaseSemaphore(h,n){
+    if(h?.kind!=='CreateSemaphoreA')return 6
+    if((n|0)<=0)return 87
+    if(h.count+n>h.max)return 298
+    h.count+=n
+    return 0
+}
+
+function coreThreadExit(handles,id){
+    for(const h of handles.values()){
+        if(h?.kind==='CreateMutexA' && h.owner===id && h.locked){
+            h.locked=0
+            h.abandoned=true
+        }
+    }
+}
 // End RecompCore
 import {localJoinArgs} from './transport.mjs'
 import {isFrameLimiter} from './timing.mjs'
@@ -435,6 +478,12 @@ export async function load(read,assets,options={}){
     }
     const classes=new Map()
     let focus=0,cursor=0,cursorCount=0,cursorVisible=true
+    const tls=new CoreTLS(()=>threads.id,code=>put(teb+52,code))
+    function finishThread(code){
+        tls.exit(threads.id)
+        coreThreadExit(handles,threads.id)
+        threads.finish(code)
+    }
     const handles=new Map(),locale=alloc(128),ctype=alloc(514)+2
     let seed=1,active=alloc(4),serial=0x200
     for(let i=0;i<128;i++)view.setUint16(ctype+i*2,(i>=65&&i<=90?1:0)|(i>=97&&i<=122?2:0)|(i>=48&&i<=57?4:0)|(i===32||i>=9&&i<=13?8:0)|(i<32||i===127?32:0)|(i===32?64:0)|(/[0-9A-Fa-f]/.test(String.fromCharCode(i))?128:0)|(/[!-/:-@[-`{-~]/.test(String.fromCharCode(i))?16:0),true)
@@ -1284,10 +1333,10 @@ export async function load(read,assets,options={}){
             }
             put(b,name.length+(s==='GetUserNameA'?1:0));n=2;break
         }
-        case 'TlsAlloc':value=serial++-0x200;break
-        case 'TlsSetValue':put(teb+0x1000+4*a,b);n=2;value=1;break
-        case 'TlsGetValue':value=get(teb+0x1000+4*a);put(teb+52,0);n=1;break
-        case 'TlsFree':put(teb+0x1000+4*a,0);n=1;value=1;break
+        case 'TlsAlloc':value=tls.alloc();break
+        case 'TlsSetValue':value=tls.set(a,b);n=2;break
+        case 'TlsGetValue':value=tls.get(a);n=1;break
+        case 'TlsFree':value=tls.free(a);n=1;break
         case 'GlobalMemoryStatus':{
             const free=guest.length-pool.top-(pool.top<0x10000000?0x2000000:0)
             ;[32,Math.floor(100*(1-free/(guest.length-0xb000000))),guest.length,free,guest.length,free,guest.length,free].forEach((x,i)=>put(a+i*4,x))
@@ -1564,7 +1613,7 @@ export async function load(read,assets,options={}){
         }
         case 'ExitThread':
             if(threads.id===1)throw Error('main thread exit '+a)
-            threads.finish(a);n=1;break
+            finishThread(a);n=1;break
         case 'GetExitCodeThread':{
             const task=handles.get(a)
             n=2
@@ -1581,7 +1630,20 @@ export async function load(read,assets,options={}){
             if(h?.kind!=='CreateEventA'){put(teb+52,6);break}
             h.signaled=s==='SetEvent';value=1;break
         }
-        case 'CloseHandle':value=+closeHandle(a);n=1;break
+        case 'CreateSemaphoreA':
+            n=4
+            if((b|0)<0||(c|0)<=0||b>c){put(teb+52,87);break}
+            value=serial++
+            handles.set(value,{kind:s,count:b,max:c})
+            break
+        case 'ReleaseSemaphore':{
+            n=3
+            const h=handles.get(a),error=coreReleaseSemaphore(h,b)
+            if(error)put(teb+52,error)
+            else{if(c)put(c,h.count-b);value=1}
+            break
+        }
+        case 'CloseHandle':value=+closeHandle(a);if(!value)put(teb+52,6);n=1;break
         case 'WaitForSingleObject':{
             const h=handles.get(a)
             n=2
@@ -1590,7 +1652,8 @@ export async function load(read,assets,options={}){
         }
         case 'ReleaseMutex':{
             const h=handles.get(a)
-            if(h?.locked&&h.owner===threads.id){h.locked--;value=1}
+            if(h?.kind!=='CreateMutexA')put(teb+52,6)
+            else if(h.locked&&h.owner===threads.id){h.locked--;value=1}
             else put(teb+52,288)
             n=1;break
         }
@@ -1930,7 +1993,7 @@ export async function load(read,assets,options={}){
                 }
                 else if(status===10){
                     if(threads.id===1){reason='returned';break}
-                    threads.finish(r[0])
+                    finishThread(r[0])
                 }
                 else if(status)throw Error('guest fault '+status)
                 if(options.lan&&w.count()>=networkCheck){
