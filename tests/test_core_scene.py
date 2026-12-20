@@ -25,6 +25,7 @@ class SceneTest(unittest.TestCase):
 
     def test_history(self):
         self.assertEqual([r['state'] for r in self.replay()],ROUTE*2)
+        self.assertEqual([r['mode'] for r in self.replay() if r.get('routeAudio')],['cold','warm'])
         self.report['coreRuns'][1]['history'].pop()
         self.assertRaises(ValueError,self.replay)
 

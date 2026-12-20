@@ -69,6 +69,9 @@ def verify(report,work,scene,seed,build):
         for index,step in enumerate(history):
             evidence.append(dict(browser=True,passed=True,build=build,seed=seed,scene=scene,
                                  mode=mode,index=index,state=step['state'],hash=step['hash']))
+        if scene in ('battle','return-menu'):
+            # The audio counters cover the whole route, not the final frame.
+            evidence[-1]['routeAudio']=True
     return evidence
 
 
