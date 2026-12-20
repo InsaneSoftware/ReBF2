@@ -72,7 +72,7 @@ def verify(report,work,scene,seed,build):
     return evidence
 
 
-def run(web,scene,seed,build):
+def run(web,scene,seed,build,*,observe_calls=None):
     if scene not in (*END,'startup') or type(seed) is not int or not 0<=seed<=0xffffffff:
         raise ValueError('unsupported offline scenario or seed')
     if digest(web/'bf2fx.wasm')!=build:
@@ -123,7 +123,10 @@ def run(web,scene,seed,build):
         report=json.loads(text)
         if child.returncode or report.get('error'):
             raise RuntimeError(report.get('error') or ''.join(tail))
-        return verify(report,work,scene,seed,build)
+        result=verify(report,work,scene,seed,build)
+        if observe_calls:
+            observe_calls(dict(cold=report['beforeReload']['calls'],warm=report['calls']))
+        return result
 
 
 if __name__=='__main__':
