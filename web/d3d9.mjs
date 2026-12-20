@@ -1,3 +1,32 @@
+// RecompCore: managed
+// D3DPOOL_MANAGED resources keep their CPU storage when the device copy goes away.
+// The owner supplies the same create/upload sequence used after device replacement.
+function coreManagedCopy(create,destroy,locked,unavailable){
+    let resident=true
+    return {
+        get resident(){return resident},
+        evict(){
+            if(!resident||locked()||unavailable())return
+            destroy()
+            resident=false
+        },
+        ensure(){
+            if(resident)return true
+            if(locked()||unavailable())return false
+            create()
+            resident=true
+            return true
+        },
+        recreate(){
+            if(resident)create()
+        },
+        dispose(){
+            if(resident)destroy()
+            resident=false
+        }
+    }
+}
+// End RecompCore
 // Win32 stdcall: counts include the COM receiver. Returned addresses are
 // guest trampoline PCs, never JavaScript or Wasm function pointers.
 const interfaces={
@@ -285,6 +314,25 @@ export function graphics({imports,alloc,get,put,view,guest,handles,wideStr,relea
         let generation=gpu.generation
         const replaced=()=>generation!==gpu.generation
         const targets=new Map()
+        function storage(ptr,kind,pool,locked,create){
+            const destroy=()=>gpu.command('DestroyResource',{resource_handle:ptr,resource_kind:kind})
+            restorable(id,ptr,create)
+            if(pool!==1)return {resident:true,ensure:()=>true,dispose:destroy}
+            const copy=coreManagedCopy(create,destroy,locked,()=>gpu.lost||replaced())
+            const obj=objects.get(ptr)
+            obj.managed=copy
+            obj.recreate=copy.recreate
+            return copy
+        }
+        function evictManaged(){
+            if(gpu.lost||replaced())return deviceLost
+            const bound=new Set()
+            for(const entry of current.values())if(entry.ref)bound.add(entry.ref)
+            for(const [ptr,obj] of objects){
+                if(obj.ownerDevice===id&&obj.managed&&!bound.has(ptr))obj.managed.evict()
+            }
+            return 0
+        }
         function buffer(index,size,usage,format,pool,out,shared){
             if(!size||!span(out,4)||shared||index&&format!==101&&format!==102)return invalid
             const kind=index?2:1,type=index?7:6
@@ -296,7 +344,7 @@ export function graphics({imports,alloc,get,put,view,guest,handles,wideStr,relea
                     case 3:return reference(id,a)
                     case 7:{const old=priority;priority=a;return old}
                     case 8:return priority
-                    case 9:return 0
+                    case 9:copy.ensure();return 0
                     case 10:return type
                     case 11:{
                         const n=b||size-a
@@ -307,7 +355,7 @@ export function graphics({imports,alloc,get,put,view,guest,handles,wideStr,relea
                     case 12:{
                         if(!locked)return invalid
                         const {offset,n,flags}=locked
-                        if(!(flags&16))gpu.command('UpdateBuffer',{resource_handle:ptr,destination_offset:offset,
+                        if(copy.resident&&!(flags&16))gpu.command('UpdateBuffer',{resource_handle:ptr,destination_offset:offset,
                             byte_count:n,lock_flags:flags},{blob:guest.subarray(base+offset,base+offset+n)})
                         locked=null;return 0
                     }
@@ -318,7 +366,7 @@ export function graphics({imports,alloc,get,put,view,guest,handles,wideStr,relea
                         return 0
                     }
                 })
-            restorable(id,ptr,()=>{
+            const copy=storage(ptr,kind,pool,()=>!!locked,()=>{
                 gpu.command('CreateBuffer',{device_handle:id,resource_handle:ptr,resource_kind:kind,
                     byte_count:size,usage,fvf:format,pool})
                 if(base)gpu.command('UpdateBuffer',{resource_handle:ptr,destination_offset:0,
@@ -326,7 +374,7 @@ export function graphics({imports,alloc,get,put,view,guest,handles,wideStr,relea
             })
             objects.get(id).refs++
             objects.get(ptr).dispose=()=>{
-                gpu.command('DestroyResource',{resource_handle:ptr,resource_kind:kind})
+                copy.dispose()
                 if(base)release(base)
                 drop(id)
             }
@@ -423,6 +471,8 @@ export function graphics({imports,alloc,get,put,view,guest,handles,wideStr,relea
             const count=levels||1+Math.floor(Math.log2(Math.max(w,h,depth)))
             const slices=level=>Math.max(1,depth>>level)
             const data=new Map(),locks=new Map(),surfaces=new Map(),uploads=new Map()
+            // A GPU-only write leaves no complete CPU image for a later PreLoad.
+            let gpuOnly=false
             // Only ordinary ARGB default-pool textures have a CPU image
             // that can stay current across small UpdateSurface copies.
             const uploaded=!usage&&!pool&&format===21&&!gpu.capturing?new Map():null
@@ -481,6 +531,7 @@ export function graphics({imports,alloc,get,put,view,guest,handles,wideStr,relea
                 if(flags&16)return 0
                 if(!(usage&3))uploads.set(key,{level,z:face,width,height,depth:slices(level),
                     row_pitch:pitch,slice_pitch:len/slices(level),data_bytes:len})
+                if(!copy.resident)return 0
                 if(gpu.preview&&w===1024&&h===1024&&format===0x31545844&&count===11&&!depth&&!cube&&!usage)
                     gpu.preview.upload(tex,level,guest.subarray(addr,addr+len))
                 if(region&&uploaded?.get(key)===textureEpoch&&!gpu.capturing){
@@ -529,6 +580,7 @@ export function graphics({imports,alloc,get,put,view,guest,handles,wideStr,relea
                     'QueryInterface AddRef Release GetDevice SetPrivateData GetPrivateData FreePrivateData SetPriority GetPriority PreLoad GetType GetContainer GetDesc LockRect UnlockRect GetDC ReleaseDC'.split(' '),
                     [3,1,1,2,5,4,2,2,1,1,1,3,2,4,1,2,2],(i,a,b,c)=>{
                         if(i===3)return reference(id,a)
+                        if(i===9){copy.ensure();return 0}
                         if(i===10)return 1
                         if(i===11)return reference(tex,b)
                         if(i===12)return desc(level,a)
@@ -537,7 +589,7 @@ export function graphics({imports,alloc,get,put,view,guest,handles,wideStr,relea
                     })
                 objects.get(tex).refs++
                 objects.get(ptr).dispose=()=>drop(tex)
-                objects.get(ptr).surface={tex,level,face,format,usage,pool,size:size(level),addr:()=>address(key),lock,unlock,invalidate:()=>{uploaded?.delete(key);uploads.delete(key)}}
+                objects.get(ptr).surface={tex,level,face,format,usage,pool,size:size(level),addr:()=>address(key),lock,unlock,invalidate:()=>{gpuOnly=true;uploaded?.delete(key);uploads.delete(key)}}
                 surfaces.set(key,ptr);put(out,ptr);return 0
             }
             let priority=0,lod=0
@@ -549,7 +601,7 @@ export function graphics({imports,alloc,get,put,view,guest,handles,wideStr,relea
                     if(i===3)return reference(id,a)
                     if(i===7){const old=priority;priority=a;return old}
                     if(i===8)return priority
-                    if(i===9)return 0
+                    if(i===9){copy.ensure();return 0}
                     if(i===10)return depth?4:cube?5:3
                     if(i===11){const old=lod;if(pool===1)lod=Math.min(count-1,a);return old}
                     if(i===12)return lod
@@ -566,7 +618,7 @@ export function graphics({imports,alloc,get,put,view,guest,handles,wideStr,relea
                     if(i===19)return lock(a,b,c,d)
                     if(i===20)return unlock(a)
                 })
-            restorable(id,tex,()=>{
+            const copy=storage(tex,depth?5:cube?4:3,pool,()=>gpuOnly||locks.size!==0,()=>{
                 gpu.command(depth?'CreateTextureVolume':cube?'CreateTextureCube':'CreateTexture2D',
                     {device_handle:id,resource_handle:tex,...(cube?{edge_length:w}:depth?{width:w,height:h,depth}:{width:w,height:h}),
                      level_count:count,usage,format,pool})
@@ -580,7 +632,7 @@ export function graphics({imports,alloc,get,put,view,guest,handles,wideStr,relea
             })
             objects.get(id).refs++
             objects.get(tex).dispose=()=>{
-                gpu.command('DestroyResource',{resource_handle:tex,resource_kind:depth?5:cube?4:3})
+                copy.dispose()
                 for(const ptr of data.values())if(typeof ptr==='number')release(ptr)
                 drop(id)
             }
@@ -812,6 +864,7 @@ export function graphics({imports,alloc,get,put,view,guest,handles,wideStr,relea
             map.set(key,entry)
         }
         function apply(key,entry,old){
+            if(entry.ref&&objects.get(entry.ref)?.managed?.ensure()===false)return invalid
             submit(entry.name,entry.fields,entry.meta)
             if(entry.name==='SetStreamSource'&&entry.fields.stream===0)streamZeroValid=true
             // The renderer flattens these coordinates as stage * 64 + state.
@@ -820,6 +873,7 @@ export function graphics({imports,alloc,get,put,view,guest,handles,wideStr,relea
             if(entry.fields.vector_count){
                 bankFor(entry.name)[entry.fields.start_register]=entry
             }else replace(current,key,entry,old)
+            return 0
         }
         function block(out){
             if(!recording||!out)return invalid
@@ -850,7 +904,7 @@ export function graphics({imports,alloc,get,put,view,guest,handles,wideStr,relea
                             if(!entry)throw Error('uncaptured initial state '+key)
                             replace(entries,key,entry)
                         }
-                    }else for(const [key,entry] of entries)apply(key,entry)
+                    }else for(const [key,entry] of entries)if(apply(key,entry))return invalid
                     return 0
                 })
             objects.get(id).refs++
@@ -872,7 +926,7 @@ export function graphics({imports,alloc,get,put,view,guest,handles,wideStr,relea
                 }
                 const entry={name,fields,meta,ref}
                 if(recording)replace(recording,key,entry)
-                else apply(key,entry,old)
+                else return apply(key,entry,old)
                 return 0
             }
             const bytes=constantStride[i]
@@ -924,6 +978,7 @@ export function graphics({imports,alloc,get,put,view,guest,handles,wideStr,relea
                 if(!to||to.pool!==2||(!from&&a!==targets.get('color')))return invalid
                 const [w,h]=from?.size||[width,height]
                 if(to.size[0]!==w||to.size[1]!==h||to.format!==(from?.format||pp[2]))return invalid
+                if(from&&objects.get(from.tex)?.managed?.ensure()===false)return invalid
                 const tmp=alloc(8)
                 try{
                     const status=to.lock(to.level,tmp,0,16,to.face)
@@ -950,6 +1005,7 @@ export function graphics({imports,alloc,get,put,view,guest,handles,wideStr,relea
                 for(const [label,ptr,rect] of [['source',a,b],['destination',c,d]]){
                     const surf=objects.get(ptr)?.surface
                     if(!surf&&ptr!==targets.get('color'))return invalid
+                    if(surf&&objects.get(surf.tex)?.managed?.ensure()===false)return invalid
                     if(label==='destination')surf?.invalidate()
                     fields[label+'_texture_handle']=surf?.tex||0
                     fields[label+'_level']=surf?.level||0
@@ -1022,6 +1078,7 @@ export function graphics({imports,alloc,get,put,view,guest,handles,wideStr,relea
             case 'SetScissorRect':return send({left:get(a),top:get(a+4),right:get(a+8),bottom:get(a+12)})
             case 'ValidateDevice':if(!span(a,4))return invalid;put(a,1);return 0 // XP proxy single-pass profile
             case 'TestCooperativeLevel':return gpu.lost?deviceLost:replaced()?deviceNotReset:0
+            case 'EvictManagedResources':return evictManaged()
             case 'GetAvailableTextureMem':return 256*1024*1024
             case 'GetDirect3D':return reference(parent,a)
             case 'GetDeviceCaps':return caps(a)

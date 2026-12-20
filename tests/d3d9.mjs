@@ -249,7 +249,7 @@ assert.equal(call(q,7,888,4,0),1)
 await assert.rejects(queryObject.waitResult(Promise.reject(Error('GPU failed'))),/GPU failed/)
 assert.equal(call(q,2),0)
 assert.equal(call(device,57,7,1),0)
-// PreLoad is a void hint. The offline path currently queues no work.
+// An already resident copy needs no additional commands.
 function preload(ptr){
     const refs=video.objects.get(ptr).refs,before=commands.length
     assert.equal(call(ptr,9),0)
