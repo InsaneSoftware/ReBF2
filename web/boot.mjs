@@ -52,6 +52,33 @@ function coreThreadExit(handles,id){
         }
     }
 }
+
+// A null high pointer selects the signed 32-bit distance form.
+function coreSeek(file,low,high,origin){
+    if(!file?.f)return {error:6}
+    if(![0,1,2].includes(origin))return {error:87}
+    const base=origin===2?file.f.size:origin===1?file.pos:0
+    const distance=high==null?(low|0):(high|0)*4294967296+(low>>>0)
+    if(!Number.isSafeInteger(distance))return {error:87}
+    const pos=base+distance
+    if(pos<0)return {error:131}
+    if(!Number.isSafeInteger(pos) || (high==null && pos>0xffffffff))return {error:87}
+    return {pos}
+}
+
+function coreRegString(bytes,type,data,size,{get,put,guest}){
+    if(data&&!size)return 87
+    const required=bytes.length+1,capacity=size&&get(size)
+    if(type)put(type,1)
+    if(size)put(size,required)
+    if(data){
+        if(capacity<required)return 234
+        if(data+required>guest.length)return 998
+        guest.set(bytes,data)
+        guest[data+bytes.length]=0
+    }
+    return 0
+}
 // End RecompCore
 import {localJoinArgs} from './transport.mjs'
 import {isFrameLimiter} from './timing.mjs'
@@ -1245,6 +1272,7 @@ export async function load(read,assets,options={}){
         case 'ReadFile':case 'WriteFile':{
             if(arg(4))throw Error('overlapped IO')
             const file=handles.get(a)
+            if(!file?.f){n=5;if(d)put(d,0);put(teb+52,6);break}
             if(s==='ReadFile'){
                 const size=fs.readInto(file,c,guest,b);if(d)put(d,size)
             }else{fs.write(file,guest.subarray(b,b+c));if(d)put(d,c)}
@@ -1252,9 +1280,14 @@ export async function load(read,assets,options={}){
         }
         case 'SetFilePointer':{
             const file=handles.get(a)
-            const pos=coreSeek32(file,b,d)
-            if(c)put(c,0)
-            value=file.pos=pos;n=4;break
+            const {pos,error}=coreSeek(file,b,c?get(c):null,d)
+            n=4
+            if(error){put(teb+52,error);value=0xffffffff;break}
+            if(c)put(c,Math.floor(pos/4294967296))
+            file.pos=pos
+            value=pos>>>0
+            if(value===0xffffffff)put(teb+52,0)
+            break
         }
         case 'GetFileSizeEx':view.setBigUint64(b,BigInt(handles.get(a).f.size),true);value=1;n=2;break
         case 'FlushFileBuffers':n=1;value=+!!handles.get(a)?.f;break
@@ -2108,15 +2141,9 @@ export function installationRegistry(bytes,{handles,next,str,put,get,guest,onRea
             const path=handles.get(id)?.installationPath
             if(!path)return 6
             if(path!==leaf||name&&str(name))return 2
-            if(data&&!size)return 87
-            const required=bytes.length+1
-            const capacity=size&&get(size)
-            if(type)put(type,1)
-            if(size)put(size,required)
+            const result=coreRegString(bytes,type,data,size,{get,put,guest})
+            if(result)return result
             if(data){
-                if(capacity<required)return 234
-                guest.set(bytes,data)
-                guest[data+bytes.length]=0
                 onRead?.()
                 onRead=undefined
             }
