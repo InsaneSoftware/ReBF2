@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import {serialize,deserialize} from 'node:v8'
 import {dispatcher,digest} from './guest_dispatch.mjs'
 const {w,r,guest,view,put,get,host,symbols,handles,threads,cpuBytes,teb,processMemory,pendingDelay,build,finishThread,tls,apartments,strtok}=await dispatcher()
 const ret=0xfdfff00,p=0x3000,bad=guest.length-3
@@ -60,6 +61,55 @@ failure(87,'HeapFree',0,0,heap)
 failure(87,'HeapFree',processHeap,8,heap)
 assert.equal(call('HeapFree',processHeap,0,heap),1)
 failure(87,'HeapFree',processHeap,0,heap)
+
+// Keep a process block live across a virtual reservation. Exercise the
+// serialized page bitmap as well as the older, fully committed layout.
+{
+    const block=call('HeapAlloc',processHeap,1,33)
+    assert(block && processMemory.blocks.has(block))
+    guest.fill(0x5a,block,block+33)
+    failure(87,'HeapAlloc',processHeap,2,1)
+    failure(87,'HeapFree',processHeap,0,block+1)
+    const base=call('VirtualAlloc',0,8193,0x3000,4)
+    assert(base && base%65536===0)
+    const region=processMemory.regions.get(base)
+    assert.equal(region.size,12288)
+    assert.deepEqual([...region.pages],[1,1,1])
+    guest.fill(0x37,base,base+12288)
+    const state=()=>[digest(guest.subarray(base,base+12288)),[...processMemory.regions.get(base).pages],
+                      digest(guest.subarray(block,block+33)),processMemory.blocks.has(block)]
+    const before=state()
+    failure(487,'VirtualFree',base+12287,2,0x4000)
+    failure(487,'VirtualFree',base+1,0,0x4000)
+    failure(87,'VirtualFree',base,4096,0x8000)
+    failure(87,'VirtualAlloc',base,0,0x1000,4)
+    failure(487,'VirtualAlloc',base,4096,0x2000,4)
+    assert.deepEqual(state(),before)
+    assert.equal(call('VirtualFree',base+4095,2,0x4000),1)
+    assert.deepEqual([...region.pages],[0,0,1])
+    assert(guest.subarray(base,base+8192).every(x=>x===0))
+    const restored=deserialize(serialize(region))
+    processMemory.regions.set(base,restored)
+    assert.equal(call('VirtualAlloc',base+8191,2,0x1000,4),base+4096)
+    assert.deepEqual([...restored.pages],[0,1,1])
+    assert(guest.subarray(base+8192,base+12288).every(x=>x===0x37))
+    rows.push(['mixed pages',state()])
+    assert.equal(call('VirtualFree',base,0,0x4000),1)
+    assert.deepEqual([...restored.pages],[0,0,0])
+    assert(guest.subarray(base,base+12288).every(x=>x===0))
+    assert.equal(call('VirtualAlloc',base,12288,0x1000,4),base)
+    guest[base+1]=73
+    delete restored.pages
+    assert.equal(call('VirtualAlloc',base,1,0x1000,4),base)
+    assert.equal(guest[base+1],73)
+    assert.deepEqual([...restored.pages],[1,1,1])
+    rows.push(['legacy pages',state()])
+    assert.equal(call('VirtualFree',base,0,0x8000),1)
+    failure(487,'VirtualAlloc',base,4096,0x1000,4)
+    assert(guest.subarray(block,block+33).every(x=>x===0x5a))
+    assert.equal(call('HeapFree',processHeap,1,block),1)
+    assert(!processMemory.blocks.has(block))
+}
 
 const event=call('CreateEventA',0,0,1,0)
 assert(event)
