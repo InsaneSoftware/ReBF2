@@ -11,3 +11,11 @@ __pycache__/
 *.exe
 *.zip
 /bf2/
+
+# Local RecompCore checkout and offline dependencies
+/third_party/RecompCore/
+/tools/vendor/recomp-kit/
+/tools/vendor/capstone
+/tools/vendor/pefile.py
+/tools/vendor/peutils.py
+/tools/vendor/ordlookup

@@ -47,16 +47,20 @@ def translator(image):
     return engine
 
 def emit(engine,run):
-    image=engine.image
-    addr=image.base+run[0][0]
-    end=image.base+sum(run[-1])
-    image.md.detail=True
-    ins=[image.to_insn(i) for i in image.md.disasm(image.data[addr-image.base:end-image.base],addr)]
-    if [i.addr-image.base for i in ins]!=[x for x,l in run]:raise ValueError(hex(addr))
-    fn=kit.Function(addr,'code',end-addr,ins)
-    fn.fallthrough=[image.base+x+l for x,l in run]
-    engine.prepare(fn)
-    lines=engine.translate(fn)
+    if CORE:
+        from recompcore.translate import translate_block
+        lines=translate_block(kit,engine,run)
+    else:
+        image=engine.image
+        addr=image.base+run[0][0]
+        end=image.base+sum(run[-1])
+        image.md.detail=True
+        ins=[image.to_insn(i) for i in image.md.disasm(image.data[addr-image.base:end-image.base],addr)]
+        if [i.addr-image.base for i in ins]!=[x for x,l in run]:raise ValueError(hex(addr))
+        fn=kit.Function(addr,'code',end-addr,ins)
+        fn.fallthrough=[image.base+x+l for x,l in run]
+        engine.prepare(fn)
+        lines=engine.translate(fn)
     return [re.sub(r'TAIL_FN\(([0-9a-f]{8})\)',r'recomp_jump(c,0x\1u)',line) for line in lines]
 
 def lift(job):

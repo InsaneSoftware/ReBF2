@@ -10,7 +10,7 @@ import tempfile
 from initializers import snapshots, export
 
 zlib = Path(os.environ.get('BF2_ZLIB',
-    Path(os.getenv('BF2_VENDOR','tools/vendor'))/'ghidra_12.0.4_PUBLIC/Ghidra/Features/Decompiler/src/decompile/zlib'))
+    'generated/client/src/zlib'))
 out = Path(sys.argv[1] if len(sys.argv) > 1 else 'generated/client')
 if out.exists():
     raise SystemExit(f'{out} already exists. Choose a new output directory.')

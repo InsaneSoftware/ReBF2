@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -eu
 cd "$(dirname "$0")/.."
-src=${BF2_ZLIB:-${BF2_VENDOR:-tools/vendor}/ghidra_12.0.4_PUBLIC/Ghidra/Features/Decompiler/src/decompile/zlib}
+src=${BF2_ZLIB:-generated/client/src/zlib}
 grep -q '^#define ZLIB_VERSION "1.3.1"' "$src/zlib.h" || { echo 'Set BF2_ZLIB to a zlib 1.3.1 source tree' >&2; exit 1; }
 mkdir -p build/web
 emcc -O2 -DNO_GZIP --no-entry -sSTANDALONE_WASM -sFILESYSTEM=0 -sINITIAL_MEMORY=33554432 \
