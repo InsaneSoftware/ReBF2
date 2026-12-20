@@ -306,7 +306,7 @@ async function startWarmup(executor){
             read:async()=>{const row=await db.match(key);return row?.text()},
             write:data=>db.put(key,new Response(data))
         }
-        const version=JSON.stringify(['core-pipelines-1','d9wg-1',executor.format,[...device.features].sort()])
+        const version=JSON.stringify(['core-pipelines-1',globalThis.D3D9ShaderPipeline.TRANSLATOR_REVISION,executor.format,[...device.features].sort()])
         const hints=executor.variantHints=new CoreVariants(pipelineCache,version,storage,
             (program,...args)=>executor.pipelineFor(program,...args,true))
         await hints.load()

@@ -149,3 +149,20 @@ assert.equal(sample([[5,2]],0,true),sample([],0,true))
 target.pipelineCache.clear()
 assert.notEqual(sample(),basic)
 assert.notEqual(material('filterable').desc.layout,textured.desc.layout)
+
+device.createShaderModule=desc=>({desc})
+const oldModule=executor.moduleFor('vertex','test')
+const previous=variant({vertexModule:oldModule})
+let disposed=false
+executor.variantHints={dispose(){disposed=true}}
+executor.bindGroupCache.set('old',{})
+await executor.clearShaderCache()
+assert(disposed)
+assert.equal(executor.pipelineCache.size,0)
+assert.equal(executor.bindGroupCache.size,0)
+assert.throws(()=>variant({vertexModule:oldModule}),/retired shader/)
+const replacement=executor.moduleFor('vertex','test')
+assert.notEqual(replacement,oldModule)
+assert.notEqual(variant({vertexModule:replacement}),previous)
+replacement._d9wgBroken=true
+assert.throws(()=>variant({vertexModule:replacement}),/retired shader/)

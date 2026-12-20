@@ -1300,6 +1300,7 @@ fn d9_ps_main() -> @location(0) vec4<f32> {
                 "injected" : (indexedDBStorage ? "indexeddb" : "memory");
             this.persistentShaderCachePromise = null;
             this.shaderCacheSaveTimer = null;
+            this.shaderWrites = Promise.resolve();
             this.shaderCacheDirty = false;
             this.shaderWorker = null;
             this.shaderWorkerRequests = new Map();
@@ -1633,23 +1634,30 @@ fn d9_ps_main() -> @location(0) vec4<f32> {
         async restorePersistentShaderCache() {
             if (this.persistentShaderCachePromise)
                 return this.persistentShaderCachePromise;
-            this.persistentShaderCachePromise = (async () => {
+            const cache = this.shaderCache;
+            let cancel;
+            const cancelled = new Promise(resolve => { cancel = resolve; });
+            this.cancelShaderRestore = cancel;
+            const load = (async () => {
                 try {
                     let payload = null;
                     const storage = this.shaderCacheStorage;
                     if (storage && typeof storage.load === "function") {
                         payload = await storage.load(this.shaderCacheStorageKey);
                     }
+                    if (cache !== this.shaderCache || this.destroyed) return;
                     if (typeof payload === "string") payload = JSON.parse(payload);
                     const restored = this.shaderCache.importEntries(payload);
                     if (restored) this.stats.shaderCachePersistentLoads += restored;
                 } catch (error) {
+                    if (cache !== this.shaderCache || this.destroyed) return;
                     ++this.stats.shaderCachePersistentFailures;
                     this.warnOnce("shader-cache-load",
                         "persistent shader cache could not be restored; using the " +
                         "in-memory cache for this session", { message: String(error) });
                 }
             })();
+            this.persistentShaderCachePromise = Promise.race([load, cancelled]);
             return this.persistentShaderCachePromise;
         }
 
@@ -1662,6 +1670,7 @@ fn d9_ps_main() -> @location(0) vec4<f32> {
             try {
                 const worker = new WorkerClass(url);
                 worker.onmessage = event => {
+                    if (worker !== this.shaderWorker) return;
                     const message = event.data || {};
                     const pending = this.shaderWorkerRequests.get(message.id);
                     if (!pending) return;
@@ -1669,6 +1678,7 @@ fn d9_ps_main() -> @location(0) vec4<f32> {
                     pending.resolve(message.result);
                 };
                 worker.onerror = event => {
+                    if (worker !== this.shaderWorker) return;
                     const error = new Error("shader compiler worker failed: " +
                         ((event && event.message) || "unknown worker error"));
                     for (const pending of this.shaderWorkerRequests.values())
@@ -1712,16 +1722,26 @@ fn d9_ps_main() -> @location(0) vec4<f32> {
             }, 250);
         }
 
+        writeShaderSnapshot(storage, payload) {
+            // A delayed flush must finish before a later clear can commit.
+            const write = this.shaderWrites.then(() => storage.save(this.shaderCacheStorageKey, payload));
+            this.shaderWrites = write.catch(() => {});
+            return write;
+        }
+
         async flushPersistentShaderCache() {
             if (!this.shaderCacheDirty) return;
+            const cache = this.shaderCache;
             this.shaderCacheDirty = false;
             try {
                 const payload = this.shaderCache.exportEntries(2 * 1024 * 1024);
                 const storage = this.shaderCacheStorage;
                 if (!storage || typeof storage.save !== "function") return;
-                await storage.save(this.shaderCacheStorageKey, payload);
+                await this.writeShaderSnapshot(storage, payload);
+                if (cache !== this.shaderCache) return;
                 ++this.stats.shaderCachePersistentSaves;
             } catch (error) {
+                if (cache !== this.shaderCache) return;
                 this.shaderCacheDirty = true;
                 ++this.stats.shaderCachePersistentFailures;
                 this.warnOnce("shader-cache-save",
@@ -1819,6 +1839,7 @@ fn d9_ps_main() -> @location(0) vec4<f32> {
         // ---- batch decode ----
 
         async executeBatch(bytes, metadata) {
+            const batchDevice = this.device;
             const timing = this["performanceTiming"];
             let segmentStart = timing ? timing["now"]() : 0;
             try {
@@ -1873,10 +1894,14 @@ fn d9_ps_main() -> @location(0) vec4<f32> {
                         view.getUint16(offset + D9WG.F.CommandHeader.flags, true));
                     if (pending && typeof pending.then === "function") {
                         if (timing) timing["sync"](timing["now"]() - segmentStart);
-                        try { await pending; }
+                        try {
+                            await pending;
+                            if (this.destroyed || this.device !== batchDevice) return;
+                        }
                         finally { if (timing) segmentStart = timing["now"](); }
                     }
                 } catch (error) {
+                    if (this.destroyed || this.device !== batchDevice) return;
                     if (error instanceof D9WGStreamError) throw error;
                     // A host bug: this command is lost, the rest of the batch
                     // is not. Each distinct failure is reported (once per
@@ -2483,6 +2508,13 @@ fn d9_ps_main() -> @location(0) vec4<f32> {
         }
 
         retireDevice() {
+            if (this.destroyed) this.cancelShaderRestore?.();
+            for (const request of this.shaderWorkerRequests.values())
+                request.reject(new Error("retired shader worker"));
+            this.shaderWorkerRequests.clear();
+            const worker = this.shaderWorker;
+            this.shaderWorker = null;
+            try { worker?.terminate?.(); } catch (ignored) {}
             for (const reply of this.hostCapabilitiesByOwner.values()) delete reply.publishedBits;
             // Everything below was created by the lost device and cannot be
             // destroyed or reused; dropping the references is all that is
@@ -3085,9 +3117,18 @@ fn d9_ps_main() -> @location(0) vec4<f32> {
         // written before that guard existed carries no revision to reject it
         // by, and there is no way to age it out other than to throw it away.
         async clearShaderCache() {
+            this.cancelShaderRestore?.();
+            this.persistentShaderCachePromise = Promise.resolve();
+            for (const request of this.shaderWorkerRequests.values())
+                request.reject(new Error("cleared shader cache"));
+            this.shaderWorkerRequests.clear();
+            global.clearTimeout(this.shaderCacheSaveTimer);
+            this.shaderCacheSaveTimer = null;
             this.shaderCache = new shaderPipeline.D3D9ShaderCache();
-            this.moduleCache.clear();
-            this.fixedModuleCache.clear();
+            this.variantHints?.dispose();
+            this.variantHints = null;
+            this.pipelineCache.clear();
+            this.bindGroupCache.clear();
             this.multisampleCopyPipelines = null;
             this.depthTransferPipelines = null;
             this.depthBlitPipelines = null;
@@ -3097,7 +3138,7 @@ fn d9_ps_main() -> @location(0) vec4<f32> {
             const storage = this.shaderCacheStorage;
             if (storage && typeof storage.save === "function") {
                 try {
-                    await storage.save(this.shaderCacheStorageKey,
+                    await this.writeShaderSnapshot(storage,
                         { version: 1, revision: shaderPipeline.TRANSLATOR_REVISION,
                           entries: [] });
                 } catch (error) {
@@ -4620,6 +4661,7 @@ fn d9_ps_main() -> @location(0) vec4<f32> {
             module = this.device.createShaderModule({ label, code: wgsl });
             module._d9wgSource = wgsl;
             module._d9wgBinding = this.pipelineCache.binding;
+            module._d9wgEpoch = this.pipelineCache.epoch;
             ++this.stats.shaderModulesCreated;
             this.moduleCache.set(wgsl, module);
             if (typeof module.getCompilationInfo === "function") {

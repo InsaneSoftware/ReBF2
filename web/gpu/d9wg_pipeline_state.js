@@ -336,7 +336,9 @@
                 // tuple per draw. The authoritative global cache is checked on
                 // hits so deletion/clearing never resurrects a retired pipeline.
                 for (const module of [program.vertexModule, program.fragmentModule]) {
-                    if (module?._d9wgBinding && module._d9wgBinding !== this.pipelineCache.binding)
+                    if (module?._d9wgBroken ||
+                            (module?._d9wgBinding && module._d9wgBinding !== this.pipelineCache.binding) ||
+                            (module?._d9wgEpoch !== undefined && module._d9wgEpoch !== this.pipelineCache.epoch))
                         throw Error("retired shader module");
                 }
                 if (!program.pipelineVariants) {

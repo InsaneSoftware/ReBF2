@@ -188,11 +188,8 @@
     // reflection field that reads undefined because the stored object predates
     // it. Both happened here.
     //
-    // The page already versions this file through the ?v= cache-buster it is
-    // loaded with, and that string is bumped whenever the file changes, so
-    // deriving the revision from it keeps the two in step with no extra
-    // discipline. Outside a browser (the Node test suite) one constant serves,
-    // because there the cache never outlives the process.
+    // Module workers have no currentScript. Bump the fallback when the
+    // translator or serialized program format changes.
     const TRANSLATOR_REVISION = (function() {
         if (global.V86GL_BUILD_REVISION) return global.V86GL_BUILD_REVISION;
         try {
@@ -205,7 +202,7 @@
                 return source;
             }
         } catch (error) { /* no document: fall through */ }
-        return "node";
+        return "rebf2-d9wg-wgsl-2";
     })();
 
     const VARYING_COLOR0 = 0;
@@ -2951,14 +2948,34 @@ fn nv40_alu(op: u32, s: vec4<f32>) -> vec4<f32> {
             // that build's WGSL and reflection. Restoring it would mean this
             // session runs code this file no longer generates.
             if (payload.revision !== TRANSLATOR_REVISION) return 0;
+            // Validate the whole snapshot before changing any live entry.
+            if (payload.entries.length > this.limit) return 0;
+            const seen = new Set();
+            for (const item of payload.entries) {
+                if (!item || typeof item.key !== "string" ||
+                        !/^[0-9a-f]{1,8}:[0-9a-f]{1,8}$/.test(item.key) ||
+                        seen.has(item.key) || !item.result) return 0;
+                seen.add(item.key);
+                const {ok, wgsl, reflection, program, error} = item.result;
+                if (typeof ok !== "boolean") return 0;
+                if (!ok) {
+                    if (typeof error !== "string" || !error) return 0;
+                    continue;
+                }
+                if (typeof wgsl !== "string" || !wgsl || !isPreparedProgram(program) ||
+                        !PROGRAM_MAPS.every(name => program.maps[name].every(
+                            pair => Array.isArray(pair) && pair.length === 2)) ||
+                        !reflection || !["vertex", "pixel"].includes(reflection.kind) ||
+                        !Number.isInteger(reflection.version?.major) ||
+                        !["inputs", "samplers", "colorOutputs", "writtenVaryings",
+                          "floatDefaults", "intDefaults", "boolDefaults"].every(
+                            field => Array.isArray(reflection[field]))) return 0;
+            }
             let restored = 0;
             for (const item of payload.entries) {
-                if (!item || typeof item.key !== "string" || !item.result) continue;
-                const result = item.result;
-                if (result.ok && (typeof result.wgsl !== "string" ||
-                        !result.reflection || !isPreparedProgram(result.program))) continue;
-                if (!result.ok && typeof result.error !== "string") continue;
+                if (this.entries.size >= this.limit) break;
                 if (this.entries.has(item.key)) continue;
+                const result = item.result;
                 this.entries.set(item.key, result);
                 if (result.ok) this.totalWGSLBytes += result.wgsl.length * 2;
                 ++restored;

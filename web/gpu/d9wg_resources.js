@@ -1028,15 +1028,19 @@
                             verifiedHashHigh: hashHigh,
                         });
                 }
-                const compilesBefore = this.shaderCache.stats.compiles;
+                const cache = this.shaderCache;
+                const compilesBefore = cache.stats.compiles;
                 let translated = this.shaderCache.get(hashLow, hashHigh);
                 if (!translated) {
                     const started = typeof performance !== "undefined" && performance.now
                         ? performance.now() : Date.now();
+                    const resources = this.resources;
                     const workerCompile = this.compileShaderInWorker(tokens);
                     if (workerCompile) {
                         try {
                             translated = await workerCompile;
+                            if (resources !== this.resources || this.destroyed) return;
+                            if (cache !== this.shaderCache) throw new Error("cleared shader cache");
                             if (!translated || typeof translated.ok !== "boolean" ||
                                     (translated.ok && (!translated.program || translated.program.version !== 1)))
                                 throw new Error("shader worker returned an invalid result");
@@ -1046,10 +1050,15 @@
                             translated = this.shaderCache.store(hashLow, hashHigh,
                                 translated, ended - started);
                         } catch (error) {
-                            ++this.stats.shaderWorkerFallbacks;
-                            this.warnOnce("shader-worker-runtime",
-                                "shader compile Worker failed; falling back to the " +
-                                "executor thread", { message: String(error) });
+                            if (resources !== this.resources || this.destroyed) return;
+                            // A concurrent clear invalidates the result, not
+                            // the guest's CREATE. Translate the live tokens again.
+                            if (cache === this.shaderCache) {
+                                ++this.stats.shaderWorkerFallbacks;
+                                this.warnOnce("shader-worker-runtime",
+                                    "shader compile Worker failed; falling back to the " +
+                                    "executor thread", { message: String(error) });
+                            }
                             translated = this.shaderCache.compile(tokens,
                                 hashLow, hashHigh);
                         }
@@ -1058,7 +1067,7 @@
                             hashLow, hashHigh);
                     }
                 }
-                if (this.shaderCache.stats.compiles !== compilesBefore)
+                if (cache !== this.shaderCache || cache.stats.compiles !== compilesBefore)
                     this.shaderCacheDirty = true;
                 if (translated.ok) ++this.stats.shadersTranslated;
                 else {
