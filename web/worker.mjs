@@ -8,7 +8,7 @@ import {hostLan,rtcLan} from './rtc.mjs'
 import {internetTab} from './internet_tab.mjs'
 import {load} from './boot.mjs'
 import {initialize} from './gpu.mjs'
-self.onmessage=async ({data:{canvas,room,desktop,engineModule,installationValue,packed,missingPreviews,mapTest,netTrace,threadedGPU,useEffects,prefetch=true,play,benchmark,profileClock,sampleWorker,splitLoading,profileCPU,profileTime,costProfile,sceneCapture,continueAfterCapture,smoke,replayMode,d3dx,frameLimit,account,beforeReload,oman,control,longRun,audioEnabled}})=>{
+self.onmessage=async ({data:{canvas,room,desktop,entryDiagnostics,engineModule,installationValue,packed,missingPreviews,mapTest,netTrace,threadedGPU,useEffects,prefetch=true,play,benchmark,profileClock,sampleWorker,splitLoading,profileCPU,profileTime,costProfile,sceneCapture,continueAfterCapture,smoke,replayMode,d3dx,frameLimit,account,beforeReload,oman,control,longRun,audioEnabled}})=>{
 try {
     let attachLan
     function bridgeEvent({error,firstReply}){
@@ -34,12 +34,23 @@ try {
             }
         }).catch(()=>{})
     }
+    async function fingerprint(bytes){
+        const digest=await crypto.subtle.digest('SHA-256',bytes)
+        startup.sha=Array.from(new Uint8Array(digest),x=>x.toString(16).padStart(2,'0')).join('')
+    }
     async function compile(){
         if(smoke||replayMode||!WebAssembly.compileStreaming)return
-        if(desktop&&engineModule instanceof WebAssembly.Module)return engineModule
+        if(!entryDiagnostics&&desktop&&engineModule instanceof WebAssembly.Module)return engineModule
         let response=await fetch(moduleURL(d3dx?'bf2fx.wasm':'bf2.wasm'))
         if(!response.ok)throw Error('Wasm HTTP '+response.status)
         if(remote)response=remote.trackEngine(response)
+        if(entryDiagnostics){
+            const bytes=await response.arrayBuffer()
+            await fingerprint(bytes)
+            const compiled=await WebAssembly.compile(bytes)
+            if(remote)postMessage({progress:{part:'compiled'}})
+            return compiled
+        }
         const module=response.headers.get('content-type')?.split(';')[0]==='application/wasm'
             ?await WebAssembly.compileStreaming(response):await WebAssembly.compile(await response.arrayBuffer())
         if(remote)postMessage({progress:{part:'compiled'}})
@@ -381,7 +392,9 @@ try {
     const vm=await load(async path=>{
         const response=await fetch(moduleURL(path))
         if(!response.ok)throw Error(path+' '+response.status)
-        return new Uint8Array(await response.arrayBuffer())
+        const bytes=new Uint8Array(await response.arrayBuffer())
+        if(entryDiagnostics&&path===(d3dx?'bf2fx.wasm':'bf2.wasm'))await fingerprint(bytes)
+        return bytes
     },{list,read,effects},runtimeOptions)
     let audioRate=0
     let hosting=false
@@ -427,6 +440,9 @@ try {
         if(!await vm.execute(n))break
     }
     await effects?.flush()
+    if(entryDiagnostics)for(const record of vm.records){
+        if(record.reason==='guest fault 6')record.build=startup.sha
+    }
     const saved=await settings()
     store.close()
     runtimeOptions.lan?.close()
