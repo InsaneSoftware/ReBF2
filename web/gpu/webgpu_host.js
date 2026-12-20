@@ -250,14 +250,19 @@
         }
 
         initialize() {
+            if (this.destroyed) return Promise.reject(new Error("WebGPU host closed"));
             if (this.readyPromise) return this.readyPromise;
+            const generation = this.generation;
+            const retired = () => this.destroyed || generation !== this.generation;
             this.readyPromise = (async () => {
                 if (!this.device) {
                     if (!this.gpu || typeof this.gpu.requestAdapter !== "function")
                         throw new Error("WebGPU is unavailable");
-                    this.adapter = this.adapter || await this.gpu.requestAdapter({
+                    const adapter = this.adapter || await this.gpu.requestAdapter({
                         powerPreference: "high-performance",
                     });
+                    if (retired()) throw new Error("WebGPU host retired");
+                    this.adapter = adapter;
                     if (!this.adapter)
                         throw new Error("WebGPU adapter request failed");
                     const requested = [];
@@ -273,10 +278,15 @@
                     for (const name of RAISED_LIMITS) {
                         if (typeof limits[name] === "number") requiredLimits[name] = limits[name];
                     }
-                    this.device = await this.adapter.requestDevice({
+                    const device = await this.adapter.requestDevice({
                         ...(requested.length ? { requiredFeatures: requested } : {}),
                         requiredLimits,
                     });
+                    if (retired()) {
+                        device.destroy();
+                        throw new Error("WebGPU host retired");
+                    }
+                    this.device = device;
                 }
                 this.errors = GPUErrorLog.forDevice(this.device);
                 this.errors.strict = !!this.options.strict;
@@ -286,8 +296,10 @@
                 this.watchForDeviceLoss();
                 return this;
             })().catch(error => {
-                this.failed = error;
-                console.error("[webgpu-host] initialization failed", error);
+                if (!retired()) {
+                    this.failed = error;
+                    console.error("[webgpu-host] initialization failed", error);
+                }
                 throw error;
             });
             return this.readyPromise;
@@ -481,7 +493,8 @@
         host.deviceLostHandlers.clear();
         host.context?.unconfigure();
         host.device?.destroy();
-        host.context = host.device = null;
+        host.context = host.device = host.adapter = host.errors = null;
+        host.readyPromise = null;
     }
 
     const api = { V86GPUHost, GPUErrorLog, GPUResourceRegistry, acquire, reset,
