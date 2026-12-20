@@ -79,6 +79,20 @@ for cls in ('exception','bad_cast'):
     if pushes!=[base+destructor,12] or ins.mnemonic!='ret' or ins.op_str!='4':
         raise ValueError('unexpected deleting destructor '+cls)
 
+# Verify the VC71 template copied by _CxxThrowException and the default
+# filter's delegation through the imported UnhandledExceptionFilter.
+template=next(i.operands[1].imm for i in instructions('_CxxThrowException')
+              if i.mnemonic=='mov' and i.op_str.startswith('esi, ') and i.operands[1].type==X86_OP_IMM)
+if [pe.get_dword_at_rva(template-base+4*i) for i in range(8)]!=[0xe06d7363,1,0,0,3,0x19930520,0,0]:
+    raise ValueError('unexpected VC71 exception record')
+pe.parse_data_directories(directories=[pefile.DIRECTORY_ENTRY['IMAGE_DIRECTORY_ENTRY_IMPORT']])
+slot,=[e.address for lib in pe.DIRECTORY_ENTRY_IMPORT for e in lib.imports
+       if e.name==b'UnhandledExceptionFilter']
+start=exports['_XcptFilter']
+ops=decoder.disasm(pe.get_data(start,exports['__CppXcptFilter']-start),start)
+if not any(i.mnemonic=='call' and i.operands[0].type==X86_OP_MEM and i.operands[0].mem.disp==slot for i in ops):
+    raise ValueError('unexpected default VC71 exception filter')
+
 # Compare guest English error text to the locked VC71 table, including
 # the fallback entry immediately following the valid errno range.
 if pe.get_data(exports['_HUGE'],8)!=bytes.fromhex('000000000000f07f'):
