@@ -113,7 +113,13 @@ def main():
     parser.add_argument('--diagnostics',type=Path,help='deduplicated fault directory outside staging')
     parser.add_argument('--out',required=True,type=Path)
     parser.add_argument('--link',action='store_true')
+    parser.add_argument('--browser-runner',type=Path,help='trusted project Python scene adapter')
+    parser.add_argument('--release-root',type=Path,help='isolated directory for verified releases')
     args = parser.parse_args()
+    if bool(args.browser_runner)!=bool(args.release_root):
+        parser.error('specify both --browser-runner and --release-root')
+    if args.release_root and (not args.link or args.fixture):
+        parser.error('only a linked, observed fault may be published')
     out = args.out.resolve()
     fault = None
     if args.diagnostics and args.diagnostics.resolve().is_relative_to(out):
@@ -154,7 +160,7 @@ def main():
             if env.get('EMSDK'):
                 env['PATH'] = str(Path(env['EMSDK'])/'upstream/bin')+os.pathsep+env['PATH']
             subprocess.run([sys.executable,ROOT/'tools/build_client.py','--src',folder/'src',
-                            '--out',folder/'web','--object-cache',ROOT/'build/recovery-objects'],env=env,check=True)
+                            '--out',folder/'web','-j','1','--object-cache',ROOT/'build/recovery-objects'],env=env,check=True)
             subprocess.run(['node','-e',"""
 const fs=require('node:fs'), assert=require('node:assert/strict')
 function abi(path){
@@ -165,8 +171,16 @@ assert.deepEqual(abi(process.argv[1]),abi(process.argv[2]))
 """,ROOT/'build/web/bf2fx.wasm',folder/'web/bf2fx.wasm'],check=True)
             result['build'] = digest(folder/'web/bf2fx.wasm')
         (folder/'candidate.json').write_text(json.dumps(result,indent=2)+'\n')
-        folder.rename(out)
-        print(len(entries),'entries staged',out)
+        if args.release_root:
+            from recompcore.candidate import browser_runner, promote
+            release = promote(folder,args.release_root,ROOT/'build/web/bf2fx.wasm',
+                'web/bf2fx.wasm',['web/codec.wasm','web/vertex.wasm','src/manifest.json',str(Path('src')/TABLE)],
+                ['menu','loading','deployment','battle','return-menu'],
+                browser_runner(args.browser_runner))
+            print(len(entries),'entries verified',release)
+        else:
+            folder.rename(out)
+            print(len(entries),'entries staged',out)
 
 
 if __name__=='__main__':
