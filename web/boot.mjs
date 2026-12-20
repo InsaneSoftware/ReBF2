@@ -234,6 +234,34 @@ function coreFileSize(file,out,extended,view,error){
     if(low===0xffffffff)error(0)
     return low
 }
+
+// Synchronous guest I/O. The mount owns the file position and storage limits.
+// Map only explicit host errors. Unexpected backend failures must stay visible.
+function coreTransfer(file,buffer,count,out,overlapped,write,{fs,guest,view,error}){
+    const fail=code=>{error(code);return 0}
+    if(out){
+        if(out<0||out+4>view.byteLength)return fail(998)
+        view.setUint32(out,0,true)
+    }
+    if(!file?.f)return fail(6)
+    if(overlapped)return fail(50)
+    if(count&&(!buffer||buffer<0||buffer+count>guest.byteLength))return fail(998)
+    if(!count)return 1
+    let transferred
+    try{
+        if(write){
+            fs.write(file,guest.subarray(buffer,buffer+count))
+            transferred=count
+        }else transferred=fs.readInto(file,count,guest,buffer)
+    }catch(e){
+        if(!Number.isInteger(e?.win32Error)||e.win32Error<=0)throw e
+        return fail(e.win32Error)
+    }
+    if(!Number.isInteger(transferred)||transferred<0||transferred>count)
+        throw Error('invalid synchronous transfer count')
+    if(out)view.setUint32(out,transferred,true)
+    return 1
+}
 // End RecompCore
 import {localJoinArgs} from './transport.mjs'
 import {isFrameLimiter} from './timing.mjs'
@@ -1414,6 +1442,12 @@ export async function load(read,assets,options={}){
             value=coreFileSize(handles.get(a),b,s==='GetFileSizeEx',view,code=>put(teb+52,code))
             n=2;break
         case 'ReadFile':case 'WriteFile':{
+            if(options.coreFileIO!==false){
+                n=5
+                value=coreTransfer(handles.get(a),b,c,d,arg(4),s==='WriteFile',
+                    {fs,guest,view,error:code=>put(teb+52,code)})
+                break
+            }
             if(arg(4))throw Error('overlapped IO')
             const file=handles.get(a)
             if(!file?.f){n=5;if(d)put(d,0);put(teb+52,6);break}

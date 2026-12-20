@@ -107,7 +107,7 @@ export function mount({list,read,effects}){
             const size=Math.min(n,Math.max(f.size-pos,0))
             if(offset<0||offset+size>dest.length)throw Error('read outside destination')
             if(!size)return 0
-            if(size>64*1024*1024)throw Error('large read')
+            if(size>64*1024*1024)throw Object.assign(Error('large read'),{win32Error:8})
             if(f.data){
                 dest.set(f.data.subarray(pos,pos+size),offset)
                 if(f.restored)countEffectRead(f,size)
@@ -150,7 +150,8 @@ export function mount({list,read,effects}){
         },
         write(h,data){
             const {f,pos}=h
-            if(!f.data||pos+data.length>16777216)throw Error('unsupported overlay write')
+            if(!f.data||pos+data.length>16777216)
+                throw Object.assign(Error('unsupported overlay write'),{win32Error:f.data?112:5})
             if(pos+data.length>f.size){
                 const next=new Uint8Array(pos+data.length);next.set(f.data);f.data=next;f.size=next.length
             }
