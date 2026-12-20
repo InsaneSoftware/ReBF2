@@ -5,7 +5,7 @@ import {codec} from '../web/codec.mjs'
 const guest=new Uint8Array(16<<20),view=new DataView(guest.buffer)
 const get=p=>view.getUint32(p,true),put=(p,x)=>view.setUint32(p,x,true)
 const dispatch=codec(readFileSync('build/web/codec.wasm'),{guest,get,put})
-const call=(name,...args)=>dispatch(name,i=>args[i])
+const call=(name,...args)=>dispatch(name,i=>{assert(i<args.length,name+' read slot '+i);return args[i]})
 const p=256
 guest[64]=49
 for(const n of [13,5000000]){

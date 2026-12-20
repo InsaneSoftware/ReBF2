@@ -7,7 +7,7 @@ const events=[],sink=output()
 const vm=audio({guest,get,put,view,send:m=>{events.push(m);sink.receive(m)},now:()=>t})
 function call(name,...args){
     assert(functions.includes(name))
-    return vm.invoke(name,i=>args[i]??0)
+    return vm.invoke(name,i=>{assert(i<args.length,name+' read slot '+i);return args[i]})
 }
 const started=[]
 const ctx={

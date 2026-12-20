@@ -933,10 +933,21 @@ export async function load(read,assets,options={}){
         if(!bound)throw Error('unbound import '+hex(r[8]))
         const {dll,s,key}=bound
         const sp=r[4],ret=get(sp)
-        const a=get(sp+4),b=get(sp+8),c=get(sp+12),d=get(sp+16)
         if(s==="Direct3DCreate9"&&options.save)saveRoot()
         trace.record(w.last(),ret,key)
         calls[key]=(calls[key]||0)+1
+        if(dll==='bf2openal.dll'){
+            const arg=i=>get(sp+4*(i+1))
+            r[0]=sound.invoke(s,arg);r[4]=sp+4;r[8]=ret
+            return
+        }
+        if(dll.toLowerCase()==='zlib122.dll'){
+            const arg=i=>get(sp+4*(i+1))
+            if(!options.codec)options.codec=codec(codecBytes,{guest,get,put})
+            r[0]=options.codec(s,arg);r[4]+=4;r[8]=ret
+            return
+        }
+        const a=get(sp+4),b=get(sp+8),c=get(sp+12),d=get(sp+16)
         // Keep common CRT/kernel calls in a small optimizable function.
         // Preserve the same trace, counters and scheduler boundary.
         let value=0,n=0
@@ -1000,10 +1011,6 @@ export async function load(read,assets,options={}){
     function hostSlow(dll,s,key,sp,ret,a,b,c,d){
         const arg=i=>get(sp+4*(i+1))
         let value=0,n=0
-        if(dll==='bf2openal.dll'){
-            r[0]=sound.invoke(s,arg);r[4]=sp+4;r[8]=ret
-            return
-        }
         if(/^ws(2_32|ock32)[.]dll$/i.test(dll)){
             const result=sockets(s,arg)
             if(installation&&s==='sendto'&&result.value>0)joiningInternet=true
@@ -1022,11 +1029,6 @@ export async function load(read,assets,options={}){
             if(video.shouldYield())delay=0
             r[0]=com.value;r[4]+=4+4*com.n;r[8]=ret
             if(typeof com.value==='function')com.value()
-            return
-        }
-        if(dll.toLowerCase()==='zlib122.dll'){
-            if(!options.codec)options.codec=codec(codecBytes,{guest,get,put})
-            r[0]=options.codec(s,arg);r[4]+=4;r[8]=ret
             return
         }
         switch(s){

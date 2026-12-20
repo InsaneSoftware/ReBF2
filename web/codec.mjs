@@ -16,7 +16,8 @@ export function codec(bytes,{guest,get,put}){
         heap.set(guest.subarray(p,p+n),input)
     }
     return function call(name,arg){
-        const [a,b,c]=[0,1,2].map(arg)
+        const a=arg(0),b=name.endsWith('End')?0:arg(1)
+        const c=name==='crc32'||name==='adler32'||name==='deflateInit2_'?arg(2):0
         if(name==='crc32'||name==='adler32'){
             if(!b)return name==='crc32'?0:1
             if(b+c>guest.length)throw Error('checksum range')

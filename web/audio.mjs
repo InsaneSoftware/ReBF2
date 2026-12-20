@@ -13,13 +13,20 @@ function corePCM(context,b) {
 // End RecompCore
 // BF2Audio loads the software OpenAL entry points dynamically. The worker
 // owns guest identifiers and queue state. Only copied PCM crosses to Web Audio.
-export const functions=(`alGetInteger alGetString alGetError alIsExtensionPresent alGetProcAddress alGetEnumValue
-alListenerf alListenerfv alListener3f alGetListenerfv alGenSources alDeleteSources
-alSourcei alSourcef alSourcefv alGetSourcei alGetSourcef alGetSourcefv alSourcePlay
-alSourceStop alSourceRewind alGenBuffers alDeleteBuffers alBufferData alGetBufferi
-alSourceUnqueueBuffers alSourceQueueBuffers alDopplerFactor alDistanceModel
-alcCreateContext alcMakeContextCurrent alcDestroyContext alcGetError alcOpenDevice
-alcCloseDevice alcIsExtensionPresent alcGetString alcGetIntegerv`).split(/\s+/)
+// Keep the registration order stable for guest function pointers.
+export const audioWords=Object.freeze({
+    alGetInteger:1,alGetString:1,alGetError:0,alIsExtensionPresent:1,
+    alGetProcAddress:1,alGetEnumValue:1,alListenerf:2,alListenerfv:2,
+    alListener3f:4,alGetListenerfv:2,alGenSources:2,alDeleteSources:2,
+    alSourcei:3,alSourcef:3,alSourcefv:3,alGetSourcei:3,
+    alGetSourcef:3,alGetSourcefv:3,alSourcePlay:1,alSourceStop:1,
+    alSourceRewind:1,alGenBuffers:2,alDeleteBuffers:2,alBufferData:5,
+    alGetBufferi:3,alSourceUnqueueBuffers:3,alSourceQueueBuffers:3,alDopplerFactor:1,
+    alDistanceModel:1,alcCreateContext:2,alcMakeContextCurrent:1,alcDestroyContext:1,
+    alcGetError:1,alcOpenDevice:1,alcCloseDevice:1,alcIsExtensionPresent:2,
+    alcGetString:2,alcGetIntegerv:4,
+})
+export const functions=Object.keys(audioWords)
 
 export function audio({guest,view,get,put,str,text,send,now=()=>performance.now()}){
     const buffers=new Map(),sources=new Map(),strings=new Map(),listener=new Map()
@@ -63,7 +70,9 @@ export function audio({guest,view,get,put,str,text,send,now=()=>performance.now(
         if(s.done===s.queue.length)s.state=0x1014
     }
     function invoke(name,arg){
-        const a=arg(0),b=arg(1),c=arg(2),d=arg(3),e=arg(4)
+        if(!Object.hasOwn(audioWords,name))throw Error('unimplemented OpenAL '+name)
+        const n=audioWords[name]
+        const a=n>0?arg(0):0,b=n>1?arg(1):0,c=n>2?arg(2):0,d=n>3?arg(3):0,e=n>4?arg(4):0
         const generate=(map,make)=>{
             if(a>65536||b+4*a>guest.length)return invalid(0xa003)
             for(let i=0;i<a;i++){map.set(serial,make());put(b+4*i,serial++)}
