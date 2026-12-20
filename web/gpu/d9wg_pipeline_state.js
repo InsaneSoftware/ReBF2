@@ -329,6 +329,7 @@
                     program.pipelineVariants = new Map();
                     program.pipelineLayoutKey = JSON.stringify([
                         program.vertexKey, program.fragmentKey, program.vertexBuffers,
+                        !!program.queryCounter, !!program.pointExpansion,
                         program.vertexReflection?.constantBufferType || "uniform",
                         !!program.pixelUniformBytes, program.pixelReflection?.colorOutputs || [],
                         program.samplerIndices.map(index => [index,
