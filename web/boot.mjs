@@ -505,6 +505,23 @@ function coreCopyVariant(guest,dst,src,indirect,{alloc,release,interfaces,alloca
     guest.set(bytes,dst)
     return 0
 }
+
+function coreGuestRange(guest,p,size){
+    return Number.isInteger(p)&&p>0&&Number.isInteger(size)&&size>=0&&p<=guest.length-size
+}
+
+// StringFromGUID2 counts UTF-16 units including the terminator.
+function coreGuidString(guest,src,out,capacity){
+    if((capacity|0)<39||!coreGuestRange(guest,src,16)||!coreGuestRange(guest,out,78))return 0
+    const order=[3,2,1,0,5,4,7,6,8,9,10,11,12,13,14,15]
+    const digits=order.map(i=>guest[src+i].toString(16).padStart(2,'0')).join('').toUpperCase()
+    const id='{'+digits.replace(/^(........)(....)(....)(....)(.*)$/,'$1-$2-$3-$4-$5')+'}\0'
+    for(let i=0;i<id.length;i++){
+        guest[out+2*i]=id.charCodeAt(i)
+        guest[out+2*i+1]=0
+    }
+    return id.length
+}
 // End RecompCore
 import {localJoinArgs} from './transport.mjs'
 import {isFrameLimiter} from './timing.mjs'
@@ -1276,7 +1293,11 @@ export async function load(read,assets,options={}){
             video.events.push({op:'MediaUnavailable',path:str(a).slice(0,200),reason:'Bink decoder unavailable'})
             n=2;break
         case '_BinkGetError@0':value=text('Bink decoder unavailable');break
-        case 'EnumProcesses':n=3;if(b>=4)put(a,1);put(c,b>=4?4:0);value=1;break
+        case 'EnumProcesses':
+            n=3
+            if(!coreGuestRange(guest,c,4)||b>=4&&!coreGuestRange(guest,a,4)){put(teb+52,998);break}
+            if(b>=4)put(a,1)
+            put(c,b>=4?4:0);value=1;break
         case 'OpenProcess':
             n=3
             if(c===1){value=serial++;handles.set(value,{process:1})}
@@ -1289,6 +1310,9 @@ export async function load(read,assets,options={}){
             put(d,images.length*4);value=1;n=4;break
         }
         case 'EnumerateLoadedModules':{
+            n=3
+            if(a!==0xffffffff&&!handles.get(a)?.process){put(teb+52,6);break}
+            if(!b){put(teb+52,87);break}
             const list=Object.entries(modules).filter(([name])=>name==='BF2.exe'||attached.has(name.toLowerCase()))
             r[4]+=16;r[8]=ret
             function next(){
@@ -1472,12 +1496,7 @@ export async function load(read,assets,options={}){
                 interfaces:{has:p=>video.objects.has(p),retain:p=>video.objects.get(p).refs++,drop:video.drop}})
             break
         case 'VariantClear':n=1;value=coreClearVariant(guest,a,release,{has:p=>video.objects.has(p),drop:video.drop},p=>live.get(p));break
-        case 'StringFromGUID2':{
-            const digits=[3,2,1,0,5,4,7,6,8,9,10,11,12,13,14,15].map(i=>guest[a+i].toString(16).padStart(2,'0')).join('').toUpperCase()
-            const id='{'+digits.replace(/^(........)(....)(....)(....)(.*)$/,'$1-$2-$3-$4-$5')+'}'
-            if(c>=39){for(let i=0;i<39;i++)view.setUint16(b+i*2,id.charCodeAt(i)||0,true);value=39}
-            n=3;break
-        }
+        case 'StringFromGUID2':n=3;value=coreGuidString(guest,a,b,c);break
         case 'D3DXCreateEffect':{
             const macros=[]
             for(let p=d;p&&get(p);p+=8){
@@ -1919,11 +1938,11 @@ export async function load(read,assets,options={}){
             value=-1;break
         case 7: // DirectSoundCaptureEnumerateA, no capture devices
             if(dll.toLowerCase()!=='dsound.dll')throw Error(key)
-            n=2;break
+            n=2;if(!a)value=0x80070057;break
         case 9:{ // GetDeviceID
             if(dll.toLowerCase()!=='dsound.dll')throw Error(key)
             n=2
-            if(!a||!b){value=0x80070057;break}
+            if(!coreGuestRange(guest,a,16)||!coreGuestRange(guest,b,16)){value=0x80070057;break}
             const id=get(a)
             if(id===0xdef00001||id===0xdef00003||!sound){
                 guest.fill(0,b,b+16);value=0x88780078;break
@@ -1933,7 +1952,8 @@ export async function load(read,assets,options={}){
         }
         case 1:case 6: // No native DirectSound or capture driver
             if(dll.toLowerCase()!=='dsound.dll')throw Error(key)
-            n=3;if(b)put(b,0);value=0x88780078;break
+            n=3;if(!coreGuestRange(guest,b,4)){value=0x80070057;break}
+            put(b,0);value=0x88780078;break
         case '_fpclass':value=fpclass(a,b);break
         case '_finite':value=+Number.isFinite(view.getFloat64(sp+4,true));break
         case 'memchr':{const i=guest.subarray(a,a+c).indexOf(b&255);value=i<0?0:a+i;break}
@@ -2092,7 +2112,9 @@ export async function load(read,assets,options={}){
             const process=s==='GetProcessMemoryInfo',out=process?b:a
             n=process?3:2
             const size=process?40:56
-            if(!out||(process?c:b)<size){put(teb+52,122);break}
+            if(process&&a!==0xffffffff&&!handles.get(a)?.process){put(teb+52,6);break}
+            if((process?c:b)<size){put(teb+52,122);break}
+            if(!coreGuestRange(guest,out,size)){put(teb+52,998);break}
             const committed=pool.top-(pool.top>=0x10000000?0x2000000:0)
             const pages=Math.ceil(committed/4096),limit=guest.length/4096
             const fields=process?[40,0,committed,committed,0,0,0,0,committed,committed]:
