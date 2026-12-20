@@ -183,4 +183,15 @@ for(const [name,args] of Object.entries({
     assert.equal(get(out),expected,name)
     assert.equal(get(out+4),expected,name)
 }
+// The FX build binds these imports to the DLL before considering the JS
+// fallback. Check the actual owner slots via invoke, including both surface users.
+for(const name of ['CreateEffect','LoadSurfaceFromSurface']){
+    const effect=name==='CreateEffect'
+    put(out,0xdeadbeef);put(out+4,0xdeadbeef);put(out+8,0xfeedface)
+    const args=effect?[0,p,11,0,0,0,0,out,out+4]:[0,0,0,0,0,0,1,0]
+    assert.equal(call(name,...args),0x8876086c)
+    assert.equal(get(out),effect?0:0xdeadbeef)
+    assert.equal(get(out+4),effect?0:0xdeadbeef)
+    assert.equal(get(out+8),0xfeedface)
+}
 console.log(JSON.stringify(report()))
