@@ -2281,6 +2281,8 @@ export async function load(read,assets,options={}){
         case 'GetThreadPriority':n=1;break
         case 'GetPriorityClass':n=1;value=32;break
         case 'GetVersionExW':put(a+4,5);put(a+8,1);put(a+12,2600);put(a+16,2);value=1;n=1;break
+        case '_CIcosh':case '_CIexp':case '_CIsqrt':case '_CItanh':
+            w.push_float(coreUnaryMath(s.slice(3),w.pop_float(),code=>put(teb+0x400,code)));break
         case '_CIsinh':case '_CIasin':case '_CIacos':
             w.push_float(Math[s.slice(3)](w.pop_float()));break
         case '_CIpow':case '_CIfmod':{

@@ -131,6 +131,18 @@ for(const [x,y,result] of [[-7.5,2,-1.5],[-6,2,-0],[3,0,NaN],[Infinity,2,NaN],[3
     math('_CIfmod',[],result,[x,y])
     assert.equal(get(errno),0)
 }
+for(const [name,inputs,expected,code] of [
+    ['_CIexp',[0],1,0],['_CIexp',[1000],Infinity,34],
+    ['_CIcosh',[-0],1,0],['_CIcosh',[-1000],Infinity,34],
+    ['_CIsqrt',[-0],-0,0],['_CIsqrt',[9],3,0],['_CIsqrt',[-1],NaN,33],
+    ['_CItanh',[-0],-0,0],['_CItanh',[Infinity],1,0],['_CItanh',[-Infinity],-1,0],
+    ['_CIsinh',[-0],-0,0],['_CIsinh',[Infinity],Infinity,0],
+    ['_CIasin',[-0],-0,0],['_CIasin',[2],NaN,0],
+    ['_CIfmod',[-7.5,2],-1.5,0],['_CIfmod',[3,0],NaN,0]
+]){
+    invoke('msvcrt.dll',name,[],{inputs,expected})
+    assert.equal(get(errno),code,name)
+}
 math('difftime',[1,3],-2)
 for(const [x,f,n] of [[0,0,0],[-0,-0,0],[-12,-0.75,4],[Number.MIN_VALUE,0.5,-1073],
     [Number.MAX_VALUE,1-Number.EPSILON/2,1024]]){
