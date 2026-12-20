@@ -321,7 +321,9 @@ export async function initialize(canvas,capture){
     }
     const errors=[]
     let queue,pending,pendingName
-    const executor=new BF2Executor(canvas,{useShaderWorker:false,onDeviceReady(current){
+    const hosts=globalThis.V86GPUHost
+    const host=hosts.acquireExclusive(canvas,{recoverDevice:true})
+    const executor=new BF2Executor(canvas,{host,useShaderWorker:false,onDeviceReady(current){
         const {device}=current
         queue=presentQueue(current)
         pending=pendingName=undefined
@@ -332,12 +334,31 @@ export async function initialize(canvas,capture){
         })
         device.pushErrorScope('validation')
     }})
-    await executor.initialize()
+    function close(){
+        if(executor.destroyed)return
+        executor.destroyed=true
+        executor.detachLossHandler?.()
+        try{
+            executor.retireDevice()
+            executor.pipelineCache.bind(null)
+            executor.adapter=executor.gpuErrors=null
+            queue=pending=pendingName=undefined
+        }finally{hosts.releaseExclusive(host)}
+    }
+    try{await executor.initialize()}catch(e){close();throw e}
     const dispatch=directDispatch(executor,globalThis.D9WGProtocol.OP,globalThis.D9WGProtocol.F)
     const encodeState=!capture&&stateEncoder(globalThis.D9WGProtocol)
     const surfaces=[]
-    const command=commandEncoder(accept,encodeState,capture?null:dispatch)
+    const encode=commandEncoder(accept,encodeState,capture?null:dispatch)
+    function ensureOpen(){
+        if(executor.destroyed)throw Error("D9WG executor closed")
+    }
+    function command(name,fields,metadata){
+        ensureOpen()
+        return encode(name,fields,metadata)
+    }
     function accept(name,data,metadata,view){
+        ensureOpen()
         capture?.record(name,data)
         const result=dispatch(name,data,metadata,view)
         if(name==='Present'){
@@ -348,6 +369,7 @@ export async function initialize(canvas,capture){
         if(pending)pendingName=name
     }
     function create(fields){
+        ensureOpen()
         const {width,height,device_handle:id}=fields
         canvas.width=width;canvas.height=height
         command('CreateDevice',fields)
@@ -357,6 +379,7 @@ export async function initialize(canvas,capture){
         surfaces.push({id,width:color.width,height:color.height,color:color.format,depth:state.depthTexture?.format})
     }
     async function verify(){
+        ensureOpen()
         const {device}=executor
         await queue.drain()
         await device.queue.onSubmittedWorkDone()
@@ -370,8 +393,8 @@ export async function initialize(canvas,capture){
                 uniformSlotReuses:executor.stats.uniformSlotReuses,
                 programCacheHits:executor.stats.programCacheHits,programBuilds:executor.stats.programBuilds}}
     }
-    return {create,command,accept,verify,executor,errors,drain:()=>queue.drain(),capturing:!!capture,
-        get inFlight(){return queue.inFlight},
+    return {create,command,accept,verify,executor,errors,close,drain:()=>{ensureOpen();return queue.drain()},capturing:!!capture,
+        get inFlight(){return !!queue?.inFlight},
         get pendingName(){return pendingName},
         takePending(){const p=pending;pending=null;return p}}
 }

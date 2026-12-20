@@ -13,6 +13,7 @@ function fail(e){
     const context={presents:ex?.stats?.presents,deviceLosses:ex?.stats?.deviceLosses,
         devices:ex?.devices&&Array.from(ex.devices.keys()),errors:gpu?.errors?.slice(-4)}
     postMessage({error:(e.stack||String(e))+'\nRenderer '+JSON.stringify(context)})
+    gpu?.close()
     self.close()
 }
 function accept(name,bytes,write){

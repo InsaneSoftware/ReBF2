@@ -1498,6 +1498,7 @@ fn d9_ps_main() -> @location(0) vec4<f32> {
         }
 
         initialize() {
+            if (this.destroyed) return Promise.reject(new Error("D9WG executor closed"));
             if (this.readyPromise) return this.readyPromise;
             this.readyPromise = (async () => {
                 // Persistent I/O must not delay adapter/device acquisition.
@@ -1515,6 +1516,7 @@ fn d9_ps_main() -> @location(0) vec4<f32> {
                     // formats a 2002-and-later D3D9 game keeps almost all of
                     // its art in, so that is most of the screen.
                     await this.host.initialize();
+                    if (this.destroyed) throw new Error("D9WG executor closed");
                     this.adapter = this.host.adapter;
                     this.device = this.host.device;
                     this.deviceFeatures = this.host.deviceFeatures;
@@ -2434,8 +2436,7 @@ fn d9_ps_main() -> @location(0) vec4<f32> {
             }, () => {});
         }
 
-        recoverDevice() {
-
+        retireDevice() {
             for (const reply of this.hostCapabilitiesByOwner.values()) delete reply.publishedBits;
             // Everything below was created by the lost device and cannot be
             // destroyed or reused; dropping the references is all that is
@@ -2489,6 +2490,10 @@ fn d9_ps_main() -> @location(0) vec4<f32> {
             this.context = null;
             this.readyPromise = null;
             this.sessionKey = null;
+        }
+
+        recoverDevice() {
+            this.retireDevice();
             if (typeof this.options.onDeviceLost === "function")
                 this.options.onDeviceLost();
             // initialize() is idempotent through readyPromise, and submit()

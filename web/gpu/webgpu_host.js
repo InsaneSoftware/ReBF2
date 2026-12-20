@@ -481,13 +481,13 @@
 
     // Belle stops the guest on loss and cold boots with a new device. Its
     // presenter owns this host for the lifetime of one VM.
-    function acquireExclusive(canvas) {
+    function acquireExclusive(canvas, {recoverDevice = false} = {}) {
         if (hosts.has(canvas)) throw new Error("The canvas already has a WebGPU host");
-        return acquire(canvas, { recoverDevice: false });
+        return acquire(canvas, { recoverDevice, exclusive: true });
     }
 
     function releaseExclusive(host) {
-        if (host.options.recoverDevice !== false || hosts.get(host.canvas) !== host) return;
+        if (!host.options.exclusive || hosts.get(host.canvas) !== host) return;
         reset(host.canvas);
         host.destroyed = true;
         host.deviceLostHandlers.clear();
