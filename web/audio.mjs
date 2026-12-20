@@ -1,3 +1,16 @@
+// RecompCore: pcm
+function corePCM(context,b) {
+    const count=b.pcm.length*8/(b.channels*b.bits)
+    const data=new DataView(b.pcm.buffer,b.pcm.byteOffset,b.pcm.byteLength)
+    const decoded=context.createBuffer(b.channels,count,b.rate)
+    for(let c=0;c<b.channels;c++){
+        const dst=decoded.getChannelData(c)
+        for(let i=0,j=c;i<count;i++,j+=b.channels)
+            dst[i]=b.bits===8?(b.pcm[j]-128)/128:data.getInt16(j*2,true)/32768
+    }
+    return decoded
+}
+// End RecompCore
 // BF2Audio loads the software OpenAL entry points dynamically. The worker
 // owns guest identifiers and queue state. Only copied PCM crosses to Web Audio.
 export const functions=(`alGetInteger alGetString alGetError alIsExtensionPresent alGetProcAddress alGetEnumValue
@@ -207,14 +220,7 @@ export function output(){
             const b=buffers.get(id)
             if(!b?.pcm.length)continue
             if(!b.decoded){
-                const count=b.pcm.length*8/(b.channels*b.bits)
-                const data=new DataView(b.pcm.buffer,b.pcm.byteOffset,b.pcm.byteLength)
-                b.decoded=context.createBuffer(b.channels,count,b.rate)
-                for(let c=0;c<b.channels;c++){
-                    const dst=b.decoded.getChannelData(c)
-                    for(let i=0,j=c;i<count;i++,j+=b.channels)
-                        dst[i]=b.bits===8?(b.pcm[j]-128)/128:data.getInt16(j*2,true)/32768
-                }
+                b.decoded=corePCM(context,b)
             }
             const node=context.createBufferSource()
             node.buffer=b.decoded;node.loop=s.params.loop

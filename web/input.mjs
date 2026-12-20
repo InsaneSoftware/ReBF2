@@ -1,3 +1,10 @@
+// RecompCore: mouse
+function coreMouseButton(index, extended=false) {
+    if (index===1) return 2
+    if (index===2) return 1
+    if (index===0 || (extended && (index===3 || index===4))) return index
+}
+// End RecompCore
 // DirectInput 8 ANSI keyboard and relative mouse for a single local window.
 const invalid=0x80070057,notAcquired=0x8007000c,acquired=0x800700aa
 const keyboard='612b1d6fa0d5cf11bfc7444553540000',mouse='602b1d6fa0d5cf11bfc7444553540000'
@@ -63,7 +70,7 @@ export function directInput({object,objects,guest,put,get,alloc,release,callback
                     axes[i]+=v|0;record(i*4,v|0)
                 }
             }else if(e.type==='mousedown'||e.type==='mouseup'){
-                const b=[0,2,1,3,4][e.button]
+                const b=coreMouseButton(e.button,true)
                 if(b===undefined||b+12>=size)return
                 state[12+b]=e.type==='mousedown'?128:0
                 record(12+b,state[12+b])
