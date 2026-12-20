@@ -94,6 +94,129 @@ function coreDllOnExit(guest,callback,first,last,{get,put,alloc,retire,live}){
     if(old)retire(old)
     return callback
 }
+
+// C locale pointers and lengths count guest bytes, including malformed UTF-8.
+function coreStringEnd(bytes,ptr){
+    const end=bytes.indexOf(0,ptr)
+    if(end<0)throw Error('unterminated guest string')
+    return end
+}
+
+function coreStringCopy(bytes,dst,src,append=false,limit=Infinity){
+    const at=append?coreStringEnd(bytes,dst):dst
+    const stop=Math.min(bytes.length,src+limit)
+    let end=bytes.subarray(src,stop).indexOf(0)
+    if(end<0){
+        if(stop-src!==limit)throw Error('unterminated guest string')
+        end=limit
+    }
+    if(at+end>=bytes.length)throw Error('string destination outside guest')
+    bytes.copyWithin(at,src,src+end)
+    bytes[at+end]=0
+    return dst
+}
+
+function coreStringSearch(bytes,src,pattern){
+    const size=coreStringEnd(bytes,pattern)-pattern
+    if(!size)return src
+    const last=coreStringEnd(bytes,src)-size
+    for(let at=src;at<=last;at++){
+        let i=0
+        while(i<size&&bytes[at+i]===bytes[pattern+i])i++
+        if(i===size)return at
+    }
+    return 0
+}
+
+function coreStringSpan(bytes,src,set,accept){
+    const members=bytes.subarray(set,coreStringEnd(bytes,set))
+    for(let at=src;at<bytes.length;at++){
+        if(!bytes[at]||members.includes(bytes[at])!==accept)return at-src
+    }
+    throw Error('unterminated guest string')
+}
+
+function coreWideLength(view,src){
+    let end=src
+    while(view.getUint16(end,true))end+=2
+    return (end-src)/2
+}
+
+// C locale, one byte per character. A null output requests the full length.
+function coreLocaleConvert(view,dst,src,count,narrow,errno){
+    for(let i=0;!dst||i<count;i++){
+        const unit=narrow?view.getUint16(src+2*i,true):view.getUint8(src+i)
+        if(unit>255){errno(42);return -1}
+        if(dst){
+            if(narrow)view.setUint8(dst+i,unit)
+            else view.setUint16(dst+2*i,unit,true)
+        }
+        if(!unit)return i
+    }
+    return count
+}
+
+function coreStringCase(bytes,src,upper){
+    const end=coreStringEnd(bytes,src),first=upper?97:65
+    for(let i=src;i<end;i++){
+        const ch=bytes[i]
+        if(ch>=first&&ch<first+26)bytes[i]=ch^32
+    }
+    return src
+}
+
+function coreStringDup(bytes,src,alloc,errno){
+    if(!src)return 0
+    const end=coreStringEnd(bytes,src)+1
+    let result
+    try{result=alloc(end-src)}
+    catch(e){if(!e?.message?.startsWith('heap exhausted'))throw e}
+    if(!result){errno(12);return 0}
+    bytes.copyWithin(result,src,end)
+    return result
+}
+
+function coreDigitValue(ch){
+    if(ch>=48&&ch<=57)return ch-48
+    if(ch>=65&&ch<=90)return ch-55
+    if(ch>=97&&ch<=122)return ch-87
+    return 36
+}
+
+// x86 long is 32 bits. Return the exact two's-complement bit pattern so
+// the dispatcher can split a 64-bit result into EDX:EAX without rounding.
+function coreParseInteger(bytes,src,base,signed,bits,errno){
+    if(base!==0&&(base<2||base>36)){
+        errno(22)
+        return {value:0n,end:src}
+    }
+    let at=src
+    while(bytes[at]===32||(bytes[at]>=9&&bytes[at]<=13))at++
+    const negative=bytes[at]===45
+    if(negative||bytes[at]===43)at++
+    if((!base||base===16)&&bytes[at]===48&&(bytes[at+1]|32)===120&&coreDigitValue(bytes[at+2])<16){
+        base=16
+        at+=2
+    }
+    if(!base)base=bytes[at]===48?8:10
+    const first=at,radix=BigInt(base)
+    const top=1n<<BigInt(signed?bits-1:bits)
+    const limit=signed&&negative?top:top-1n
+    let value=0n
+    while(at<bytes.length){
+        const digit=coreDigitValue(bytes[at])
+        if(digit>=base)break
+        if(value<=limit)value=value*radix+BigInt(digit)
+        at++
+    }
+    if(at>=bytes.length)throw Error('unterminated integer')
+    if(at===first)return {value:0n,end:src}
+    if(value>limit){
+        errno(34)
+        value=signed&&negative?-limit:limit
+    }else if(negative)value=-value
+    return {value:BigInt.asUintN(bits,value),end:at}
+}
 // End RecompCore
 // RecompCore: win32
 function coreFileTime(ms) {
@@ -1365,12 +1488,14 @@ export async function load(read,assets,options={}){
         case 'malloc':case '??2@YAPAXI@Z':value=alloc(a);break
         case 'free':case '??3@YAXPAX@Z':release(a);break
         case 'GetCurrentThreadId':value=threads.id;break
-        case 'strtol':case 'strtoul':
-            if(!c||c===10){
-                const number=decimalToken(guest,a,false,put,b)
-                if(number!==undefined){value=number;break}
-            }
-            return hostSlow(dll,s,key,sp,ret,a,b,c,d)
+        case 'strtol':case 'strtoul':case '_strtoi64':case '_strtoui64':{
+            const wide=s.endsWith('64')
+            const result=coreParseInteger(guest,a,c,s==='strtol'||s==='_strtoi64',wide?64:32,code=>put(teb+0x400,code))
+            if(b)put(b,result.end)
+            if(wide)r[2]=Number(result.value>>32n)
+            value=Number(result.value&0xffffffffn)
+            break
+        }
         case 'strtod':{
             const number=decimalToken(guest,a,true,put,b)
             if(number!==undefined){w.push_float(number);break}
@@ -1463,12 +1588,8 @@ export async function load(read,assets,options={}){
             value=handles.get(key)||0;handles.set(key,b);break
         }
         case '_getpid':value=pid;break
-        case 'strcat':case 'strncat':{
-            const at=guest.indexOf(0,a),end=guest.indexOf(0,b)
-            if(at<0||end<0)throw Error('unterminated concat')
-            const size=s==='strncat'?Math.min(end-b,c):end-b
-            guest.copyWithin(at,b,b+size);guest[at+size]=0;value=a;break
-        }
+        case 'strcat':case 'strncat':
+            value=coreStringCopy(guest,a,b,true,s==='strncat'?c:Infinity);break
         case 'GetConsoleCP':case 'GetConsoleOutputCP':put(teb+52,6);break
         case 'GetStdHandle':n=1;break
         case 'GetConsoleMode':n=2;put(teb+52,6);break
@@ -1693,10 +1814,7 @@ export async function load(read,assets,options={}){
         case 'VirtualFree':n=3;value=processMemory.virtualFree(a,b,c);break
         case 'HeapAlloc':n=3;value=processMemory.heapAlloc(a,b,c);break
         case 'HeapFree':n=3;value=processMemory.heapFree(a,b,c);break
-        case '_strdup':{
-            const len=guest.indexOf(0,a)-a+1
-            value=alloc(len);guest.copyWithin(value,a,a+len);break
-        }
+        case '_strdup':value=coreStringDup(guest,a,alloc,code=>put(teb+0x400,code));break
         case 'Sleep':n=1;if(a>60000)throw Error('long wait '+a);delay=a;break
         case 'SetProcessAffinityMask':n=2;value=+(a===0xffffffff&&b===1);if(!value)put(teb+52,87);break
         case 'EnumDisplaySettingsA':{
@@ -2118,19 +2236,7 @@ export async function load(read,assets,options={}){
             }
             value=get(locale+72);break
         }
-        case 'strtol':case 'strtoul':{
-            const input=str(a),radix=c||10
-            if(radix!==10&&radix!==16)throw Error('radix '+radix)
-            const m=input.match(radix===16?/^ *[+-]?(?:0x)?[0-9a-f]+/i:/^ *[+-]?[0-9]+/)
-            value=m?parseInt(m[0],radix):0
-            if(b)put(b,a+(m?.[0].length||0))
-            break
-        }
-        case 'strspn':case 'strcspn':{
-            const chars=str(b)
-            while(guest[a+value]&&chars.includes(String.fromCharCode(guest[a+value]))===(s==='strspn'))value++
-            break
-        }
+        case 'strspn':case 'strcspn':value=coreStringSpan(guest,a,b,s==='strspn');break
         case 'GetThreadTimes':case 'GetProcessTimes':
             view.setBigUint64(b,coreFileTime(Math.floor(performance.timeOrigin+start)),true)
             view.setBigUint64(c,0n,true);view.setBigUint64(d,0n,true)
@@ -2223,10 +2329,7 @@ export async function load(read,assets,options={}){
         case '_fpclass':value=fpclass(a,b);break
         case '_finite':value=+Number.isFinite(view.getFloat64(sp+4,true));break
         case 'memchr':{const i=guest.subarray(a,a+c).indexOf(b&255);value=i<0?0:a+i;break}
-        case '_strlwr':{
-            for(let i=a;guest[i];i++)if(guest[i]>=65&&guest[i]<=90)guest[i]+=32
-            value=a;break
-        }
+        case '_strlwr':case '_strupr':value=coreStringCase(guest,a,s==='_strupr');break
         case '_itoa':{
             if(c<2||c>36)throw Error('radix '+c)
             guest.set(new TextEncoder().encode((c===10?a|0:a).toString(c)+String.fromCharCode(0)),b)
@@ -2301,18 +2404,9 @@ export async function load(read,assets,options={}){
             for(let i=0;i<length;i++)view.setUint16(d+2*i,ctype1(view.getUint16(b+2*i,true)),true)
             value=1;break
         }
-        case 'wcstombs':case 'mbstowcs':{
-            const wide=s==='wcstombs'
-            for(let i=0;i<c||!a;i++){
-                const v=wide?view.getUint16(b+2*i,true):guest[b+i]
-                // The CRT C locale widens bytes one at a time.
-                if(v===undefined||v>255){put(teb+0x400,42);value=-1;break}
-                if(a){if(wide)guest[a+i]=v;else view.setUint16(a+2*i,v,true)}
-                if(!v)break;value++
-            }
-            break
-        }
-        case 'wcslen':while(view.getUint16(a+value*2,true))value++;break
+        case 'wcstombs':case 'mbstowcs':
+            value=coreLocaleConvert(view,a,b,c,s==='wcstombs',code=>put(teb+0x400,code));break
+        case 'wcslen':value=coreWideLength(view,a);break
         case 'LoadLibraryA':case 'LoadLibraryExA':{
             const lib=str(a).split(String.fromCharCode(92)).pop().toLowerCase()
             trace.latest().push(lib)
@@ -2525,10 +2619,11 @@ export async function load(read,assets,options={}){
         case '__iob_func':value=data._iob;break
         case 'isdigit':value=coreDigit(a);break
         case 'isspace':value=coreSpace(a);break
-        case 'atoi':case 'atol':value=parseInt(str(a),10)||0;break
+        case 'atoi':case 'atol':
+            value=Number(coreParseInteger(guest,a,10,true,32,code=>put(teb+0x400,code)).value);break
         case 'strchr':case 'strrchr':value=findByte(guest,a,b,s==='strrchr');break
         case 'strtok':value=strtok(threads.id,a,b);break
-        case 'strstr':{const idx=str(a).indexOf(str(b));value=idx<0?0:a+idx;break}
+        case 'strstr':value=coreStringSearch(guest,a,b);break
         case 'GetACP':value=1252;break
         case 'GetOEMCP':value=437;break
         case 'GetUserDefaultLCID':case 'GetThreadLocale':value=1033;break
@@ -2537,12 +2632,7 @@ export async function load(read,assets,options={}){
             n=s==='InterlockedCompareExchange'?3:s==='InterlockedExchange'?2:1
             value=coreInterlocked(guest,s,a,b,c);break
         case 'strncpy':value=copyBounded(guest,a,b,c);break
-        case 'strcpy':{
-            const end=guest.indexOf(0,b)
-            if(end<0)throw Error('unterminated guest string')
-            guest.copyWithin(a,b,end+1)
-            value=a;break
-        }
+        case 'strcpy':value=coreStringCopy(guest,a,b);break
         case '??_U@YAPAXI@Z':value=alloc(a);break
         case '??_V@YAXPAX@Z':release(a);break
         case '_lock':case '_unlock':break

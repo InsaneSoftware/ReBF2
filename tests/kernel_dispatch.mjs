@@ -11,12 +11,14 @@ function call(name,...args){
     assert.equal(words[key],args.length)
     const thread=threads.id,sp=thread===1?0xefffe00:0xedffe00
     w.enter(pc,sp)
+    for(const i of [3,5,6,7])r[i]=0xabc0+i
     put(sp,ret)
     args.forEach((a,i)=>put(sp+4+4*i,a))
     put(teb+52,0xabcd)
     host()
     assert.equal(r[8],ret,name)
     assert.equal(r[4],sp+4*(1+args.length),name)
+    for(const i of [3,5,6,7])assert.equal(r[i],0xabc0+i,name)
     assert.equal(threads.id,thread)
     rows.push([key,digest(cpuBytes),digest(guest.subarray(p,p+512)),get(teb+52)])
     counts[key]=(counts[key]||0)+1

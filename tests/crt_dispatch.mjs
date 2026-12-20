@@ -159,6 +159,17 @@ for(const dll of ['msvcr71.dll','msvcrt.dll']){
 text(a,' -123abc')
 assert.equal(old('atoi',a)|0,-123)
 assert.equal(crt('atol',a)|0,-123)
+for(const call of [crt,old]){
+    text(a,' -2147483649?')
+    assert.equal(call('atoi',a),0x80000000)
+    assert.equal(get(errno),34)
+    text(a,'+2147483648')
+    assert.equal(call('atol',a),0x7fffffff)
+    assert.equal(get(errno),34)
+    text(a,'010')
+    assert.equal(call('atoi',a),10)
+    assert.equal(get(errno),0)
+}
 assert.equal(crt('_gcvt',...double(-1.25),5,b),b)
 assert.equal(str(b),'-1.25')
 for(const [radix,result] of [[10,'-1'],[16,'ffffffff']]){
@@ -178,6 +189,89 @@ assert(dup!==c&&live.get(dup))
 assert.equal(crt('_strlwr',c),c)
 assert.equal(str(c),'abcdef')
 assert.equal(str(dup),'AbCDef')
+// Byte offsets must survive malformed UTF-8 and repeated prefixes.
+guest.set([0xc3,0xa9,0xff,0xff,65,0],a)
+guest.set([0xff,65,0],b)
+guest.fill(0xcc,c,c+16)
+assert.equal(crt('strcpy',c,a),c)
+assert.deepEqual([...guest.slice(c,c+7)],[0xc3,0xa9,0xff,0xff,65,0,0xcc])
+assert.equal(crt('strcat',c,b),c)
+assert.deepEqual([...guest.slice(c+5,c+9)],[0xff,65,0,0xcc])
+assert.equal(crt('strstr',a,b),a+3)
+assert.equal(crt('strstr',b,a),0)
+assert.equal(crt('strstr',a,b+2),a)
+assert.equal(crt('strspn',a+2,b),3)
+assert.equal(crt('strspn',a,b+2),0)
+assert.equal(crt('strcspn',a,b),2)
+assert.equal(crt('strcspn',a,b+2),5)
+assert.equal(crt('strrchr',a,255),a+3)
+assert.equal(crt('strrchr',a,0),a+5)
+assert.equal(crt('strrchr',a,98),0)
+guest.fill(0xcc,c,c+8)
+assert.equal(crt('strncpy',c,a,3),c)
+assert.deepEqual([...guest.slice(c,c+4)],[0xc3,0xa9,0xff,0xcc])
+assert.equal(crt('strncpy',c,b,5),c)
+assert.deepEqual([...guest.slice(c,c+6)],[0xff,65,0,0,0,0xcc])
+guest.fill(0xcc,c,c+8)
+assert.equal(crt('mbstowcs',0,b,0),2)
+assert.equal(crt('mbstowcs',c,b,1),1)
+assert.deepEqual([...guest.slice(c,c+3)],[255,0,0xcc])
+assert.equal(crt('mbstowcs',c,b,3),2)
+assert.deepEqual([...guest.slice(c,c+7)],[255,0,65,0,0,0,0xcc])
+for(const call of [crt,old]){
+    wide(a,'A😀')
+    assert.equal(call('wcslen',a),3)
+    assert.equal(call('wcslen',a+6),0)
+    guest.fill(0xcc,d,d+6)
+    assert.equal(call('wcstombs',0,c,0),2)
+    assert.equal(call('wcstombs',d,c,1),1)
+    assert.deepEqual([...guest.slice(d,d+2)],[255,0xcc])
+    assert.equal(call('wcstombs',d,c,3),2)
+    assert.deepEqual([...guest.slice(d,d+4)],[255,65,0,0xcc])
+    put(errno,0)
+    assert.equal(call('wcstombs',d,a,4),0xffffffff)
+    assert.equal(get(errno),42)
+    assert.equal(guest[d],65)
+}
+wide(a,'Code');wide(b,'cODE')
+assert.equal(crt('_wcsicmp',a,b),0)
+assert((crt('_wcsicmp',a,b+2)|0)<0)
+guest.set([97,255,90,0],a)
+assert.equal(crt('_strupr',a),a)
+assert.deepEqual([...guest.slice(a,a+4)],[65,255,90,0])
+assert.equal(crt('_strlwr',a),a)
+assert.deepEqual([...guest.slice(a,a+4)],[97,255,122,0])
+const duplicate=crt('_strdup',a)
+assert(duplicate!==a&&live.get(duplicate)>=4)
+guest[a]=0
+assert.deepEqual([...guest.slice(duplicate,duplicate+4)],[97,255,122,0])
+assert.equal(old('strchr',duplicate,255),duplicate+1)
+assert.equal(old('strchr',duplicate,0),duplicate+3)
+assert.equal(crt('realloc',duplicate,0),0)
+for(const [name,input,base,expected,end,code=0] of [
+    ['strtol',' \t-0x10!',0,-16n,7],
+    ['strtol','0779',0,63n,3],
+    ['strtol','0x!',0,0n,1],
+    ['strtol','  +!',10,0n,0],
+    ['strtol','2147483648!',10,2147483647n,10,34],
+    ['strtol','-2147483648',10,-2147483648n,11],
+    ['strtoul','-1',10,4294967295n,2],
+    ['strtoul','42949672960x',10,4294967295n,11,34],
+    ['strtoul','Zz!',36,1295n,2],
+    ['strtoul','1012',2,5n,3],
+    ['strtoul','1',37,0n,0,22],
+    ['_strtoi64','-9223372036854775808',10,-(1n<<63n),20],
+    ['_strtoi64','9223372036854775808',10,(1n<<63n)-1n,19,34],
+    ['_strtoui64','0xfedcba9876543210!',0,0xfedcba9876543210n,18],
+    ['_strtoui64','18446744073709551616',10,(1n<<64n)-1n,20,34]
+]){
+    text(a,input);put(b,0xcccccccc)
+    const low=crt(name,a,b,base)
+    assert.equal(low,Number(expected&0xffffffffn),input)
+    if(name.endsWith('64'))assert.equal(r[2],Number((expected>>32n)&0xffffffffn),input)
+    assert.equal(get(b),a+end,input)
+    assert.equal(get(errno),code,input)
+}
 text(a,'::aa:b:')
 text(b,':')
 assert.equal(crt('strtok',a,b),a+2)

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {deflateRawSync,inflateSync,inflateRawSync,crc32} from 'node:zlib'
 import {dispatcher,digest} from './guest_dispatch.mjs'
 
-const {w,r,guest,get,put,host,symbols,build,cpuBytes}=await dispatcher()
+const {w,r,threads,guest,get,put,host,symbols,build,cpuBytes}=await dispatcher()
 const p=0x3000,version=p+64,input=p+128,output=p+256
 const sp=0xefffe00,ret=0xfdfff00,counts={},words={},rows=[]
 function call(name,...args){
@@ -16,7 +16,9 @@ function call(name,...args){
     for(const i of [3,5,6,7])r[i]=0xabc0+i
     put(sp,ret)
     args.forEach((v,i)=>put(sp+4+i*4,v))
+    const caller=threads.id
     host()
+    assert.equal(threads.id,caller,key)
     assert.equal(r[8],ret,key)
     assert.equal(r[4],sp+4,key)
     args.forEach((v,i)=>assert.equal(get(sp+4+i*4),v>>>0))

@@ -15,6 +15,7 @@ function invoke(key,...args){
     for(const i of [3,5,6,7])r[i]=0xabc0+i
     put(sp,ret)
     args.forEach((v,i)=>put(sp+4+i*4,v))
+    const caller=threads.id
     host()
     while(r[8]===cb){
         assert(callback)
@@ -23,6 +24,7 @@ function invoke(key,...args){
         const result=callback(get(s+4)?str(get(s+4)):null,get(s+8),get(s+12),get(s+16))
         r[0]=result;r[8]=get(s);r[4]+=20;host()
     }
+    assert.equal(threads.id,caller,key)
     assert.equal(r[8],ret,key)
     assert.equal(r[4],sp+4+args.length*4,key)
     for(const i of [3,5,6,7])assert.equal(r[i],0xabc0+i)

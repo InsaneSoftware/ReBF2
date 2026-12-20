@@ -1,7 +1,7 @@
 // Disabled services still receive real thiscall objects and owned arguments.
 import assert from 'node:assert/strict'
 import {dispatcher,digest} from './guest_dispatch.mjs'
-const {w,r,guest,view,get,put,host,symbols,video,cpuBytes,teb,build,live}=await dispatcher()
+const {w,r,threads,guest,view,get,put,host,symbols,video,cpuBytes,teb,build,live}=await dispatcher()
 const sp=0xefffe00,ret=0xfdfff00,obj=0x30000,out=obj+96,bad=guest.length-3
 const counts={},words={},rows=[]
 function invoke(dll,prefix,self,...args){
@@ -14,7 +14,9 @@ function invoke(dll,prefix,self,...args){
     put(teb+52,55)
     put(sp,ret)
     args.forEach((v,i)=>put(sp+4+i*4,v))
+    const caller=threads.id
     host()
+    assert.equal(threads.id,caller,key)
     assert.equal(r[8],ret,key)
     assert.equal(r[4],sp+4+(dll==='msvcr71'?0:4*args.length),key)
     for(const i of [3,5,6,7])assert.equal(r[i],0xabc0+i)
