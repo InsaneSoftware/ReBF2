@@ -15,9 +15,10 @@ class SceneTest(unittest.TestCase):
                  moduleEvents=[['attach','aidll.dll'],['detach','aidll.dll']])
         row=dict(startup=dict(sha='build'),gpu=dict(errors=[],stats=dict(shaderTranslationFailures=0)),
                  records=[dict(reason='returned')]*3+[exe],calls={'USER32.dll!DispatchMessageA':1},
-                 actions=[dict(type='mousedown',position=[84,343]),dict(type='keydown',code='KeyW',number=71),
-                          dict(type='keyup',code='KeyW',number=79)],offlineAudio=dict(nonzero=1))
-        route=dict(ended=True,history=[dict(state=s,hash=f'{i:064x}',number=i*10) for i,s in enumerate(ROUTE)])
+                 actions=[dict(type='mousedown',position=[84,343]),dict(type='mousemove',dx=45,dy=0,number=305),
+                          dict(type='keydown',code='KeyW',number=351),
+                          dict(type='keyup',code='KeyW',number=381)],offlineAudio=dict(nonzero=1))
+        route=dict(ended=True,history=[dict(state=s,hash=f'{i:064x}',number=i*50+1,draws=i) for i,s in enumerate(ROUTE)])
         self.report=dict(**row,beforeReload=deepcopy(row),coreRuns=[route,deepcopy(route)])
 
     def replay(self):
@@ -48,6 +49,22 @@ class SceneTest(unittest.TestCase):
                 row=self.report['beforeReload'] if cold else self.report
                 row['records'][-1]['audio'].update(bad)
                 with self.assertRaisesRegex(ValueError,'invalid audio evidence'):
+                    self.replay()
+
+    def test_frames_and_inputs(self):
+        for cold in [True,False]:
+            for index,change in [(0,{'number':True}),(2,{'number':51}),(6,{'hash':'x'}),
+                                 (7,{'draws':6}),(8,{'draws':None})]:
+                self.setUp()
+                self.report['coreRuns'][int(not cold)]['history'][index].update(change)
+                with self.assertRaisesRegex(ValueError,'snapshot|draws'):
+                    self.replay()
+            for index,change in [(1,{'dx':0}),(1,{'number':400}),(2,{'type':'keyup'}),
+                                 (3,{'number':350}),(3,{'number':380})]:
+                self.setUp()
+                row=self.report['beforeReload'] if cold else self.report
+                row['actions'][index].update(change)
+                with self.assertRaisesRegex(ValueError,'turn|movement'):
                     self.replay()
 
     def test_lifecycle(self):

@@ -34,3 +34,8 @@ for(let n=1;n<=6;n++)stuck.next(pixels,n,0)
 for(const [n,draws] of [[112,1],[142,2],[202,3],[292,4]])stuck.next(pixels,n,draws)
 assert.throws(()=>stuck.next(pixels,892,4),/map did not unload/)
 assert(!stuck.ended)
+for(const invalid of [NaN,Infinity,-1,0.5,undefined]){
+    const scene=coreScene('battle',route())
+    assert.throws(()=>scene.next(pixels,1,invalid),/invalid scene snapshot/)
+    assert.equal(scene.history.length,0)
+}

@@ -10,7 +10,8 @@ export function coreScene(scene,route=omanControl(true,true)){
     const history=[]
     let previous=0,ended=false
     function next(pixels,number,draws,detached=false){
-        if(ended||number<=previous||!Number.isSafeInteger(number)||pixels.length!==800*600*4)
+        if(ended||number<=previous||!Number.isSafeInteger(number)||
+           !Number.isSafeInteger(draws)||draws<0||pixels.length!==800*600*4)
             throw Error('invalid scene snapshot')
         previous=number
         const prior=history.at(-1)

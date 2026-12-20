@@ -2,6 +2,7 @@
 import hashlib
 import json
 import os
+import re
 from pathlib import Path
 import shutil
 import signal
@@ -41,11 +42,18 @@ def verify(report,work,scene,seed,build):
             history=[dict(state='startup',hash=FIRST)]
         else:
             runs=report['coreRuns']
-            if len(runs)!=2 or not runs[i]['ended']:
+            if len(runs)!=2 or runs[i]['ended'] is not True:
                 raise ValueError('incomplete scene')
             history=runs[i]['history']
             if [x['state'] for x in history]!=ROUTE[:ROUTE.index(END[scene])+1]:
                 raise ValueError('unexpected scene order')
+            previous=0
+            for frame in history:
+                if (type(frame.get('number')) is not int or frame['number']<=previous
+                        or type(frame.get('draws')) is not int or frame['draws']<0
+                        or not isinstance(frame.get('hash'),str) or not re.fullmatch('[a-f0-9]{64}',frame['hash'])):
+                    raise ValueError('invalid scene snapshot')
+                previous=frame['number']
             exe=row['records'][-1]
             if ('swiffplayer.dll' not in exe['attached'] or not row['calls'].get('USER32.dll!DispatchMessageA')
                     or not any(a['type']=='mousedown' and abs(a['position'][1]-343)<9 for a in row['actions'])):
@@ -63,10 +71,19 @@ def verify(report,work,scene,seed,build):
                 states={x['state']:x for x in history}
                 if len({states[k]['hash'] for k in ('spawn','turn','move')})!=3:
                     raise ValueError('static gameplay')
-                for kind in ('keydown','keyup'):
-                    if not any(a['type']==kind and a.get('code')=='KeyW' and
-                               states['turn']['number']<=a['number']<=states['move']['number'] for a in row['actions']):
-                        raise ValueError('missing movement')
+                for start,end in [('selected','spawn'),('spawn','turn'),('turn','move')]:
+                    if states[end]['draws']<=states[start]['draws']:
+                        raise ValueError('no new gameplay draws')
+                turn,move=states['turn']['number'],states['move']['number']
+                actions=row['actions']
+                if not any(a['type']=='mousemove' and a.get('dx')==45 and a.get('dy')==0
+                           and type(a.get('number')) is int and states['spawn']['number']<=a['number']<=turn
+                           for a in actions):
+                    raise ValueError('missing turn')
+                walk=[(a['type'],a['number']) for a in actions if a.get('code')=='KeyW'
+                      and type(a.get('number')) is int and turn<=a['number']<=move]
+                if ([kind for kind,_ in walk]!=['keydown','keyup'] or walk[1][1]-walk[0][1]<30):
+                    raise ValueError('invalid movement input')
                 events=[op for op,dll in exe['moduleEvents'] if dll=='aidll.dll']
                 if events!=(['attach','detach'] if scene=='return-menu' else ['attach']):
                     raise ValueError(('unexpected map lifecycle',mode,events))
