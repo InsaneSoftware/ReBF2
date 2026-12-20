@@ -45,7 +45,11 @@ def check(root, out):
                     entries.add(address)
                 if symbol.startswith('_Z15lookup_'):
                     lookups.add(symbol)
-    if entries != expected:
+    from core_loader import activate
+    if activate():
+        from recompcore.entries import verify_table
+        verify_table(expected, entries)
+    elif entries != expected:
         raise ValueError('map mismatch',len(expected-entries),len(entries-expected))
     if unresolved-ALLOWED != lookups or len(lookups)!=len(objects)-1:
         raise ValueError('unresolved imports or orphan shards',unresolved-ALLOWED-lookups)
