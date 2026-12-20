@@ -10,7 +10,7 @@ let clicks=0
 view.addEventListener('mousedown',()=>clicks++)
 window.fetch=async()=>Response.json({hasMore:false,servers:Array.from({length:60},(_,i)=>i+1).map(n=>({
     ip:'8.8.8.'+n,port:16569,queryPort:29900,gameVariant:'bf2',name:'Server '+n,
-    numPlayers:42,maxPlayers:64,mapName:'Wake Island 2007',gameType:'gpm_cq',mapSize:64,gameVersion:'1.5.3153-802.0'
+    anticheat:n===2,ranked:false,numPlayers:42,maxPlayers:64,mapName:'Wake Island 2007',gameType:'gpm_cq',mapSize:64,gameVersion:'1.5.3153-802.0'
 }))})
 let choice,joins=0
 const session=new AbortController()
@@ -19,6 +19,12 @@ open()
 await new Promise(resolve=>setTimeout(resolve,50))
 const panel=document.querySelector('#internet')
 const row=panel.querySelector('tbody tr:nth-child(2)')
+const protectedRow=[...panel.querySelectorAll('tbody tr')].find(tr=>tr.cells[1].textContent==='Server 2')
+protectedRow.click()
+if(!panel.querySelector('.compatibility')||panel.querySelector('[data-join]').disabled)throw Error('Anti-cheat compatibility')
+const other=[...panel.querySelectorAll('tbody tr')].find(tr=>tr!==protectedRow)
+other.click()
+if(panel.querySelector('.compatibility'))throw Error('Stale anti-cheat warning')
 row.click()
 const rect=selector=>panel.querySelector(selector).getBoundingClientRect()
 if(Math.abs(rect('table').width-panel.querySelector('main').clientWidth)>1||
@@ -84,5 +90,9 @@ for(const mode of ['type','paste','compact']){
 const skip=askInstallationValue()
 document.querySelector('dialog button').click()
 if(await skip!==null)throw Error('Cannot skip')
+const {captureMouse}=await import('../tools/menu_input.mjs')
+captureMouse(view,()=>{})
+document.body.append(document.createElement('button'))
+view.focus()
 document.title='PASS'
 </script>

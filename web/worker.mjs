@@ -366,7 +366,15 @@ try {
     const effects=await cachedEffects
     if(effects)startup.effects=effects.stats
     const network=netTrace?{}:undefined
-    const runtimeOptions={gpu,lan,installationValue:desktop&&lan?.internet?installationValue:null,attachLan:fn=>{attachLan=fn},
+    let reportedMissingPB=false
+    const runtimeOptions={gpu,lan,
+        onMissingPunkBuster(){
+            if(desktop&&room?.internet&&!reportedMissingPB){
+                reportedMissingPB=true
+                postMessage({missingPunkBuster:true})
+            }
+        },
+        installationValue:desktop&&lan?.internet?installationValue:null,attachLan:fn=>{attachLan=fn},
         internet:room?.internet,join:room?.join?room.seat:false,network,profile,compiled,clockBursts:bursts,d3dx,frame,oman,
         control,longRun,profiles:store,audio:audioEnabled?sound=>postMessage({sound}):null}
     const vm=await load(async path=>{

@@ -1434,7 +1434,10 @@ export async function load(read,assets,options={}){
                 }
                 value=libs.get(lib)
             }
-            if(!value)put(teb+52,126)
+            if(!value){
+                put(teb+52,126)
+                if(lib==='pbcl.dll')options.onMissingPunkBuster?.()
+            }
             n=s==='LoadLibraryA'?1:3;break
         }
         case 'GetProcAddress':{

@@ -39,7 +39,7 @@ function call(method, params = {}, sessionId) {
     })
 }
 const origin = createServer((req, res) => {
-    if(['/web/desktop.mjs','/web/lan.mjs','/web/transport.mjs','/web/profiles.mjs','/tools/r2/launch.css','/web/directory.mjs','/web/internet_menu.mjs','/tests/internet_menu.html'].includes(req.url)){
+    if(['/tools/menu_input.mjs','/web/desktop.mjs','/web/lan.mjs','/web/transport.mjs','/web/profiles.mjs','/tools/r2/launch.css','/web/directory.mjs','/web/internet_menu.mjs','/tests/internet_menu.html'].includes(req.url)){
         res.setHeader('Content-Type',req.url.endsWith('.html')?'text/html':req.url.endsWith('.css')?'text/css':'text/javascript')
         return res.end(readFileSync(new URL('..'+req.url,import.meta.url)))
     }
@@ -62,6 +62,11 @@ try {
             "new Promise(resolve=>setTimeout(()=>resolve(document.title),800))"},sessionId)
         console.log('Menu:',width,height,result.value)
         if(result.value!=='PASS')process.exitCode=1
+        for(const [type,autoRepeat] of [['rawKeyDown',false],['rawKeyDown',true],['keyUp',false]]){
+            await call('Input.dispatchKeyEvent',{type,autoRepeat,key:'Tab',code:'Tab',windowsVirtualKeyCode:9},sessionId)
+        }
+        const focus=await call('Runtime.evaluate',{expression:"document.activeElement.tagName"},sessionId)
+        if(focus.result.value!=='CANVAS')throw Error('Held Tab moved focus off canvas')
     }
 } finally {
     origin.close()

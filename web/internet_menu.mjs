@@ -41,6 +41,7 @@ export function internetMenu(view,forward,persist,join,restore,request=fetch,sig
     #internet tbody tr{cursor:pointer}
     #internet tr.selected{background:#725c27!important}
     #internet td.star{color:#ffc930;padding:.25em;text-align:center}
+    #internet aside .compatibility{display:block;color:#ffcb3c;padding:.5em;line-height:1.25}
     #internet aside button{margin:.5em;width:calc(100% - 1em);padding:.45em}
     #internet button:disabled{opacity:.6;cursor:default}
     #internet p{color:#ddd;padding:1em}
@@ -113,6 +114,9 @@ export function internetMenu(view,forward,persist,join,restore,request=fetch,sig
             ['Mod',row.mod],['Version',row.version],['Password',row.locked?'Yes':'No'],
             ['Ranked',row.ranked?'Yes':'No'],['Anti-cheat',row.anticheat?'Yes':'No']
         ])node('b',value||'—',node('div',label))
+        if(row.anticheat){
+            node('small','PunkBuster is unavailable in ReBF2. This server may require it.').className='compatibility'
+        }
         const saved=options.favorites.has(row.id)
         const toggle=node('button',saved?'★ Remove favorite':'☆ Add favorite')
         toggle.disabled=saving||!canSave

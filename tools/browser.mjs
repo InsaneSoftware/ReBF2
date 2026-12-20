@@ -343,6 +343,13 @@ const server=createServer(async(req,res)=>{
         w.onmessage=({data})=>{
             if(data.engineModule){engineModule=data.engineModule;return}
             if(data.joinStage)return progress(data.joinStage)
+            if(data.missingPunkBuster){
+                shaderStatus.textContent='BF2 could not load the PunkBuster client (pbcl.dll)'
+                clearTimeout(shaderTimer)
+                shaderTimer=setTimeout(()=>shaderStatus.textContent='',8000)
+                if(${process.env.BF2_JOIN_LOG==='1'})fetch('./missing-pb-client',{method:'POST'})
+                return
+            }
             if(data.firstReply){
                 if(out.classList.contains('live'))out.textContent='Server responded · '+joining.internet.name+' · F8 to return to list'
                 return
@@ -368,6 +375,9 @@ const server=createServer(async(req,res)=>{
         w.onerror=e=>done({error:e.message})
         }
         })().catch(e=>document.getElementById('out').textContent=String(e))</script>`)
+    }else if(path==='missing-pb-client'&&req.method==='POST'&&interactive&&process.env.BF2_JOIN_LOG==='1'){
+        console.error('[BF2 join] PunkBuster client load failed (pbcl.dll)')
+        res.end()
     }else if(path==='first-present'&&req.method==='POST'){
         firstFrameMs??=performance.now()-launchTime
         res.end()
