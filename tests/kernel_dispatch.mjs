@@ -704,6 +704,51 @@ assert.equal(get(teb+52),2)
         failure(6,'GetOverlappedResult',disk,second,num,0)
         assert.equal(call('DeleteFileA',path),1)
     }
+    // Sharing follows the canonical file, including A/W aliases. A denied
+    // CREATE_ALWAYS must not truncate, allocate a handle or signal a change.
+    {
+        const rw=0xc0000000,readOnly=0x80000000,writeOnly=0x40000000
+        const widePath=p+384
+        guest.set(Buffer.from('testfolder/SHARE.bin\0','utf16le'),widePath)
+        const openW=(access,share,mode=3)=>call('CreateFileW',widePath,access,share,0,mode,0,0)
+        text('TestFolder/share.bin')
+        const first=open(1,rw,1)
+        assert.notEqual(first,0xffffffff)
+        guest.set([4,8,15,16],buf)
+        assert.equal(call('WriteFile',first,buf,4,num,0),1)
+        const size=call('FindFirstChangeNotificationA',text('TestFolder'),0,8)
+        text('TestFolder/share.bin')
+        const count=handles.size
+        for(const [access,share,mode,error] of [[readOnly,1,3,32],[writeOnly,3,2,32],
+            [4,3,3,32],[0,3,2,32],[0x10000,7,3,32],[readOnly,8,3,87]]){
+            assert.equal(openW(access,share,mode),0xffffffff)
+            assert.equal(get(teb+52),error)
+            assert.equal(handles.size,count)
+        }
+        assert.equal(status(size),258)
+        assert.equal(call('GetFileSize',first,0),4)
+        const meta=openW(0,0)
+        assert.notEqual(meta,0xffffffff)
+        assert.equal(call('GetFileSize',meta,0),4)
+        close(meta)
+        const peer=openW(readOnly,3)
+        assert.notEqual(peer,0xffffffff)
+        assert.equal(call('ReadFile',peer,buf,4,num,0),1)
+        assert.deepEqual([...guest.slice(buf,buf+4)],[4,8,15,16])
+        close(first)
+        failOpen(3,32,rw)
+        close(peer)
+        const exclusive=open(2)
+        assert.notEqual(exclusive,0xffffffff)
+        assert.equal(get(teb+52),183)
+        assert.equal(status(size),0)
+        assert.equal(call('GetFileSize',exclusive,0),0)
+        assert.equal(openW(readOnly,7),0xffffffff)
+        assert.equal(get(teb+52),32)
+        close(exclusive)
+        assert.equal(call('FindCloseChangeNotification',size),1)
+        assert.equal(call('DeleteFileA',path),1)
+    }
     text('TestFolder/two.dat')
     close(open(1))
     text('TestFolder/*.dat')

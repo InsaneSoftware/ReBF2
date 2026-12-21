@@ -2027,16 +2027,20 @@ function coreStreamPosition(api,fs,h,guest,view,arg,origin,error){
 
 // Keep the file object shared across handles. Append resolves EOF again
 // inside writeRaw because another stream may grow the file before flush.
-function coreOpenStream(fs,path,mode,fmode,recordings,mappings,error){
+function coreOpenStream(fs,path,mode,fmode,recordings,mappings,error,canOpen){
     const fail=code=>{error(code);return null}
     if(!/^[raw]/.test(mode)||!path)return fail(22)
     const file=fs.stat(path),append=mode[0]==='a',truncate=mode[0]==='w'
     const writeDenied=mode[0]==='r'&&!mode.includes('+')
     if((file?.readOnly&&!writeDenied)||recordings.has(file)||truncate&&mappings.active(file))return fail(13)
+    const access=mode.includes('+')?0xc0000000:writeDenied?0x80000000:0x40000000
+    if(canOpen&&!canOpen(file,access,3))return fail(13)
     const h=fs.open(path,truncate?2:append?4:3)
     if(!h)return fail(2)
     if(append)h.pos=h.f.size
     h.stream=true
+    h.access=access
+    h.share=3
     h.append=append
     h.writeDenied=writeDenied
     h.text=!mode.includes('b')&&(mode.includes('t')||fmode!==0x8000)
@@ -3944,6 +3948,47 @@ function sessionProtection({guest,get,put,alloc,release,teb}){
     }
     return {invoke,free}
 }
+
+// Project desired access onto FILE_SHARE_READ, WRITE and DELETE. Attribute
+// queries alone take no data access and do not reserve a share category.
+function coreFileAccess(access){
+    return (access&0xb0000021?1:0)|(access&0x50000006?2:0)|(access&0x10010000?4:0)
+}
+
+function coreShareAllowed(handles,file,access,share){
+    if(!file)return true
+    const requested=coreFileAccess(access)
+    if(!requested)return true
+    for(const h of handles.values()){
+        if(h?.f!==file||h.access===undefined)continue
+        const held=coreFileAccess(h.access)
+        if(held&&((requested&~h.share)||(held&~share)))return false
+    }
+    return true
+}
+
+function coreOpenFile(path,access,share,disposition,flags,{fs,handles,next,recordings,mappings,error}){
+    const fail=code=>{error(code);return -1}
+    if(disposition<1||disposition>5||share&~7)return fail(87)
+    if(disposition===5&&!(access&0x50000002))return fail(5)
+    const file=fs.stat(path)
+    if(file&&disposition===1)return fail(80)
+    const truncate=disposition===2||disposition===5
+    if(file?.readOnly&&(access&0x50000006||truncate))return fail(5)
+    if(recordings.has(file))return fail(32)
+    if(truncate&&mappings.active(file))return fail(1224)
+    // Test both directions before fs.open can truncate or notify watchers.
+    if(!coreShareAllowed(handles,file,truncate?access|2:access,share))return fail(32)
+    const h=fs.open(path,disposition)
+    if(!h)return fail(file?80:2)
+    h.overlapped=!!(flags&0x40000000)
+    h.access=access
+    h.share=share
+    const id=next()
+    handles.set(id,h)
+    if(file&&(disposition===2||disposition===4))error(183)
+    return id
+}
 // End RecompCore
 import {localJoinArgs} from './transport.mjs'
 import {isFrameLimiter} from './timing.mjs'
@@ -5483,7 +5528,8 @@ export async function load(read,assets,options={}){
         case 'fopen':case '_wfopen':{
             const decode=s==='fopen'?str:wideStr,path=decode(a),mode=decode(b)
             trace.latest().push(path.slice(0,200),mode)
-            const h=coreOpenStream(fs,path,mode,get(fmode),recordings,fileMappings,crtError)
+            const h=coreOpenStream(fs,path,mode,get(fmode),recordings,fileMappings,crtError,
+                (file,access,share)=>coreShareAllowed(handles,file,access,share))
             if(h){value=alloc(32);handles.set(value,h)}
             break
         }
@@ -5599,22 +5645,8 @@ export async function load(read,assets,options={}){
             const path=s.endsWith('W')?wideStr(a):str(a)
             trace.latest().push(path)
             n=7
-            const disposition=arg(4),exists=!!fs.stat(path)
-            if(disposition<1||disposition>5){value=-1;put(teb+52,87);break}
-            if(disposition===5&&!(b&0x50000002)){value=-1;put(teb+52,5);break}
-            if(disposition!==1&&fs.stat(path)?.readOnly&&(b&0x50000006||disposition===2||disposition===5)){
-                value=-1;put(teb+52,5);break
-            }
-            if(recordings.has(fs.stat(path))){put(teb+52,32);value=-1;break}
-            if((disposition===2||disposition===5)&&fileMappings.active(fs.stat(path))){
-                value=-1;put(teb+52,1224);break
-            }
-            const file=fs.open(path,disposition)
-            if(file){
-                file.overlapped=!!(arg(5)&0x40000000)
-                file.access=b;file.share=c;value=serial++;handles.set(value,file)
-                if(exists&&(disposition===2||disposition===4))put(teb+52,183)
-            }else{value=-1;put(teb+52,exists?80:2)}
+            value=coreOpenFile(path,b,c,arg(4),arg(5),{fs,handles,next:()=>serial++,recordings,
+                mappings:fileMappings,error:code=>put(teb+52,code)})
             break
         }
         case 'GetFileType':value=handles.get(a)?.kind==='console'?2:handles.get(a)?.f?1:0;n=1;break
