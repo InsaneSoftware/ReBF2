@@ -4767,7 +4767,7 @@ export async function load(read,assets,options={}){
         r[4]=sp-16;r[8]=base+m.entry
     }
     const classes=new Map()
-    let focus=0,cursor=0,cursorCount=0
+    let focus=0,cursor=0,cursorCount=0,cursorHideRequested=false
     const tls=new CoreTLS(()=>threads.id,kernelState.setLastError)
     const apartments=new CoreApartments()
     const clipboard=coreClipboard(guest,pool,()=>threads.id,kernelState.setLastError)
@@ -4814,7 +4814,7 @@ export async function load(read,assets,options={}){
             root:{paths:{...paths},priorityClass:kernelHandles.priority(0xffffffff),
                 threadPriority:kernelHandles.threadPriority(0xfffffffe),binkError,binkMessage,dynamicExports,exceptionFilter:seh.snapshot(),crtGlobals:true,crtHuge:true,crtObjects:true,hapticData:true,west,importCount:imports.size,steps:w.count()+restoredSteps,moduleEvents,
                 references,unloadedImages,profileAccess:fs.profileAccess},
-            counters:[pool.top,focus,cursor,cursorCount,seed,active,kernelState.serial],callbacks,records,trace:recent(),calls})
+            counters:[pool.top,focus,cursor,cursorCount,seed,active,kernelState.serial,cursorHideRequested],callbacks,records,trace:recent(),calls})
     }
     function resume(state){
         if(!state.collections.tlsSlots)throw Error('Recreate the diagnostic checkpoint with BF2_CHECKPOINT=save')
@@ -4866,7 +4866,7 @@ export async function load(read,assets,options={}){
             }
         }
         pool.reindex()
-        ;[pool.top,focus,cursor,cursorCount,seed,active,kernelState.serial]=state.counters
+        ;[pool.top,focus,cursor,cursorCount,seed,active,kernelState.serial,cursorHideRequested=false]=state.counters
         indexLibraryHandles()
         fs.restoreProfiles(state.profiles)
         callbacks.push(...state.callbacks);records.push(...state.records)
@@ -5827,7 +5827,12 @@ export async function load(read,assets,options={}){
             break
         }
         case 'SetCursor':n=1;value=cursor;cursor=a;break
-        case 'ShowCursor':n=1;cursorCount+=a?1:-1;value=cursorCount;break
+        case 'ShowCursor':
+            n=1
+            cursorHideRequested=!a
+            cursorCount+=a?1:-1
+            value=cursorCount
+            break
         case 'GetAsyncKeyState':case 'GetKeyState':n=1;value=events.key(a,s==='GetAsyncKeyState');break
         case 'GetKeyboardState':
             n=1
@@ -7014,9 +7019,10 @@ export async function load(read,assets,options={}){
     }
     return {receive,resume,execute,records,calls,attachGuestDebugger:guestDebugger.attach,measure,profileFrame,frameCap,clockReads,dispatchStats,
         initialSeed,
-        // BF2 hides and clears the Win32 cursor when switching to relative input.
         mapDetached:()=>moduleEvents.some(([op,dll])=>op==="detach"&&dll==="aidll.dll"),
-        wantsPointerLock:()=>cursorCount<0&&!cursor,
+        // Extra menu ShowCursor(TRUE) calls can leave a positive count on
+        // deployment. BF2 also signals relative mode by hiding and clearing it.
+        wantsPointerLock:()=>!cursor&&(cursorHideRequested||cursorCount<0),
         caseStats:()=>w.folded_bytes&&w.hashed_bytes?{folded:w.folded_bytes(),hashed:w.hashed_bytes(),nodes:w.compared_nodes?.()??0}:null,
         batchedCharacters:()=>w.batched_characters?.()??0,steps:()=>w.count(),heapBytes:()=>pool.used(),imports:imports.size,elapsed:()=>Math.round(performance.now()-start)}
 }
