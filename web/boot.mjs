@@ -4224,10 +4224,27 @@ export function nextafterf(x,y){
     adjacentBits[0]+=(x<y)===(x>0)?1:-1
     return adjacentFloat[0]
 }
+// RecompCore: kernel
+// One handle namespace per guest process. The checkpoint retains the Map
+// contents and next ID separately, including aliases to a shared object.
+// The scheduler swaps TEB bytes at this address when changing guest threads.
+function coreKernelState(view,teb){
+    const handles=new Map()
+    let serial=0x200
+    return {
+        handles,
+        next:()=>serial++,
+        get serial(){return serial},
+        set serial(value){serial=value},
+        getLastError:()=>view.getUint32(teb+52,true),
+        setLastError:code=>view.setUint32(teb+52,code,true)
+    }
+}
+
 // One byte per aligned slot on pages that actually contain small objects.
 // Zero means absent. Large and unaligned allocations keep the sparse map.
 // The diagnostic serializer continues using the original Map format.
-export function allocationSizes(){
+function allocationSizes(){
     const pages=[],large=new Map()
     return {
         set(a,n){
@@ -4261,7 +4278,7 @@ export function allocationSizes(){
 }
 // Keep the checkpoint Map authoritative. The small bins are references
 // to its arrays and must be rebuilt after restoring a checkpoint.
-export function guestHeap(capacity,save=false){
+function guestHeap(capacity,save=false){
     const live=save?new Map():allocationSizes(),bins=new Map()
     // Keep normal allocation order stable across DLL startup. Superseded
     // callback arrays are free, available to the heap's fallback allocator.
@@ -4362,6 +4379,8 @@ export function guestHeap(capacity,save=false){
     return {live,bins,release,alloc,reindex,retired,retire,get top(){return heap},set top(value){heap=value},
         used:()=>heap-0x9000000-(heap>=0x10000000?0x2000000:0)}
 }
+// End RecompCore
+export {allocationSizes,guestHeap}
 
 // A diagnostic Wasm build samples complete compiled dispatches. Retain
 // numeric control flow and step totals only, without registers or RAM.
@@ -4480,9 +4499,12 @@ export async function load(read,assets,options={}){
             for(const key of [s,ord])if(key!=null)symbols.set(name.toLowerCase()+'!'+key,m.base+offset)
         }
     }
+    const teb=0xfe00000
+    const kernelState=coreKernelState(view,teb)
+    const {handles}=kernelState
     const pool=guestHeap(guest.length,!!options.save)
     const {alloc,release,live,bins}=pool
-    const processMemory=coreMemory(guest,pool,code=>put(teb+52,code))
+    const processMemory=coreMemory(guest,pool,kernelState.setLastError)
     function text(s){
         const bytes=new TextEncoder().encode(s+'\0'),a=alloc(bytes.length)
         guest.set(bytes,a);return a
@@ -4519,7 +4541,6 @@ export async function load(read,assets,options={}){
     put(data._acmdln,cmd)
     // threads.mjs swaps the first 16 KiB of the TEB reservation.
     // CRT data must stay process-wide and outside the allocation arenas.
-    const teb=0xfe00000
     const hapticData=teb+0x5900
     const globals=coreCrtGlobals(guest,teb+0x4000,put)
     Object.assign(data,globals.slots)
@@ -4621,7 +4642,7 @@ export async function load(read,assets,options={}){
             if(!layout||layout[0]!==base||layout[1]!==size)return {base,size}
             return {base,size,rva:layout[2],bytes:layout[3]}
         }
-    },coreSingleBytePages[1252],code=>put(teb+52,code))
+    },coreSingleBytePages[1252],kernelState.setLastError)
     const unloadedImages=new Map(),references=new Map(),moduleEvents=[]
     function attach(lib,requested=lib,cleanup=8){
         if(attaching.some(item=>item.lib===lib))throw Error('recursive attach '+lib)
@@ -4641,22 +4662,22 @@ export async function load(read,assets,options={}){
     }
     const classes=new Map()
     let focus=0,cursor=0,cursorCount=0
-    const tls=new CoreTLS(()=>threads.id,code=>put(teb+52,code))
+    const tls=new CoreTLS(()=>threads.id,kernelState.setLastError)
     const apartments=new CoreApartments()
-    const clipboard=coreClipboard(guest,pool,()=>threads.id,code=>put(teb+52,code))
+    const clipboard=coreClipboard(guest,pool,()=>threads.id,kernelState.setLastError)
     function cleanupThread(id){
         coreCleanupThread(handles,id,release,[crtThreads,clipboard,apartments,tls,strtok])
     }
-    const handles=new Map(),locale=alloc(128),ctype=alloc(514)+2
+    const locale=alloc(128),ctype=alloc(514)+2
     function finishThread(code){
         if(threads.finish(threads.current.crtAutoClose?0:code))throw Error('invalid guest thread exit')
     }
     const initialSeed=options.coreSeed==null?1:options.coreSeed>>>0
-    let seed=initialSeed,active=alloc(4),serial=0x200
-    const fileMappings=processMemory.fileMappings(handles,()=>serial++,fs)
-    const userRegistry=coreUserRegistry(guest,{handles,next:()=>serial++,put,get})
-    const processToken=coreProcessToken(handles,()=>serial++,view,str,code=>put(teb+52,code))
-    const gdi=coreGdi(guest,handles,()=>serial++,alloc,release)
+    let seed=initialSeed,active=alloc(4)
+    const fileMappings=processMemory.fileMappings(handles,kernelState.next,fs)
+    const userRegistry=coreUserRegistry(guest,{handles,next:kernelState.next,put,get})
+    const processToken=coreProcessToken(handles,kernelState.next,view,str,kernelState.setLastError)
+    const gdi=coreGdi(guest,handles,kernelState.next,alloc,release)
     for(let i=0;i<128;i++)view.setUint16(ctype+i*2,(i>=65&&i<=90?1:0)|(i>=97&&i<=122?2:0)|(i>=48&&i<=57?4:0)|(i===32||i>=9&&i<=13?8:0)|(i<32||i===127?32:0)|(i===32?64:0)|(/[0-9A-Fa-f]/.test(String.fromCharCode(i))?128:0)|(/[!-/:-@[-`{-~]/.test(String.fromCharCode(i))?16:0),true)
     // Node-only diagnostic checkpoint at the first root factory call. No Wasm
     // code, function table or host pointers are restored from the snapshot.
@@ -4664,11 +4685,11 @@ export async function load(read,assets,options={}){
     w.enter(0,0)
     const scheduleStats=options.profile?.time?{attempts:0,kept:0,saves:0,restores:0,selfRestores:0}:undefined
     const threads=scheduler({pid,onExit:cleanupThread,stats:scheduleStats,cpu:cpuBytes,blank:cpuBytes.slice(),guest,teb,get,put})
-    const kernelHandles=coreKernelHandles({handles,next:()=>serial++,threads,pid,view,
-        error:code=>put(teb+52,code),start,clock:performance})
-    const changes=coreDirectoryChanges(handles,()=>serial++,h=>threads.notify(h),code=>put(teb+52,code))
-    const crtThreads=coreCrtThreads(threads,handles,()=>serial++,put,writable,crtError)
-    const terminal=coreConsole(guest,handles,()=>serial++,code=>put(teb+52,code),threads.block)
+    const kernelHandles=coreKernelHandles({handles,next:kernelState.next,threads,pid,view,
+        error:kernelState.setLastError,start,clock:performance})
+    const changes=coreDirectoryChanges(handles,kernelState.next,h=>threads.notify(h),kernelState.setLastError)
+    const crtThreads=coreCrtThreads(threads,handles,kernelState.next,put,writable,crtError)
+    const terminal=coreConsole(guest,handles,kernelState.next,kernelState.setLastError,threads.block)
     let quantum=0
     // Track each disabled service separately. Failed initialization must never
     // leave an active server pointer or dispatch a guest audio callback.
@@ -4687,7 +4708,7 @@ export async function load(read,assets,options={}){
             root:{paths:{...paths},priorityClass:kernelHandles.priority(0xffffffff),
                 threadPriority:kernelHandles.threadPriority(0xfffffffe),binkError,binkMessage,dynamicExports,exceptionFilter:seh.snapshot(),crtGlobals:true,crtHuge:true,crtObjects:true,hapticData:true,west,importCount:imports.size,steps:w.count()+restoredSteps,moduleEvents,
                 references,unloadedImages,profileAccess:fs.profileAccess},
-            counters:[pool.top,focus,cursor,cursorCount,seed,active,serial],callbacks,records,trace:recent(),calls})
+            counters:[pool.top,focus,cursor,cursorCount,seed,active,kernelState.serial],callbacks,records,trace:recent(),calls})
     }
     function resume(state){
         if(!state.collections.tlsSlots)throw Error('Recreate the diagnostic checkpoint with BF2_CHECKPOINT=save')
@@ -4739,7 +4760,7 @@ export async function load(read,assets,options={}){
             }
         }
         pool.reindex()
-        ;[pool.top,focus,cursor,cursorCount,seed,active,serial]=state.counters
+        ;[pool.top,focus,cursor,cursorCount,seed,active,kernelState.serial]=state.counters
         indexLibraryHandles()
         fs.restoreProfiles(state.profiles)
         callbacks.push(...state.callbacks);records.push(...state.records)
@@ -4809,9 +4830,9 @@ export async function load(read,assets,options={}){
     // branch only once the actual Internet handshake has started.
     let joiningInternet=false
     const installation=options.internet&&options.installationValue?.length?
-        installationRegistry(bf2Registration(options.installationValue),{handles,next:()=>serial++,str,put,get,guest,onRead:options.onRegistrationRead}):null
+        installationRegistry(bf2Registration(options.installationValue),{handles,next:kernelState.next,str,put,get,guest,onRead:options.onRegistrationRead}):null
     let emptyReceives=0
-    const sockets=offline({thread:()=>threads.id,block:threads.block,lan:options.lan,attachLan:options.attachLan,trace:options.network,guest,view,get,put,str,handles,alloc,teb,next:()=>serial++})
+    const sockets=offline({thread:()=>threads.id,block:threads.block,lan:options.lan,attachLan:options.attachLan,trace:options.network,guest,view,get,put,str,handles,alloc,teb,next:kernelState.next})
     // Import addresses remain bound for this VM. Defer formatting until
     // diagnostics are consumed, rather than allocating two strings per call.
     const bindings=[]
@@ -5073,15 +5094,15 @@ export async function load(read,assets,options={}){
         case 'LoadImageA':{
             const name=b<65536?b:str(b)
             n=6;trace.latest().push(name)
-            if(c!==2){put(teb+52,50);break}
-            if(arg(5)&16?!fs.stat(name):!a){put(teb+52,1814);break}
-            value=serial++;handles.set(value,{cursor:name});break
+            if(c!==2){kernelState.setLastError(50);break}
+            if(arg(5)&16?!fs.stat(name):!a){kernelState.setLastError(1814);break}
+            value=kernelState.next();handles.set(value,{cursor:name});break
         }
         case 'LoadCursorFromFileA':{
             const path=str(a)
             n=1;trace.latest().push(path)
-            if(!fs.stat(path)){put(teb+52,2);break}
-            value=serial++;handles.set(value,{cursor:path});break
+            if(!fs.stat(path)){kernelState.setLastError(2);break}
+            value=kernelState.next();handles.set(value,{cursor:path});break
         }
         case 'DestroyCursor':
             n=1;if(handles.get(a)?.cursor)value=+handles.delete(a);break
@@ -5123,7 +5144,7 @@ export async function load(read,assets,options={}){
             value=binkMessage;break
         case 'EnumProcesses':
             n=3
-            if(!coreGuestRange(guest,c,4)||b>=4&&!coreGuestRange(guest,a,4)){put(teb+52,998);break}
+            if(!coreGuestRange(guest,c,4)||b>=4&&!coreGuestRange(guest,a,4)){kernelState.setLastError(998);break}
             if(b>=4)put(a,pid)
             put(c,b>=4?4:0);value=1;break
         case 'OpenProcessToken':n=3;value=processToken.open(a,b,c);break
@@ -5132,24 +5153,24 @@ export async function load(read,assets,options={}){
         // This VM runs a single process. Never forward a launch to the host.
         case 'CreateProcessA':
             n=10
-            if(!writable(arg(8),68)||!writable(arg(9),16)){put(teb+52,998);break}
-            if(!a&&!b||get(arg(8))<68){put(teb+52,87);break}
+            if(!writable(arg(8),68)||!writable(arg(9),16)){kernelState.setLastError(998);break}
+            if(!a&&!b||get(arg(8))<68){kernelState.setLastError(87);break}
             guest.fill(0,arg(9),arg(9)+16)
-            put(teb+52,5);break
+            kernelState.setLastError(5);break
         case 'ShellExecuteA':
-            n=6;value=c?5:2;put(teb+52,value);break
+            n=6;value=c?5:2;kernelState.setLastError(value);break
         case 'ShellExecuteExA':
             n=1
-            if(!writable(a,60)){put(teb+52,998);break}
-            if(get(a)!==60){put(teb+52,87);break}
-            put(a+32,get(a+16)?5:2);put(a+56,0);put(teb+52,get(a+32));break
+            if(!writable(a,60)){kernelState.setLastError(998);break}
+            if(get(a)!==60){kernelState.setLastError(87);break}
+            put(a+32,get(a+16)?5:2);put(a+56,0);kernelState.setLastError(get(a+32));break
         case 'OpenProcess':n=3;value=kernelHandles.process(a,b,c);break
         case 'GetExitCodeProcess':
-            n=2;value=coreProcessStatus(handles,view,a,b,code=>put(teb+52,code));break
+            n=2;value=coreProcessStatus(handles,view,a,b,kernelState.setLastError);break
         case 'TerminateProcess':{
             n=2
             const code=coreProcessError(handles,a,1)
-            if(code)put(teb+52,code)
+            if(code)kernelState.setLastError(code)
             else exitCode=b|0
             break
         }
@@ -5176,13 +5197,13 @@ export async function load(read,assets,options={}){
                     catch(e){if(!e.win32Error)throw e;code=e.win32Error}
                 }
             }
-            if(code)put(teb+52,0x80070000|code)
+            if(code)kernelState.setLastError(0x80070000|code)
             break
         }
         case 'EnumerateLoadedModules':{
             n=3
-            if(a!==0xffffffff&&!handles.get(a)?.process){put(teb+52,6);break}
-            if(!b){put(teb+52,87);break}
+            if(a!==0xffffffff&&!handles.get(a)?.process){kernelState.setLastError(6);break}
+            if(!b){kernelState.setLastError(87);break}
             const list=Object.entries(modules).filter(([name])=>name==='BF2.exe'||attached.has(name.toLowerCase()))
             r[4]+=16;r[8]=ret
             function next(){
@@ -5197,7 +5218,7 @@ export async function load(read,assets,options={}){
             next();return
         }
         case 'VirtualLock':case 'VirtualUnlock':
-            n=2;put(teb+52,50);break
+            n=2;kernelState.setLastError(50);break
         case '_mkdir':{
             let path
             try{path=a?str(a):''}catch{crtError(22);value=-1;break}
@@ -5242,7 +5263,7 @@ export async function load(read,assets,options={}){
         case 'FindFirstChangeNotificationA':{
             n=3
             const path=coreGuestString(guest,a)
-            if(path===null){put(teb+52,998);value=-1;break}
+            if(path===null){kernelState.setLastError(998);value=-1;break}
             value=changes.open(path&&norm(path),b,c,()=>directory(path))
             break
         }
@@ -5365,15 +5386,15 @@ export async function load(read,assets,options={}){
         case 'HeapFree':n=3;value=processMemory.heapFree(a,b,c);break
         case '_strdup':value=coreStringDup(guest,a,alloc,code=>put(teb+0x400,code));break
         case 'Sleep':n=1;if(a>60000)throw Error('long wait '+a);delay=a;break
-        case 'SetProcessAffinityMask':n=2;value=+(a===0xffffffff&&b===1);if(!value)put(teb+52,87);break
+        case 'SetProcessAffinityMask':n=2;value=+(a===0xffffffff&&b===1);if(!value)kernelState.setLastError(87);break
         case 'EnumDisplaySettingsA':{
             n=3
             const mode=video.modes[b>=0xfffffffe?1:b]
             if(!mode)break
-            if(!writable(c,38)){put(teb+52,998);break}
+            if(!writable(c,38)){kernelState.setLastError(998);break}
             const size=view.getUint16(c+36,true)
-            if(size<124){put(teb+52,87);break}
-            if(!writable(c,Math.min(156,size))){put(teb+52,998);break}
+            if(size<124){kernelState.setLastError(87);break}
+            if(!writable(c,Math.min(156,size))){kernelState.setLastError(998);break}
             guest.fill(0,c,c+Math.min(156,size));view.setUint16(c+36,size,true)
             guest.set(new TextEncoder().encode('WebGPU'),c)
             put(c+40,0x5c0000);put(c+104,32);put(c+108,mode[0]);put(c+112,mode[1]);put(c+120,60)
@@ -5440,7 +5461,7 @@ export async function load(read,assets,options={}){
         case 'CreateCompatibleDC':n=1;value=gdi.createDC(a);break
         case 'CreateDIBSection':n=6;value=gdi.section(a,b,c,d,arg(4),arg(5));break
         case 'GetFontLanguageInfo':n=1;value=gdi.language(a);break
-        case 'GetOutlineTextMetricsA':n=3;value=gdi.outlineMetrics(a,b,c,code=>put(teb+52,code));break
+        case 'GetOutlineTextMetricsA':n=3;value=gdi.outlineMetrics(a,b,c,kernelState.setLastError);break
         case 'GetTextMetricsA':case 'GetTextMetricsW':
             n=2;value=gdi.metrics(a,b,s.endsWith('W'));break
         case 'GetGlyphOutlineA':case 'GetGlyphOutlineW':
@@ -5467,25 +5488,25 @@ export async function load(read,assets,options={}){
             n=2
             const win=handles.get(a)
             const target=a===0x10001?{width:1024,height:768,visible:true}:win?.proc?win:null
-            value=coreWindowInfo(view,b,target,a===focus,code=>put(teb+52,code))
+            value=coreWindowInfo(view,b,target,a===focus,kernelState.setLastError)
             break
         }
         case 'SendInput':
             n=3
-            if(!handles.get(focus)?.proc){put(teb+52,1400);break}
+            if(!handles.get(focus)?.proc){kernelState.setLastError(1400);break}
             value=coreKeyBatch(view,a,b,c,guestKey,event=>{
                 const ch=asciiKey(event.keyCode,0,events.keys)
                 if(ch)event.key=String.fromCharCode(ch)
                 receive(event)
-            },code=>put(teb+52,code))
+            },kernelState.setLastError)
             break
         case 'SetWindowLongA':{
             n=3
             const win=handles.get(a)
             const prop=({[-4]:'proc',[-16]:'style',[-20]:'exstyle',[-21]:'userdata'})[b|0]
-            if(!win?.proc){put(teb+52,1400);break}
-            if(!prop){put(teb+52,1413);break}
-            if(prop==='proc'&&!c){put(teb+52,87);break}
+            if(!win?.proc){kernelState.setLastError(1400);break}
+            if(!prop){kernelState.setLastError(1413);break}
+            if(prop==='proc'&&!c){kernelState.setLastError(87);break}
             value=win[prop]||0
             if(prop==='style')value=(value&~0x10000000)|(win.visible?0x10000000:0)
             win[prop]=c
@@ -5498,7 +5519,7 @@ export async function load(read,assets,options={}){
         case 'SetWindowPos':{
             const win=handles.get(a),flags=arg(6)
             n=7
-            if(!win?.proc){put(teb+52,1400);break}
+            if(!win?.proc){kernelState.setLastError(1400);break}
             if(!(flags&1)){
                 const border=win.height-(win.clientHeight??win.height)
                 win.width=arg(4);win.height=arg(5)
@@ -5516,7 +5537,7 @@ export async function load(read,assets,options={}){
             break
         case 'ToAsciiEx':{
             n=6
-            if(!writable(c,256)||!writable(d,2)){put(teb+52,998);break}
+            if(!writable(c,256)||!writable(d,2)){kernelState.setLastError(998);break}
             const ch=asciiKey(a,b,guest.subarray(c,c+256))
             if(ch)view.setUint16(d,ch,true)
             value=Number(!!ch);break
@@ -5548,7 +5569,7 @@ export async function load(read,assets,options={}){
         }
         case 'GetDesktopWindow':value=0x10001;break
         case 'GetFocus':case 'GetForegroundWindow':value=focus;break
-        case 'LoadIconA':case 'LoadCursorA':n=2;value=serial++;break
+        case 'LoadIconA':case 'LoadCursorA':n=2;value=kernelState.next();break
         case 'GlobalAlloc':case 'SetClipboardData':
             n=2;value=clipboard.invoke(s,a,b);break
         case 'GlobalLock':case 'GlobalUnlock':case 'GlobalFree':case 'OpenClipboard':
@@ -5565,28 +5586,28 @@ export async function load(read,assets,options={}){
             if(!proc)throw Error('unknown window class')
             n=12
             const end=c?guest.indexOf(0,c):0
-            if(end<0){put(teb+52,998);break}
+            if(end<0){kernelState.setLastError(998);break}
             const title=guest.slice(c,end)
             const atom=b<65536?b:[...classes.keys()].indexOf(str(b))+1
-            value=serial++;handles.set(value,{proc,title,atom,style:d,exstyle:a,x:arg(4),y:arg(5),
+            value=kernelState.next();handles.set(value,{proc,title,atom,style:d,exstyle:a,x:arg(4),y:arg(5),
                 width:arg(6),height:arg(7),clientHeight:Math.max(0,arg(7)-((d&0xc00000)===0xc00000?24:0)),visible:!!(d&0x10000000)})
             focus=value;break
         }
         case 'ShowWindow':{
             const win=handles.get(a)
             n=2
-            if(!win?.proc){put(teb+52,1400);break}
+            if(!win?.proc){kernelState.setLastError(1400);break}
             value=+win.visible;win.visible=!!b;break
         }
         case 'DestroyWindow':
             n=1
-            if(!handles.get(a)?.proc){put(teb+52,1400);break}
+            if(!handles.get(a)?.proc){kernelState.setLastError(1400);break}
             value=+handles.delete(a)
             if(focus===a)focus=0
             break
         case 'SetFocus':
             n=1
-            if(a&&!handles.get(a)?.proc){put(teb+52,1400);break}
+            if(a&&!handles.get(a)?.proc){kernelState.setLastError(1400);break}
             value=focus;focus=a;break
         case 'SetForegroundWindow':
             n=1;value=+!!handles.get(a)?.proc
@@ -5626,7 +5647,7 @@ export async function load(read,assets,options={}){
             n=1;events.post(0,18,a,0);break
         case 'PeekMessageA':{
             n=5
-            if(!writable(a,28)){put(teb+52,998);break}
+            if(!writable(a,28)){kernelState.setLastError(998);break}
             const m=events.peek(b,c,d,arg(4)&1)
             if(m){
                 ;[m.hwnd,m.msg,m.w,m.l,m.time,m.x,m.y].forEach((v,i)=>put(a+i*4,v))
@@ -5636,14 +5657,14 @@ export async function load(read,assets,options={}){
         }
         case 'TranslateMessage':{
             n=1
-            if(!writable(a,28)){put(teb+52,998);break}
+            if(!writable(a,28)){kernelState.setLastError(998);break}
             const char=translated.get(a)
             if(get(a+4)===256&&char)events.post(get(a),258,char,get(a+12))
             value=+[256,257,260,261].includes(get(a+4));break
         }
         case 'DispatchMessageA':{
             n=1
-            if(!writable(a,28)){put(teb+52,998);break}
+            if(!writable(a,28)){kernelState.setLastError(998);break}
             const hwnd=get(a),proc=handles.get(hwnd)?.proc
             if(!proc)break
             r[4]+=8;r[8]=ret
@@ -5657,11 +5678,11 @@ export async function load(read,assets,options={}){
             // Keep ANSI bytes intact. The caller owns the original string.
             if(b===12){
                 const end=d?guest.indexOf(0,d):0
-                if(end<0){put(teb+52,998);break}
+                if(end<0){kernelState.setLastError(998);break}
                 win.title=guest.slice(d,end);value=1
             }else if(b===14)value=win.title?.length??0
             else if(b===13&&c){
-                if(!writable(d,c)){put(teb+52,998);break}
+                if(!writable(d,c)){kernelState.setLastError(998);break}
                 value=Math.min(c-1,win.title?.length??0)
                 if(value)guest.set(win.title.subarray(0,value),d)
                 guest[d+value]=0
@@ -5673,12 +5694,12 @@ export async function load(read,assets,options={}){
         case 'GetAsyncKeyState':case 'GetKeyState':n=1;value=events.key(a,s==='GetAsyncKeyState');break
         case 'GetKeyboardState':
             n=1
-            if(!writable(a,256)){put(teb+52,998);break}
+            if(!writable(a,256)){kernelState.setLastError(998);break}
             guest.set(events.keys,a);value=1;break
         case 'MessageBoxA':{
             n=4
             const string=p=>!p||p<guest.length&&guest.subarray(p,p+65536).includes(0)
-            if(!string(b)||!string(c)){put(teb+52,998);break}
+            if(!string(b)||!string(c)){kernelState.setLastError(998);break}
             value=coreMessageChoice(d)
             video.events.push({op:'MessageBoxA',owner:a,style:d,answer:value})
             options.onMessageBox?.({owner:a,style:d,answer:value,
@@ -5765,7 +5786,7 @@ export async function load(read,assets,options={}){
             n=2;value=0x88780078;break
         case 'GetCurrentDirectoryW':case 'GetCurrentDirectoryA':{
             const wide=s.endsWith('W')
-            n=2;value=corePathResult(view,wide?paths.cwd.replaceAll('/','\\'):paths.cwd,b,a,wide,0,code=>put(teb+52,code))
+            n=2;value=corePathResult(view,wide?paths.cwd.replaceAll('/','\\'):paths.cwd,b,a,wide,0,kernelState.setLastError)
             break
         }
         case 'SHFileOperationW':case 'remove':case 'rename':
@@ -5801,13 +5822,13 @@ export async function load(read,assets,options={}){
                 source=readPath(a)
                 if(op!=='delete')target=readPath(b)
             }catch{
-                if(crt){crtError(22);value=-1}else put(teb+52,998)
+                if(crt){crtError(22);value=-1}else kernelState.setLastError(998)
                 break
             }
             const error=change(op,source,target,c)
             if(crt){
                 if(error){crtError(({2:2,3:2,5:13,32:13,183:17,112:28,123:22})[error]??5);value=-1}
-            }else if(error)put(teb+52,error)
+            }else if(error)kernelState.setLastError(error)
             else value=1
             break
         }
@@ -5815,16 +5836,16 @@ export async function load(read,assets,options={}){
             const path=s.endsWith('W')?wideStr(a):str(a)
             trace.latest().push(path)
             n=7
-            value=coreOpenFile(path,b,c,arg(4),arg(5),{fs,handles,next:()=>serial++,recordings,
-                mappings:fileMappings,error:code=>put(teb+52,code)})
+            value=coreOpenFile(path,b,c,arg(4),arg(5),{fs,handles,next:kernelState.next,recordings,
+                mappings:fileMappings,error:kernelState.setLastError})
             break
         }
         case 'GetFileType':value=handles.get(a)?.kind==='console'?2:handles.get(a)?.f?1:0;n=1;break
         case 'GetFileSize':case 'GetFileSizeEx':
-            value=coreFileSize(handles.get(a),b,s==='GetFileSizeEx',view,code=>put(teb+52,code))
+            value=coreFileSize(handles.get(a),b,s==='GetFileSizeEx',view,kernelState.setLastError)
             n=2;break
         case 'GetOverlappedResult':
-            n=4;value=coreOverlappedResult(handles.get(a),b,c,d,view,code=>put(teb+52,code));break
+            n=4;value=coreOverlappedResult(handles.get(a),b,c,d,view,kernelState.setLastError);break
         case 'ReadFile':case 'WriteFile':{
             if(s==='WriteFile'&&handles.get(a)?.kind==='console'){
                 n=5;value=terminal.write(a,b,c,d,arg(4));break
@@ -5832,12 +5853,12 @@ export async function load(read,assets,options={}){
             if(options.coreFileIO!==false){
                 n=5
                 value=coreTransfer(handles.get(a),b,c,d,arg(4),s==='WriteFile',
-                    {fs,guest,view,handles,notify:h=>threads.notify(h),error:code=>put(teb+52,code)})
+                    {fs,guest,view,handles,notify:h=>threads.notify(h),error:kernelState.setLastError})
                 break
             }
             if(arg(4))throw Error('overlapped IO')
             const file=handles.get(a)
-            if(!file?.f){n=5;if(d)put(d,0);put(teb+52,6);break}
+            if(!file?.f){n=5;if(d)put(d,0);kernelState.setLastError(6);break}
             if(s==='ReadFile'){
                 const size=fs.readInto(file,c,guest,b);if(d)put(d,size)
             }else{fs.write(file,guest.subarray(b,b+c));if(d)put(d,c)}
@@ -5847,34 +5868,34 @@ export async function load(read,assets,options={}){
             const file=handles.get(a)
             if(options.coreFileIO!==false){
                 n=4
-                value=coreSetFilePointer(file,b,c,d,view,code=>put(teb+52,code))
+                value=coreSetFilePointer(file,b,c,d,view,kernelState.setLastError)
                 break
             }
             const {pos,error}=coreSeek(file,b,c?get(c):null,d)
             n=4
-            if(error){put(teb+52,error);value=0xffffffff;break}
+            if(error){kernelState.setLastError(error);value=0xffffffff;break}
             if(c)put(c,Math.floor(pos/4294967296))
             file.pos=pos
             value=pos>>>0
-            if(value===0xffffffff)put(teb+52,0)
+            if(value===0xffffffff)kernelState.setLastError(0)
             break
         }
         case 'SetEndOfFile':
             n=1
-            if(fileMappings.active(handles.get(a)?.f)){put(teb+52,1224);break}
-            value=coreSetEndOfFile(handles.get(a),fs,code=>put(teb+52,code));break
+            if(fileMappings.active(handles.get(a)?.f)){kernelState.setLastError(1224);break}
+            value=coreSetEndOfFile(handles.get(a),fs,kernelState.setLastError);break
         case 'FlushFileBuffers':n=1;value=+!!handles.get(a)?.f;break
 
         case 'FindFirstFileW':case 'FindFirstFileA':case 'FindNextFileW':case 'FindNextFileA':{
             const wide=s.endsWith('W'),first=s.startsWith('FindFirst')
             const items=first?fs.find(wide?wideStr(a):str(a)):handles.get(a)
             n=2
-            if(!first&&!Array.isArray(items)){put(teb+52,6);break}
-            if(!items?.length){put(teb+52,first?2:18);value=first?-1:0;break}
+            if(!first&&!Array.isArray(items)){kernelState.setLastError(6);break}
+            if(!items?.length){kernelState.setLastError(first?2:18);value=first?-1:0;break}
             const error=coreFindData(view,b,wide,items[0])
-            if(error){put(teb+52,error);value=first?-1:0;break}
+            if(error){kernelState.setLastError(error);value=first?-1:0;break}
             items.shift()
-            if(first){value=serial++;handles.set(value,items)}else value=1
+            if(first){value=kernelState.next();handles.set(value,items)}else value=1
             break
         }
         case '__uncaught_exception':break
@@ -5897,7 +5918,7 @@ export async function load(read,assets,options={}){
                 if(a&256)put(arg(4),0)
                 else if(arg(5))guest[arg(4)]=0
             }
-            put(teb+52,317);break
+            kernelState.setLastError(317);break
         case 'RegOpenKeyExW':value=2;n=5;break
         case 'GetProfileIntA':case 'GetProfileIntW':value=c;n=3;break
         case 'GetPrivateProfileIntA':case 'GetPrivateProfileIntW':value=c;n=4;break
@@ -5917,9 +5938,9 @@ export async function load(read,assets,options={}){
         case 'GetComputerNameA':case 'GetUserNameA':{
             n=2
             const user=s==='GetUserNameA',name=user?'Player':'WASM'
-            if(!coreGuestRange(view,b,4)){put(teb+52,998);break}
-            if(get(b)<=name.length){put(b,name.length+1);put(teb+52,user?122:111);break}
-            if(!coreGuestRange(guest,a,name.length+1)){put(teb+52,998);break}
+            if(!coreGuestRange(view,b,4)){kernelState.setLastError(998);break}
+            if(get(b)<=name.length){put(b,name.length+1);kernelState.setLastError(user?122:111);break}
+            if(!coreGuestRange(guest,a,name.length+1)){kernelState.setLastError(998);break}
             guest.set(new TextEncoder().encode(name+String.fromCharCode(0)),a)
             put(b,name.length+(user?1:0));value=1;break
         }
@@ -5938,8 +5959,8 @@ export async function load(read,assets,options={}){
             n=1;break
         case 'GetProcessAffinityMask':
             n=3
-            if(a!==0xffffffff){put(teb+52,6);break}
-            if(!writable(b,4)||!writable(c,4)){put(teb+52,998);break}
+            if(a!==0xffffffff){kernelState.setLastError(6);break}
+            if(!writable(b,4)||!writable(c,4)){kernelState.setLastError(998);break}
             put(b,1);put(c,1);value=1;break
         case 'SetThreadAffinityMask':value=b===1?1:0;n=2;break
         case 'GetThreadPriority':n=1;value=kernelHandles.threadPriority(a);break
@@ -6040,9 +6061,9 @@ export async function load(read,assets,options={}){
         }
         case 'GetFullPathNameA':{
             n=4
-            if(!a||!str(a)){put(teb+52,87);break}
+            if(!a||!str(a)){kernelState.setLastError(87);break}
             value=corePathResult(view,fullPath(str(a)).replaceAll('/',String.fromCharCode(92)),
-                c,b,false,d,code=>put(teb+52,code))
+                c,b,false,d,kernelState.setLastError)
             break
         }
         case '_ftime':case '_strdate':case '_strtime':
@@ -6101,10 +6122,10 @@ export async function load(read,assets,options={}){
         case 'FileTimeToSystemTime':case 'SystemTimeToFileTime':case 'CompareFileTime':
         case 'SystemTimeToTzSpecificLocalTime':
             n=s==='SystemTimeToTzSpecificLocalTime'?3:2
-            value=coreTime(view,s,a,b,c,code=>put(teb+52,code));break
+            value=coreTime(view,s,a,b,c,kernelState.setLastError);break
         case 'GetLocalTime':case 'GetSystemTime':{
             if(options.coreTime!==false){
-                n=1;value=coreTime(view,s,a,b,c,code=>put(teb+52,code));break
+                n=1;value=coreTime(view,s,a,b,c,kernelState.setLastError);break
             }
             const date=new Date(),field=k=>date['get'+(s==='GetLocalTime'?'':'UTC')+k]()
             ;['FullYear','Month','Day','Date','Hours','Minutes','Seconds','Milliseconds'].forEach((k,i)=>view.setUint16(a+2*i,field(k)+(i===1?1:0),true))
@@ -6112,10 +6133,10 @@ export async function load(read,assets,options={}){
         }
         case 'GetFileAttributesExW':case 'GetFileAttributesExA':{
             n=3
-            if(options.coreFileIO===false){put(teb+52,2);break}
-            if(!a){put(teb+52,87);break}
+            if(options.coreFileIO===false){kernelState.setLastError(2);break}
+            if(!a){kernelState.setLastError(87);break}
             const path=norm(s.endsWith('W')?wideStr(a):str(a))
-            value=coreFileAttributes(view,c,b,fs.stat(path),dirs.has(path)||fs.dir(path),code=>put(teb+52,code))
+            value=coreFileAttributes(view,c,b,fs.stat(path),dirs.has(path)||fs.dir(path),kernelState.setLastError)
             break
         }
         case 'SHGetFolderPathW':case 'SHGetFolderPathA':{
@@ -6129,7 +6150,7 @@ export async function load(read,assets,options={}){
             const toBytes=s==='WideCharToMultiByte'
             n=toBytes?8:6
             value=coreConvertText(view,toBytes,a,b,c,d,arg(4),arg(5),
-                toBytes?arg(6):0,toBytes?arg(7):0,code=>put(teb+52,code))
+                toBytes?arg(6):0,toBytes?arg(7):0,kernelState.setLastError)
             break
         }
         case '__crtCompareStringA':case '__crtCompareStringW':
@@ -6160,7 +6181,7 @@ export async function load(read,assets,options={}){
                 value=libs.get(lib)
             }
             if(!value){
-                put(teb+52,126)
+                kernelState.setLastError(126)
                 if(lib==='pbcl.dll')options.onMissingPunkBuster?.()
             }
             n=s==='LoadLibraryA'?1:3;break
@@ -6173,7 +6194,7 @@ export async function load(read,assets,options={}){
                 bindPsapi(sym)
             }
             value=symbols.get(lib+'!'+sym)||0
-            if(!value)put(teb+52,127)
+            if(!value)kernelState.setLastError(127)
             if(lib)options.onResolve?.(lib,typeof sym==='number'?'#'+sym:sym,!!value)
             n=2;break
         }
@@ -6182,7 +6203,7 @@ export async function load(read,assets,options={}){
             const lib=[...lookup].find(([,base])=>base===a)?.[0]
             if(!lib||!attached.has(lib)){
                 value=+[...libs.values()].includes(a)
-                if(!value)put(teb+52,6)
+                if(!value)kernelState.setLastError(6)
                 break
             }
             const count=references.get(lib)
@@ -6201,7 +6222,7 @@ export async function load(read,assets,options={}){
         case 'EmptyWorkingSet':{
             n=1
             const code=coreProcessError(handles,a,0x500)
-            if(code){put(teb+52,code);break}
+            if(code){kernelState.setLastError(code);break}
             // Release only regenerable file read windows, never overlay data,
             // mapped pages, or memory belonging to the browser or other VMs.
             for(const file of handles.values())if(file?.f&&!file.f.data&&file.cache){
@@ -6214,9 +6235,9 @@ export async function load(read,assets,options={}){
             const process=s==='GetProcessMemoryInfo',out=process?b:a
             n=process?3:2
             const size=process?40:56
-            if(process&&a!==0xffffffff&&!handles.get(a)?.process){put(teb+52,6);break}
-            if((process?c:b)<size){put(teb+52,122);break}
-            if(!coreGuestRange(guest,out,size)){put(teb+52,998);break}
+            if(process&&a!==0xffffffff&&!handles.get(a)?.process){kernelState.setLastError(6);break}
+            if((process?c:b)<size){kernelState.setLastError(122);break}
+            if(!coreGuestRange(guest,out,size)){kernelState.setLastError(998);break}
             const committed=pool.top-(pool.top>=0x10000000?0x2000000:0)
             const pages=Math.ceil(committed/4096),limit=guest.length/4096
             const fields=process?[40,0,committed,committed,0,0,0,0,committed,committed]:
@@ -6232,10 +6253,10 @@ export async function load(read,assets,options={}){
             guestDebugger.output(message,threads.id,r)
             break
         }
-        case 'SystemParametersInfoA':n=4;put(teb+52,50);break
+        case 'SystemParametersInfoA':n=4;kernelState.setLastError(50);break
         case 'GetWindowsDirectoryA':case 'GetSystemDirectoryA':{
             const path=s==='GetWindowsDirectoryA'?'C:/WINDOWS':'C:/WINDOWS/system32'
-            n=2;value=corePathResult(view,path,a,b,false,0,code=>put(teb+52,code))
+            n=2;value=corePathResult(view,path,a,b,false,0,kernelState.setLastError)
             break
         }
         case 'CreateDirectoryW':case 'CreateDirectoryA':
@@ -6243,45 +6264,45 @@ export async function load(read,assets,options={}){
             const p=norm(s.endsWith('W')?wideStr(a):str(a))
             if(s.startsWith('Create')){
                 n=2
-                if(dirs.has(p)||fs.dir(p))put(teb+52,183)
+                if(dirs.has(p)||fs.dir(p))kernelState.setLastError(183)
                 else{dirs.add(p);changes.change(p,2|64);value=1}
             }else{
                 n=1;value=dirs.has(p)||fs.dir(p)?16:fs.stat(p)?.readOnly?33:fs.stat(p)?32:-1
-                if(value===-1)put(teb+52,2)
+                if(value===-1)kernelState.setLastError(2)
             }
             break
         }
         case 'GetTempPathA':
-            n=2;value=corePathResult(view,coreTempPath(variable),b,a,false,0,code=>put(teb+52,code));break
+            n=2;value=corePathResult(view,coreTempPath(variable),b,a,false,0,kernelState.setLastError);break
         case 'GetTempFileNameA':case 'GetTempFileNameW':{
             n=4
             const wide=s.endsWith('W')
             value=coreTempFile(view,coreGuestString(guest,a,wide),b?coreGuestString(guest,b,wide):'',c,d,wide,
                 path=>dirs.has(norm(fullPath(path)))||fs.dir(fullPath(path)),
-                path=>fs.open(fullPath(path),1),code=>put(teb+52,code))
+                path=>fs.open(fullPath(path),1),kernelState.setLastError)
             break
         }
         case 'ExpandEnvironmentStringsA':
-            n=3;value=coreExpandEnvironment(view,coreGuestString(guest,a),b,c,variable,code=>put(teb+52,code));break
+            n=3;value=coreExpandEnvironment(view,coreGuestString(guest,a),b,c,variable,kernelState.setLastError);break
         case 'lstrcpyA':{
             n=2
             const end=b&&b<guest.length?guest.indexOf(0,b):-1
-            if(end<0||!coreGuestRange(guest,a,end-b+1)){put(teb+52,998);break}
+            if(end<0||!coreGuestRange(guest,a,end-b+1)){kernelState.setLastError(998);break}
             guest.copyWithin(a,b,end+1);value=a;break
         }
         case 'lstrcmpiA':{
             n=2
             const x=coreGuestString(guest,a)?.toLowerCase(),y=coreGuestString(guest,b)?.toLowerCase()
-            if(x==null||y==null){put(teb+52,998);break}
+            if(x==null||y==null){kernelState.setLastError(998);break}
             value=x<y?-1:x>y?1:0;break
         }
         case 'GetEnvironmentVariableA':{
             n=3
             const source=a&&environment(str(a))
-            if(!source){put(teb+52,203);break}
+            if(!source){kernelState.setLastError(203);break}
             const size=str(source).length+1
             if(c<size){value=size;break}
-            if(!coreGuestRange(guest,b,size)){put(teb+52,998);break}
+            if(!coreGuestRange(guest,b,size)){kernelState.setLastError(998);break}
             guest.copyWithin(b,source,source+size);value=size-1;break
         }
         case 'RegCreateKeyExA':
@@ -6304,7 +6325,7 @@ export async function load(read,assets,options={}){
             n=1;value=userRegistry.owns(a)?userRegistry.close(a):installation?.close(a)??6;break
         case 'timeGetTime':value=performance.now()-start;break
         case 'timeBeginPeriod':case 'timeEndPeriod':n=1;value=97;break
-        case 'SetProcessWorkingSetSize':put(teb+52,50);n=3;break
+        case 'SetProcessWorkingSetSize':kernelState.setLastError(50);n=3;break
         case 'SetThreadPriority':n=2;value=kernelHandles.threadPriority(a,b);break
         case 'SetErrorMode':n=1;value=get(teb+0x200);put(teb+0x200,a);break
         case 'UnhandledExceptionFilter':
@@ -6352,11 +6373,11 @@ export async function load(read,assets,options={}){
         case 'SetEvent':case 'ResetEvent':case 'ReleaseMutex':case 'ReleaseSemaphore':{
             n=s==='ReleaseSemaphore'?3:1
             const error=coreSignalSync(s,handles.get(a),threads,b,c,view)
-            if(error)put(teb+52,error)
+            if(error)kernelState.setLastError(error)
             else value=1
             break
         }
-        case 'FindClose':case 'CloseHandle':value=+coreCloseHandle(handles,a,s,flushFile);if(!value)put(teb+52,6);n=1;break
+        case 'FindClose':case 'CloseHandle':value=+coreCloseHandle(handles,a,s,flushFile);if(!value)kernelState.setLastError(6);n=1;break
         case 'WaitForSingleObject':n=2;value=kernelHandles.wait(a,b);break
         case 'WaitForMultipleObjects':n=4;value=kernelHandles.waitMany(a,b,c,d);break
         case 'setlocale':value=!b||str(b)==='C'?text('C'):0;break
@@ -6373,9 +6394,9 @@ export async function load(read,assets,options={}){
         case 'GetACP':value=1252;break
         case 'GetOEMCP':value=437;break
         case 'GetLocaleInfoA':
-            n=4;value=coreLocaleInfo(view,a,b,c,d,code=>put(teb+52,code));break
+            n=4;value=coreLocaleInfo(view,a,b,c,d,kernelState.setLastError);break
         case 'CompareStringA':
-            n=6;value=coreCompareEnglish(guest,coreSingleBytePages[1252],a,b,c,d,arg(4),arg(5),code=>put(teb+52,code));break
+            n=6;value=coreCompareEnglish(guest,coreSingleBytePages[1252],a,b,c,d,arg(4),arg(5),kernelState.setLastError);break
         case 'GetUserDefaultLCID':case 'GetThreadLocale':value=1033;break
         case 'InterlockedIncrement':case 'InterlockedDecrement':
         case 'InterlockedExchange':case 'InterlockedCompareExchange':
@@ -6417,9 +6438,9 @@ export async function load(read,assets,options={}){
         case 'GetModuleFileNameA':{
             const file=Object.keys(modules).find(x=>modules[x].base===(a||0x400000))
             n=3
-            if(!file){put(teb+52,126);break}
-            if(!c){put(teb+52,122);break}
-            if(!writable(b,c)){put(teb+52,998);break}
+            if(!file){kernelState.setLastError(126);break}
+            if(!c){kernelState.setLastError(122);break}
+            if(!writable(b,c)){kernelState.setLastError(998);break}
             const path='D:/BF2/'+file
             // XP returns the capacity and omits the terminator on truncation.
             value=Math.min(path.length,c)
@@ -6450,15 +6471,15 @@ export async function load(read,assets,options={}){
         case 'GetModuleHandleA':{
             const lib=a?str(a).split(String.fromCharCode(92)).pop().toLowerCase():'bf2.exe'
             value=lib==='bf2.exe'||attached.has(lib)||attaching.some(m=>m.lib===lib)?lookup.get(lib):libs.get(lib)
-            if(!value)put(teb+52,126)
+            if(!value)kernelState.setLastError(126)
             n=1;break
         }
         case 'GetCommandLineA':value=cmd;break
         case 'GetCurrentProcessId':value=pid;break
         case 'GetProcessHeap':value=processMemory.processHeap;break
         case 'DisableThreadLibraryCalls':value=1;n=1;break
-        case 'GetLastError':value=get(teb+52);break
-        case 'SetLastError':put(teb+52,a);n=1;break
+        case 'GetLastError':value=kernelState.getLastError();break
+        case 'SetLastError':kernelState.setLastError(a);n=1;break
         case 'GetTickCount':value=performance.now()-start;break
         case 'GetStartupInfoA':guest.fill(0,a,a+68);put(a,68);n=1;break
         case '__p__fmode':value=fmode;break
