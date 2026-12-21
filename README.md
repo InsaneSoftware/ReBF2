@@ -33,7 +33,7 @@ For Join Internet, choose a server from bflist.io. The launcher connects directl
 
 ## How to Build
 
-The [C/C++ source snapshot](generated/client/src/) is included. Building requires Python 3.9+ and the Emscripten SDK (tested with 6.0.0). No game installation, EXE, DLL, or runtime memory images are required to compile.
+The [C/C++ source snapshot](generated/client/src/) is included. Building requires Python 3.9+ and the Emscripten SDK (tested with 7.0.5). No game installation, EXE, DLL, or runtime memory images are required to compile.
 
 ```sh
 git clone https://github.com/MapleRecompile/ReBF2.git

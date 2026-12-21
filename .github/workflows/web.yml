@@ -29,13 +29,13 @@ jobs:
         run: |
           python tests/chain.py
           python tests/layout.py
-      - name: Install Emscripten 6.0.0
+      - name: Install Emscripten 7.0.5
         run: |
-          git clone --depth 1 --branch 6.0.0 https://github.com/emscripten-core/emsdk.git "$RUNNER_TEMP/emsdk"
+          git clone --depth 1 --branch 7.0.5 https://github.com/emscripten-core/emsdk.git "$RUNNER_TEMP/emsdk"
           cd "$RUNNER_TEMP/emsdk"
-          test "$(git rev-parse HEAD)" = d223ae73c6998296e3ab27cf81dc2c2c9fd383de
-          ./emsdk install 6.0.0
-          ./emsdk activate 6.0.0
+          test "$(git rev-parse HEAD)" = 5ae2b4675db7bf3f066f9b2c74f6e45837e2c0dd
+          ./emsdk install 7.0.5
+          ./emsdk activate 7.0.5
       - name: Build from versioned C/C++ sources
         shell: bash
         run: |
