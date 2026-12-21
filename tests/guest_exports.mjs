@@ -20,7 +20,7 @@ export async function guestExports(dll,step){
     }
     assert(await execute(moduleName))
     const sp=0xefffe00,ret=0xfdfff00,p=0x3000,q=p+128,m=q+128,out=m+128,tmp=out+128
-    const entries={},trace=[]
+    const entries={},trace=[],callbacks=new Map()
     function run(label,pc,args,self=0,cc='stdcall'){
         assert(pc>=image.base&&pc<image.base+image.size,label)
         w.enter(pc,sp)
@@ -36,7 +36,16 @@ export async function guestExports(dll,step){
         const limit=dll==='dice_py.dll'?20000000:200000
         for(let i=0;i<limit&&w.count()-start<limit;i++){
             status=w.run(step,thread)
-            if(status===1)host()
+            if(status===1){
+                const callback=callbacks.get(r[8])
+                if(callback){
+                    const base=r[4]
+                    assert(callback.words===0||callback.words===1)
+                    r[0]=callback.invoke(r[1],callback.words?get(base+4):undefined)
+                    r[8]=get(base)
+                    r[4]=base+4+4*callback.words
+                }else host()
+            }
             else if(status)break
         }
         assert.equal(status,10,label+' stop at '+r[8].toString(16))
@@ -72,5 +81,5 @@ export async function guestExports(dll,step){
     function report(){
         return {wasm:build,dll,entries,trace:digest(JSON.stringify(trace)),calls:trace.length}
     }
-    return {run,invoke,imported,popFloat:()=>w.pop_float(),report,symbols,trace,p,q,m,out,tmp,get,put,view,guest,image,video}
+    return {run,invoke,imported,popFloat:()=>w.pop_float(),report,symbols,trace,p,q,m,out,tmp,get,put,view,guest,image,video,callbacks}
 }
