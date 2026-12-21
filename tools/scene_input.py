@@ -33,8 +33,8 @@ def instrument(web):
         ("        case 'GetKeyboardState':","""        case 'GetKeyboardState':
             observe(s,ret)"""),
         ("case 'GetKeyboardLayout':n=1;", "case 'GetKeyboardLayout':observe(s,ret);n=1;"),
-        ('            w.push_float(coreUnaryMath(s,',"""            if(s==='sqrt')observe(s,ret)
-            w.push_float(coreUnaryMath(s,"""),
+        ('            let y=0,result,code=0',"""            if(s==='sqrt')observe(s,ret)
+            let y=0,result,code=0"""),
     ])
     inject('input.mjs',[
         ('function directInput({object,','function directInput({observe,object,'),
@@ -87,3 +87,18 @@ def synchronize(work):
         sources[path]=sources[path].replace(old,new)
     for path,source in sources.items():
         path.write_text(source)
+
+
+def extend_join(work):
+    """Change only the private controller's first Escape. Bound failed joins."""
+    for name,old,new in [
+        ('oman_control.mjs','frames:shortJoin?1:5','frames:shortJoin?2:5'),
+        ('core_scene.mjs',"        const prior=history.at(-1)", """        const prior=history.at(-1)
+        if(prior?.state==='loading'&&number-prior.number>900)
+            throw Error('extended join did not reach deployment')"""),
+    ]:
+        path=work/'tools'/name
+        source=path.read_text()
+        if source.count(old)!=1:
+            raise ValueError('join controller changed: '+name)
+        path.write_text(source.replace(old,new))

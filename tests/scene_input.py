@@ -7,7 +7,7 @@ import tempfile
 
 root=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(root/'tools'))
-from scene_input import instrument,synchronize
+from scene_input import instrument,synchronize,extend_join
 
 with tempfile.TemporaryDirectory(prefix='bf-input-') as tmp:
     web=Path(tmp)/'web'
@@ -19,6 +19,13 @@ with tempfile.TemporaryDirectory(prefix='bf-input-') as tmp:
     tools.mkdir()
     for path in ('web/worker.mjs','tools/browser.mjs'):
         shutil.copyfile(root/path,Path(tmp)/path)
+    for name in ('oman_control.mjs','core_scene.mjs'):
+        shutil.copyfile(root/'tools'/name,tools/name)
+    extend_join(Path(tmp))
+    assert 'frames:shortJoin?2:5' in (tools/'oman_control.mjs').read_text()
+    assert 'frames:shortJoin?1:5' in (root/'tools/oman_control.mjs').read_text()
+    for name in ('oman_control.mjs','core_scene.mjs'):
+        subprocess.run(['node','--check',tools/name],check=True)
     synchronize(Path(tmp))
     for path in (web/'worker.mjs',tools/'browser.mjs'):
         subprocess.run(['node','--check',path],check=True)

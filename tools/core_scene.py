@@ -103,7 +103,7 @@ def verify(report,work,scene,seed,build):
     return evidence
 
 
-def run(web,scene,seed,build,*,observe_calls=None,observe_input=None,sync_input=False):
+def run(web,scene,seed,build,*,observe_calls=None,observe_input=None,sync_input=False,join_frames=1):
     if scene not in ROUTES or type(seed) is not int or not 0<=seed<=0xffffffff:
         raise ValueError('unsupported offline scenario or seed')
     if digest(web/'bf2fx.wasm')!=build:
@@ -116,6 +116,13 @@ def run(web,scene,seed,build,*,observe_calls=None,observe_input=None,sync_input=
         for path in (ROOT/'tools').glob('*.mjs'):
             shutil.copyfile(path,work/'tools'/path.name)
         shutil.copytree(ROOT/'web',work/'web')
+        if type(join_frames) is not int or join_frames not in (1,2):
+            raise ValueError('unsupported join key duration')
+        if join_frames==2:
+            if not sync_input:
+                raise ValueError('two-frame join requires synchronized input')
+            from scene_input import extend_join
+            extend_join(work)
         if sync_input:
             if scene!='return-menu' or not observe_input:
                 raise ValueError('synchronized input requires a traced menu round')
