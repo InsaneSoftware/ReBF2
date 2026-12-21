@@ -4115,13 +4115,21 @@ export async function load(read,assets,options={}){
     const crtThreads=coreCrtThreads(threads,handles,()=>serial++,put,writable,crtError)
     const terminal=coreConsole(guest,handles,()=>serial++,code=>put(teb+52,code),threads.block)
     let quantum=0
-    const collections={live,bins,retired:pool.retired,handles,libs,classes,dirs,attached,used:fs.used,
+    // Track each disabled service separately. Failed initialization must never
+    // leave an active server pointer or dispatch a guest audio callback.
+    const voiceObjects=new Map()
+    function voiceObject(self){
+        if(!coreGuestRange(guest,self,32)||!voiceObjects.has(self))throw Error('invalid voice object')
+        return voiceObjects.get(self)
+    }
+    let binkError='Bink decoder unavailable',binkMessage=0
+    const collections={voiceObjects,live,bins,retired:pool.retired,handles,libs,classes,dirs,attached,used:fs.used,
         userKeys:userRegistry.keys,clipboard:clipboard.state,tlsSlots:tls.slots,apartments:apartments.threads,regions:processMemory.regions,heapBlocks:processMemory.blocks}
     let restoredSteps=0
     function saveRoot(){
         if(attaching.length)throw Error('busy loader')
         options.save({cpu:cpuBytes,guest,profiles:fs.saveProfiles(),collections,
-            root:{paths:{...paths},dynamicExports,exceptionFilter:seh.snapshot(),crtGlobals:true,crtHuge:true,crtObjects:true,hapticData:true,west,importCount:imports.size,steps:w.count()+restoredSteps,moduleEvents,
+            root:{paths:{...paths},binkError,binkMessage,dynamicExports,exceptionFilter:seh.snapshot(),crtGlobals:true,crtHuge:true,crtObjects:true,hapticData:true,west,importCount:imports.size,steps:w.count()+restoredSteps,moduleEvents,
                 references,unloadedImages,profileAccess:fs.profileAccess},
             counters:[pool.top,focus,cursor,cursorCount,seed,active,serial],callbacks,records,trace:recent(),calls})
     }
@@ -4130,6 +4138,8 @@ export async function load(read,assets,options={}){
         if(state.root){
             const root=state.root
             Object.assign(paths,root.paths)
+            binkError=root.binkError??binkError
+            binkMessage=root.binkMessage??0
             for(const [sym,pc] of root.dynamicExports)bindPsapi(sym,pc)
             if(imports.size!==root.importCount)throw Error('checkpoint import table mismatch')
             for(const [name,count] of root.references)references.set(name,count)
@@ -4165,7 +4175,7 @@ export async function load(read,assets,options={}){
         if(imports.get(r[8])?.[1]!=='Direct3DCreate9')throw Error('checkpoint mismatch')
         for(const [name,target] of Object.entries(collections)){
             target.clear()
-            if((name==='retired'||name==='clipboard'||name==='userKeys')&&!state.collections[name])continue // older checkpoints
+            if((name==='voiceObjects'||name==='retired'||name==='clipboard'||name==='userKeys')&&!state.collections[name])continue // older checkpoints
             for(const item of state.collections[name]){
                 if(target instanceof Map||target===live)target.set(...item)
                 else target.add(item)
@@ -4555,12 +4565,19 @@ export async function load(read,assets,options={}){
             n=1;if(handles.get(a)?.cursor)value=+handles.delete(a);break
         case '_BinkClose@4':if(a)throw Error('unknown Bink handle');n=1;break
         // No Bink decoder or DirectSound backend is installed in this Worker.
-        case '_BinkSetSoundSystem@8':n=2;break
+        case '_BinkSetSoundSystem@8':
+            binkError=a?'Bink sound backend unavailable':'Missing Bink sound callback'
+            n=2;break
         case '_BinkOpen@8':
             trace.latest().push(str(a).slice(0,200))
-            video.events.push({op:'MediaUnavailable',path:str(a).slice(0,200),reason:'Bink decoder unavailable'})
+            binkError='Bink decoder unavailable'
+            video.events.push({op:'MediaUnavailable',path:str(a).slice(0,200),reason:binkError})
             n=2;break
-        case '_BinkGetError@0':value=text('Bink decoder unavailable');break
+        case '_BinkGetError@0':
+            // Borrowed string, reused across calls. All messages are fixed ASCII.
+            binkMessage ||= alloc(64)
+            if(binkMessage)guest.set(new TextEncoder().encode(binkError+'\0'),binkMessage)
+            value=binkMessage;break
         case 'EnumProcesses':
             n=3
             if(!coreGuestRange(guest,c,4)||b>=4&&!coreGuestRange(guest,a,4)){put(teb+52,998);break}
@@ -5460,19 +5477,26 @@ export async function load(read,assets,options={}){
         // objects even with voice disabled. Voice chat is unavailable offline.
         case '??0CBF2VoipServer@BF2VoipServer@@QAE@XZ':
             if(!coreGuestRange(guest,r[1],32))throw Error('invalid voice object')
+            voiceObjects.set(r[1],'idle')
             guest.fill(0,r[1],r[1]+32);value=r[1];break
         case '??1CBF2VoipServer@BF2VoipServer@@QAE@XZ':
         case '?Shutdown@CBF2VoipServer@BF2VoipServer@@QAE?AW4VRESULT@VOIP@@XZ':
-            if(!coreGuestRange(guest,r[1],32))throw Error('invalid voice object')
+            voiceObject(r[1])
+            if(s.startsWith('??1'))voiceObjects.delete(r[1])
+            else voiceObjects.set(r[1],'idle')
             put(r[1],0);break
         case '?Initialize@CBF2VoipServer@BF2VoipServer@@QAE?AW4VRESULT@VOIP@@_N@Z':
-            n=1;value=-1;break
+            voiceObject(r[1])
+            voiceObjects.set(r[1],'offline')
+            put(r[1],0);n=1;value=-1;break
         case '?CreateInstance@CBF2VoipServer@BF2VoipServer@@QAE?AW4VRESULT@VOIP@@IV?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@AAH@Z':
+            voiceObject(r[1])
             // thiscall, port + by-value MSVC 7.1 string + output reference
             if(!coreGuestRange(guest,arg(8),4))throw Error('invalid voice output')
             if(arg(7)>=16)release(arg(2))
             put(arg(8),-1);n=9;value=-1;break
         case '?Update@CBF2VoipServer@BF2VoipServer@@QAE?AW4VRESULT@VOIP@@XZ':
+            if(voiceObject(r[1])==='offline')put(r[1],0)
             value=-1;break
         case 7: // DirectSoundCaptureEnumerateA, no capture devices
             if(dll.toLowerCase()!=='dsound.dll')throw Error(key)
