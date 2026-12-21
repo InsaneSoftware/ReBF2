@@ -2438,6 +2438,13 @@ function coreMemory(guest,{alloc,release},error){
             }
             return {create,map,unmap,active}
         },
+        executable(address){
+            for(const [base,region] of regions){
+                if(address>=base&&address<base+region.size)
+                    return [16,32,64].includes(pageAccess(region,Math.floor((address-base)/page)))
+            }
+            return false
+        },
         // Outside tracked regions only linear memory bounds are known.
         badPointer(address,size,write){
             if(size===0)return 0
@@ -3460,6 +3467,33 @@ function coreKeyBatch(view,count,ptr,size,resolve,deliver,error){
 
 // The pseudo handle denotes the current guest only. Older checkpoints
 // predate access masks and contain the current-process marker alone.
+// Metadata-only MINIDUMP_NORMAL for the synthetic XP guest. No host state,
+// guest memory ranges, stack contents or callback execution.
+function coreModuleDump(pid,images){
+    const system=68,misc=system+56,list=misc+24
+    const csd=list+4+108*images.length
+    // Leave a zero terminator after each counted UTF-16 string and align RVAs.
+    const stringBytes=s=>(4+2*s.length+2+3)&~3
+    const names=csd+stringBytes('')
+    const bytes=new Uint8Array(names+images.reduce((n,[s])=>n+stringBytes(s),0))
+    const view=new DataView(bytes.buffer)
+    const word=(offset,v)=>view.setUint32(offset,v,true)
+    const fields=(offset,values)=>values.forEach((v,i)=>word(offset+i*4,v))
+    fields(0,[0x504d444d,42899,3,32])
+    fields(32,[7,56,system,15,24,misc,4,csd-list,list])
+    fields(system,[6<<16,0x01010000,5,1,2600,2,csd])
+    fields(misc,[24,1,pid])
+    word(list,images.length)
+    let pos=names
+    for(const [i,[name,image]] of images.entries()){
+        fields(list+4+i*108,[image.base,0,image.size,0,0,pos])
+        word(pos,name.length*2)
+        for(let j=0;j<name.length;j++)view.setUint16(pos+4+2*j,name.charCodeAt(j),true)
+        pos+=stringBytes(name)
+    }
+    return bytes
+}
+
 function coreProcessError(handles,id,required){
     if(id===0xffffffff)return 0
     const item=handles.get(id)
@@ -4621,6 +4655,25 @@ export async function load(read,assets,options={}){
             images.forEach(([,m],i)=>{if(c>=4*(i+1))put(b+4*i,m.base)})
             put(d,images.length*4);value=1;n=4;break
         }
+        case 'MiniDumpWriteDump':{
+            n=7
+            const file=handles.get(c)
+            let code=coreProcessError(handles,a,0x410)
+            if(!code){
+                if(b!==pid)code=87
+                else if(!file?.f)code=6
+                else if(!(file.access&0x50000002)||file.readOnly)code=5
+                else if(d||arg(4)||arg(5)||arg(6)||file.overlapped||file.pos||file.f.size)code=50
+                else if(recordings.has(file.f)||fileMappings.active(file.f))code=32
+                else{
+                    const images=Object.entries(modules).filter(([name])=>name==='BF2.exe'||attached.has(name.toLowerCase()))
+                    try{fs.write(file,coreModuleDump(pid,images));value=1}
+                    catch(e){if(!e.win32Error)throw e;code=e.win32Error}
+                }
+            }
+            if(code)put(teb+52,0x80070000|code)
+            break
+        }
         case 'EnumerateLoadedModules':{
             n=3
             if(a!==0xffffffff&&!handles.get(a)?.process){put(teb+52,6);break}
@@ -4783,6 +4836,14 @@ export async function load(read,assets,options={}){
         case 'IsProcessorFeaturePresent':value=+[2,3,6,8,10].includes(a);n=1;break
         case '_isnan':value=+Number.isNaN(view.getFloat64(sp+4,true));break
         case 'VirtualAlloc':n=4;value=processMemory.virtualAlloc(a,b,c,d);break
+        case 'IsBadCodePtr':{
+            // Linked images have no per-section permissions in the Wasm loader.
+            // Check residency, not whether an arbitrary byte starts an instruction.
+            const image=Object.entries(modules).some(([name,m])=>a>=m.base&&a<m.base+m.size&&
+                (name==='BF2.exe'||attached.has(name.toLowerCase())||attaching.some(x=>x.lib===name.toLowerCase())))
+            value=+!(binding(a)||image||processMemory.executable(a))
+            n=1;break
+        }
         case 'IsBadReadPtr':case 'IsBadWritePtr':
             n=2;value=processMemory.badPointer(a,b,s==='IsBadWritePtr');break
         case 'IsDBCSLeadByte':n=1;value=0;break // ACP 1252 is single-byte
@@ -5690,6 +5751,17 @@ export async function load(read,assets,options={}){
                 r[0]=1;r[4]=sp+8;r[8]=ret
             })
             return
+        }
+        case 'EmptyWorkingSet':{
+            n=1
+            const code=coreProcessError(handles,a,0x500)
+            if(code){put(teb+52,code);break}
+            // Release only regenerable file read windows, never overlay data,
+            // mapped pages, or memory belonging to the browser or other VMs.
+            for(const file of handles.values())if(file?.f&&!file.f.data&&file.cache){
+                delete file.cache;delete file.start
+            }
+            value=1;break
         }
         case 'GetProcessMemoryInfo':case 'GetPerformanceInfo':{
             // Report committed guest address space, never host process data.

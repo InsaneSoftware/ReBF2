@@ -125,6 +125,19 @@ failure(87,'HeapFree',processHeap,0,heap)
         assert.equal(call('IsBadWritePtr',addr,size),write)
         assert.equal(get(teb+52),0xabcd)
     }
+    const code=(addr,bad)=>{
+        assert.equal(call('IsBadCodePtr',addr),bad)
+        assert.equal(get(teb+52),0xabcd)
+    }
+    code(0,1);code(0xffffffff,1);code(0x401080,0)
+    const shim=symbols.get('kernel32.dll!VirtualAlloc')
+    code(shim,0);code(shim+1,1)
+    code(base,1)
+    for(const access of [16,32,64,2]){
+        assert.equal(processMemory.virtualProtect(base+4096,4096,access,p),1)
+        code(base+4096,+(access===2))
+        code(base+4095,1)
+    }
     probe(0,0,0,0)
     probe(0,1,1,1)
     probe(bad,3,0,0)
@@ -138,6 +151,7 @@ failure(87,'HeapFree',processHeap,0,heap)
     assert.equal(call('VirtualFree',base+4096,4096,0x4000),1)
     query(1,1,true,2)
     query(4096,1,false,0)
+    code(base+4096,1)
     probe(base+4095,2,1,1)
     probe(base,12288,1,1)
     put(p,123)

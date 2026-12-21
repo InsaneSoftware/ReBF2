@@ -1,5 +1,6 @@
 // Linked Win32 imports with an in-memory audio sink and a simulated guest callback.
 import assert from 'node:assert/strict'
+import {mount} from '../web/files.mjs'
 import {dispatcher,digest} from './guest_dispatch.mjs'
 const {execute,records,w,r,guest,get,put,host,symbols,threads,cpuBytes,teb,build,handles,video,live,alloc,apartments}=await dispatcher({audio:()=>{}})
 const sp=0xefffe00,ret=0xfdfff00,cb=0xfdffe00,p=0x30000,q=p+96,bad=guest.length-3
@@ -125,6 +126,83 @@ for(const more of [0,1]){
     assert.deepEqual(seen,['BF2.exe'])
 }
 callback=null
+{
+    const trim=id=>ps('EmptyWorkingSet',id)
+    let reads=0
+    const files=mount({list:[{path:'example.bin',size:8}],read:(i,pos,n)=>{
+        ++reads
+        return Uint8Array.from({length:n},(_,k)=>pos+k)
+    }})
+    const stream=files.open('example.bin',3)
+    const slot=0x7ffff101
+    assert(!handles.has(slot));handles.set(slot,stream)
+    assert.equal(files.readByte(stream),0)
+    const original=stream.cache
+    assert(original)
+    assert.equal(trim(processHandle),0);assert.equal(get(teb+52),5)
+    assert.equal(stream.cache,original)
+    const quota=kernel('OpenProcess',0x500,0,1)
+    assert.equal(trim(quota),1);assert.equal(stream.cache,undefined)
+    assert.equal(stream.pos,1);assert.equal(files.readByte(stream),1)
+    assert.equal(reads,2)
+    assert.equal(kernel('CloseHandle',quota),1)
+    assert.equal(trim(quota),0);assert.equal(get(teb+52),6)
+    assert.equal(trim(-1),1);assert.equal(trim(-1),1)
+    assert.equal(files.readByte(stream),2);assert.equal(reads,3)
+    handles.delete(slot)
+}
+{
+    const path=text('guest.dmp')
+    const file=kernel('CreateFileA',path,0xc0000000,0,0,2,0,0)
+    const stream=handles.get(file)
+    assert(stream?.f)
+    const proc=kernel('OpenProcess',0x410,0,1)
+    const dump=(id,pid,f,...args)=>invoke('dbghelp.dll!MiniDumpWriteDump',id,pid,f,...args)
+    const reject=(err,...args)=>{
+        const pos=stream.pos
+        assert.equal(dump(...args),0)
+        assert.equal(get(teb+52),0x80070000+err)
+        assert.equal(stream.pos,pos)
+    }
+    reject(5,processHandle,1,file,0,0,0,0)
+    reject(6,proc,1,0,0,0,0,0)
+    reject(87,proc,2,file,0,0,0,0)
+    for(let i=0;i<4;i++){
+        const flags=[0,0,0,0];flags[i]=1
+        reject(50,proc,1,file,...flags)
+    }
+    assert.equal(stream.f.size,0)
+    assert.equal(dump(proc,1,file,0,0,0,0),1)
+    const snapshot=Buffer.from(stream.f.data)
+    const u=off=>snapshot.readUInt32LE(off)
+    assert.equal(snapshot.subarray(0,4).toString(),'MDMP')
+    assert.equal(u(4),42899);assert.equal(u(8),3)
+    const sections=new Map()
+    for(let i=0;i<u(8);i++){
+        const d=u(12)+12*i
+        assert(u(d+8)+u(d+4)<=snapshot.length)
+        sections.set(u(d),u(d+8))
+    }
+    assert.deepEqual([...sections.keys()],[7,15,4])
+    const sys=sections.get(7),misc=sections.get(15),list=sections.get(4)
+    assert.deepEqual([u(sys+8),u(sys+12),u(sys+16)],[5,1,2600])
+    assert.deepEqual([u(misc),u(misc+4),u(misc+8)],[24,1,1])
+    assert.equal(u(list),1);assert.equal(u(list+4),0x400000)
+    const name=u(list+24)
+    assert.equal(snapshot.subarray(name+4,name+4+u(name)).toString('utf16le'),'BF2.exe')
+    assert.equal(u(u(sys+24)),0)
+    assert.equal(snapshot.readUInt16LE(name+4+u(name)),0)
+    assert.equal((name+4+u(name)+5)&~3,snapshot.length)
+    reject(50,proc,1,file,0,0,0,0)
+    assert.equal(ps('EmptyWorkingSet',-1),1)
+    assert.deepEqual(Buffer.from(stream.f.data),snapshot)
+    assert.equal(kernel('CloseHandle',proc),1)
+    reject(6,proc,1,file,0,0,0,0)
+    assert.equal(kernel('CloseHandle',file),1)
+    const reader=kernel('CreateFileA',path,0x80000000,0,0,3,0,0)
+    reject(5,-1,1,reader,0,0,0,0)
+    assert.equal(kernel('CloseHandle',reader),1)
+}
 assert.equal(kernel('CloseHandle',processHandle),1)
 assert.equal(ps('GetProcessMemoryInfo',processHandle,q,40),0)
 assert.equal(get(teb+52),6)
