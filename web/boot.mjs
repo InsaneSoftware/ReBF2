@@ -5468,6 +5468,10 @@ export async function load(read,assets,options={}){
             trace.latest().push(diagnostic(a),diagnostic(b),c)
             exitCode=3;break
         }
+        case '__security_error_handler':
+            // Fatal VC71 report. The second argument is opaque guest data.
+            trace.latest().push(a,b)
+            exitCode=3;break
         case '_purecall':case '_amsg_exit':
             trace.latest().push(s==='_purecall'?25:a)
             exitCode=255;break

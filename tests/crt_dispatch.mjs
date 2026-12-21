@@ -1214,6 +1214,7 @@ for(const [dll,api,code,run,params=[code]] of [['msvcr71','exit',0xf0000001,true
                                  ['msvcr71','_exit',97,false],['msvcr71','abort',3,false,[]],
                                  ['msvcr71','_assert',3,false,[a,b,19]],
                                  ['msvcr71','_amsg_exit',255,false,[12]],
+                                 ['msvcr71','__security_error_handler',3,false,[1,0xffffffff]],
                                  ...['msvcr71','msvcrt'].flatMap(lib=>[
                                      [lib,'?terminate@@YAXXZ',3,false,[]],
                                      [lib,'_purecall',255,false,[]]])]){
@@ -1239,6 +1240,11 @@ for(const [dll,api,code,run,params=[code]] of [['msvcr71','exit',0xf0000001,true
     if(api==='_assert')assert.deepEqual(diagnostic,['size > 0','stream.cpp',19])
     if(api==='_amsg_exit')assert.deepEqual(diagnostic,[12])
     if(api==='_purecall')assert.deepEqual(diagnostic,[25])
+    if(api==='__security_error_handler'){
+        assert.deepEqual(diagnostic,params)
+        assert.equal(vm.get(sp+4),params[0])
+        assert.equal(vm.get(sp+8),params[1])
+    }
     counts[key]=1;words[key]=n
     rows.push([key,rec.reason,rec.exitCode,digest(vm.cpuBytes)])
 }
