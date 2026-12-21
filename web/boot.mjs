@@ -3043,8 +3043,100 @@ function corePathResult(view,path,out,capacity,wide,part,error){
     return n
 }
 
-// Web Audio playback exposes no WinMM mixer lines. Fail without writing
-// guest handles, control data, or invoking an application callback.
+// A single stereo speaker destination, scoped to one guest audio context.
+// MIXERCONTROL is 148 bytes on i686, including both six-DWORD unions.
+function corePlaybackMixer(guest,send){
+    const view=new DataView(guest.buffer,guest.byteOffset,guest.byteLength)
+    const get=p=>view.getUint32(p,true),put=(p,v)=>view.setUint32(p,v,true)
+    const valid=(p,n)=>coreGuestRange(guest,p,n)
+    const handles=new Set(),line=0x1000
+    const controls=[{id:1,type:0x50030001,name:'Volume',max:65535},{id:2,type:0x20010002,name:'Mute',max:1}]
+    let serial=0,volume=65535,mute=0
+    function reset(){
+        handles.clear()
+        volume=65535;mute=0
+    }
+    function name(p,text){
+        for(let i=0;i<text.length;i++)guest[p+i]=text.charCodeAt(i)
+    }
+    function control(p,c){
+        guest.fill(0,p,p+148)
+        put(p,148);put(p+4,c.id);put(p+8,c.type);put(p+12,1)
+        name(p+20,c.name);name(p+36,c.name)
+        put(p+104,c.max);put(p+124,c.max+1)
+    }
+    function invoke(api,object,p,flags,active){
+        if(api==='mixerClose')return handles.delete(object)?0:5
+        if(!active)return coreMixerUnavailable(api,guest,object,p,flags)
+        if(api==='mixerGetDevCapsA'){
+            if(object&&!handles.has(object))return 2
+            const size=Math.min(48,flags)
+            if(!size)return 0
+            if(!valid(p,size))return 11
+            const caps=new Uint8Array(48)
+            caps[5]=1;caps[44]=1
+            caps.set(new TextEncoder().encode('Web Audio'),8)
+            guest.set(caps.subarray(0,size),p)
+            return 0
+        }
+        const query=flags&0x0fffffff
+        if(flags&0x70000000)return 10
+        if(flags&0x80000000){
+            if(!handles.has(object))return 5
+        }else if(object)return 2
+        if(api==='mixerOpen'){
+            if(query)return 10 // No callback delivery.
+            if(!valid(p,4))return 11
+            if(serial===0xffffff)return 7
+            const id=0x4d000000+(++serial)
+            handles.add(id);put(p,id)
+            return 0
+        }
+        const size=api==='mixerGetLineInfoA'?168:24
+        if(!valid(p,size)||get(p)!==size)return 11
+        if(api==='mixerGetLineInfoA'){
+            if(query>4)return 10
+            if(query===1||query===0&&get(p+4)!==0||query===2&&get(p+12)!==line||
+               query===3&&get(p+24)!==4||query===4&&get(p+120)!==1)return 1024
+            guest.fill(0,p,p+168)
+            put(p,168);put(p+8,0xffffffff);put(p+12,line);put(p+16,1)
+            put(p+24,4);put(p+28,2);put(p+36,2)
+            name(p+40,'Speakers');name(p+56,'Web Audio Speakers')
+            put(p+120,1);put(p+132,0x100);name(p+136,'Web Audio')
+            return 0
+        }
+        const out=get(p+20)
+        if(api==='mixerGetLineControlsA'){
+            if(query>2)return 10
+            if(query!==1&&get(p+4)!==line)return 1024
+            const key=get(p+8)
+            const found=query?controls.filter(c=>(query===1?c.id:c.type)===key):controls
+            if(!found.length)return 1025
+            if(get(p+12)!==found.length||get(p+16)!==148||!valid(out,148*found.length))return 11
+            put(p+4,line)
+            found.forEach((c,i)=>control(out+148*i,c))
+            return 0
+        }
+        if(query)return 10
+        const id=get(p+4)
+        if(id!==1&&id!==2)return 1025
+        if(get(p+8)!==1||get(p+12)||get(p+16)!==4||!valid(out,4))return 11
+        if(api==='mixerGetControlDetailsA'){
+            put(out,id===1?volume:mute)
+            return 0
+        }
+        if(api!=='mixerSetControlDetails')return 8
+        const value=get(out)
+        if(value>controls[id-1].max)return 1026
+        if(id===1)volume=value
+        else mute=value
+        send({op:'mixer',gain:mute?0:volume/65535})
+        return 0
+    }
+    return {invoke,reset}
+}
+
+// Preserve the no-driver path until the guest selects an audio context.
 function coreMixerUnavailable(api,guest,object,output,flags){
     if(api==='mixerClose')return 5
     if(api==='mixerGetDevCapsA'){
@@ -4443,7 +4535,8 @@ export async function load(read,assets,options={}){
     const haptic=coreHapticObjects(guest,view,teb+0x4900,symbols,release,hapticDelete)
     const hapticSystem=coreHapticSystem(guest,view,hapticData,crtAlloc,release,haptic.standardName,options.hapticDevices)
     hapticSystem.initialize()
-    const sound=options.audio&&audio({guest,get,put,view,str,text,send:options.audio})
+    const mixer=corePlaybackMixer(guest,options.audio)
+    const sound=options.audio&&audio({guest,get,put,view,str,text,send:options.audio,resetMixer:mixer.reset})
     const device=sound&&{guid:text('BF2-WebAudio-001'),name:text('Web Audio'),driver:text('web-audio'),primary:text('Primary Sound Driver'),empty:text('')}
     if(sound)for(const name of audioFunctions){
         const pc=0xff00000+imports.size*16
@@ -5408,11 +5501,11 @@ export async function load(read,assets,options={}){
             value=Number(!!ch);break
         }
         case 'GetKeyboardLayout':n=1;value=0x4090409;break
-        case 'mixerOpen':n=5;value=coreMixerUnavailable(s,guest,b,a,arg(4));break
-        case 'mixerClose':n=1;value=coreMixerUnavailable(s,guest,a);break
+        case 'mixerOpen':n=5;value=mixer.invoke(s,b,a,arg(4),sound?.active);break
+        case 'mixerClose':n=1;value=mixer.invoke(s,a);break
         case 'mixerGetDevCapsA':case 'mixerGetLineInfoA':case 'mixerGetLineControlsA':
         case 'mixerGetControlDetailsA':case 'mixerSetControlDetails':
-            n=3;value=coreMixerUnavailable(s,guest,a,b,c);break
+            n=3;value=mixer.invoke(s,a,b,c,sound?.active);break
         case 'isalpha':case 'isalnum':case 'isupper':case 'islower':case 'isxdigit':{
             const flags={isalpha:3,isalnum:7,isupper:1,islower:2,isxdigit:128}
             value=a<128?view.getUint16(ctype+2*a,true)&flags[s]:0;break

@@ -83,13 +83,14 @@ export const audioWords=Object.freeze({
 })
 export const functions=Object.keys(audioWords)
 
-export function audio({guest,view,get,put,str,text,send,now=()=>performance.now()}){
+export function audio({guest,view,get,put,str,text,send,resetMixer,now=()=>performance.now()}){
     const buffers=new Map(),sources=new Map(),strings=new Map(),listener=new Map()
     const stats={uploads:0,bytes:0,plays:0,errors:0,errorCalls:{},signalBuffers:0,listenerGain:1,maxPlayingGain:0,parameterWrites:0,parameterSkips:0}
     let serial=1,error=0,distanceModel=0xd002,doppler=1
     const device=coreAudioDevice(()=>{
         sources.clear();buffers.clear();listener.clear()
         error=0;distanceModel=0xd002;doppler=stats.listenerGain=1
+        resetMixer?.()
         send({op:'reset'})
     })
     function detach(s){
@@ -289,13 +290,13 @@ export function audio({guest,view,get,put,str,text,send,now=()=>performance.now(
         }
         return 0
     }
-    return {invoke,stats}
+    return {invoke,stats,get active(){return device.active}}
 }
 
 // Runs on the page. The trusted input handler owns context creation/resume.
 export function output(){
     const buffers=new Map(),sources=new Map()
-    let context,master,model=0xd002
+    let context,master,model=0xd002,mixerGain=1,listenerGain=1
     function distance(pan){
         if(!pan)return
         pan.distanceModel=model>=0xd005?'exponential':model>=0xd003?'linear':'inverse'
@@ -312,6 +313,7 @@ export function output(){
         if(m.op==='reset'){
             for(const s of sources.values())stop(s)
             sources.clear();buffers.clear();model=0xd002
+            mixerGain=listenerGain=1
             if(master)set(master.gain,1)
             if(context?.listener){
                 for(const [key,values] of [['position',[0,0,0]],['forward',[0,0,-1]],['up',[0,1,0]]])
@@ -322,6 +324,11 @@ export function output(){
             }
             return
         }
+        if(m.op==='mixer'){
+            mixerGain=m.gain
+            if(master)set(master.gain,listenerGain*mixerGain)
+            return
+        }
         if(m.op==='distance'){
             model=m.model
             for(const s of sources.values())distance(s.pan)
@@ -330,8 +337,11 @@ export function output(){
         if(m.op==='buffer'){buffers.set(m.id,m);return}
         if(m.op==='free'){buffers.delete(m.id);return}
         if(m.op==='listener'){
+            if(m.property===0x100a){
+                listenerGain=m.v[0]
+                if(master)set(master.gain,listenerGain*mixerGain)
+            }
             if(!context)return
-            if(m.property===0x100a)set(master.gain,m.v[0])
             const spatial=(key,v)=>{if(context.listener?.[key])set(context.listener[key],v)}
             if(m.property===0x1004||m.property===0x100f){
                 m.v.forEach((v,i)=>spatial((m.property===0x1004?'position':i<3?'forward':'up')+'XYZ'[i%3],v))
@@ -383,5 +393,6 @@ export function output(){
     return {receive,unlock(ctx){
         if(context)return
         context=ctx;master=context.createGain();master.connect(ctx.destination)
+        master.gain.value=listenerGain*mixerGain
     }}
 }
