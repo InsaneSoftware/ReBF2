@@ -825,7 +825,7 @@ function coreHapticSystem(guest,view,system,alloc,release,standardName,devices=[
 // RecompCore: seh
 // Cooperative i386 SEH. All callback frames and exception records reside in
 // guest memory. Only one guest can run while a host continuation is active.
-function coreSeh({guest,r,get,put,teb,callback,continuations,terminate,isCppHandler}){
+function coreSeh({guest,r,get,put,teb,callback,continuations,terminate,isCppHandler,onCppCleanup}){
     const cpp=0xe06d7363,end=0xffffffff
     let active,filtering=false
     function check(p,size){
@@ -994,7 +994,14 @@ function coreSeh({guest,r,get,put,teb,callback,continuations,terminate,isCppHand
             while(i<path.length){
                 const {next,action}=path[i++]
                 put(frame+8,next)
-                if(action)return invoke(action,[],step,frame+12)
+                if(action){
+                    invoke(action,[],()=>{
+                        onCppCleanup?.(false)
+                        step()
+                    },frame+12)
+                    onCppCleanup?.(true)
+                    return
+                }
             }
             if(!hit)return done(1)
             invoke(hit.pc,[],pc=>{
@@ -4542,7 +4549,7 @@ export async function load(read,assets,options={}){
         row.body+=body/2000000
     }
     env.crt_service=(kind,a,b,c,d)=>{
-        if(kind===17)return alloc(a>>>0)
+        if(kind===17)return crtMalloc(a>>>0)
         if(kind===18){release(a>>>0);return 0}
         if(kind===19)return fread(a>>>0,b>>>0,c>>>0,d>>>0)
         if(kind===38)return coreGetByte(fs,handles.get(a>>>0),crtError)
@@ -4916,7 +4923,31 @@ export async function load(read,assets,options={}){
         if(name==='__CxxFrameHandler'&&/^(msvcr71|msvcrt)[.]dll$/i.test(dll))
             cppSlots.set(mod.base+off,symbols.get(dll.toLowerCase()+'!'+name))
     }
-    const seh=coreSeh({guest,r,get,put,teb,callback,continuations,
+    // VC7 basic_string catches bad_alloc and retries with exact capacity.
+    // Its two catch returns start three MOVs before the next linked block.
+    function sehCallback(pc,args,done,cdecl){
+        callback(pc,args,result=>{
+            done(result)
+            const ip=r[8]
+            if(ip!==0xc01f18&&ip!==0xc0258b)return
+            if(lookup.get('msvcp71.dll')!==0xc00000||get(ip)!==0x8be87d8b||
+               get(ip+4)!==0x5d8b0875||guest[ip+8]!==0xec)throw Error('unexpected VC7 catch layout')
+            const fp=r[5]
+            r[7]=get(fp-24);r[6]=get(fp+8);r[3]=get(fp-20)
+            r[8]=ip+9
+        },cdecl)
+    }
+    // The linked intrinsic returns false outside unwind. Guest callbacks run
+    // cooperatively, so use the host path only while a cleanup is executing.
+    let cleanupDepth=0
+    const uncaughtPc=symbols.get('msvcr71.dll!__uncaught_exception')
+    function onCppCleanup(enter){
+        cleanupDepth+=enter?1:-1
+        if(cleanupDepth<0)throw Error('unbalanced C++ cleanup')
+        if(allowFast&&uncaughtPc&&fastCounters.some(([key])=>key.toLowerCase()==='msvcr71.dll!__uncaught_exception'))
+            w.bind_fast((uncaughtPc-0xff00000)>>>4,cleanupDepth?0:29)
+    }
+    const seh=coreSeh({guest,r,get,put,teb,callback:sehCallback,continuations,onCppCleanup,
         isCppHandler:(pc,slot)=>pc!==0&&cppSlots.get(slot)===pc,terminate:code=>{exitCode=code|0}})
     function callback(pc,args,done,cdecl=false){
         const saved=r.slice()
@@ -4943,6 +4974,15 @@ export async function load(read,assets,options={}){
         if(pair?.[1])return bindings[index]={dll:pair[0],s:pair[1],key:pair[0]+'!'+pair[1]}
     }
     function crtError(code){put(teb+0x400,code)}
+    function crtMalloc(size){
+        try{return alloc(size)}
+        catch(e){
+            // Wasm service 17 also handles operator new. Only malloc returns NULL.
+            if(!e.message?.startsWith('heap exhausted ')||binding(r[8])?.s!=='malloc')throw e
+            crtError(12)
+            return 0
+        }
+    }
     function crtAlloc(size){
         if(size<=guest.length){
             try{return alloc(size)}
@@ -5021,7 +5061,8 @@ export async function load(read,assets,options={}){
             n=1;value=coreCriticalSection(s,a,guest,get,put,threads);break
         case 'QueryPerformanceCounter':case 'QueryPerformanceFrequency':
             n=1;value=coreClock(view,s,a,start);break
-        case 'malloc':case '??2@YAPAXI@Z':value=alloc(a);break
+        case 'malloc':value=crtMalloc(a);break
+        case '??2@YAPAXI@Z':value=alloc(a);break
         case 'free':case '??3@YAXPAX@Z':release(a);break
         case 'GetCurrentThreadId':value=threads.id;break
         case '_atoi64':case '_wtoi64':{
@@ -5994,7 +6035,7 @@ export async function load(read,assets,options={}){
             if(first){value=kernelState.next();handles.set(value,items)}else value=1
             break
         }
-        case '__uncaught_exception':break
+        case '__uncaught_exception':value=+(cleanupDepth>0);break
         case 'GetDriveTypeA':case 'GetDriveTypeW':value=3;n=1;break
         case 'GetLogicalDrives':value=12;break
         case 'GetDiskFreeSpaceExA':case 'GetDiskFreeSpaceExW':
