@@ -3650,6 +3650,91 @@ function coreDirectoryChanges(handles,next,notify,error){
     }
     return {open,change,reset}
 }
+
+// A handle can disappear while the scheduler still owns a task. Keep the
+// task object, not its numeric handle, in pending waits and saved contexts.
+function coreKernelHandles({handles,next,threads,pid,view,error,start,clock}){
+    const fail=(code,result=0)=>{error(code);return result}
+    const add=object=>{
+        const id=next()
+        handles.set(id,object)
+        return id
+    }
+    const thread=id=>id===0xfffffffe?threads.current:handles.get(id)
+    const waited=value=>value===-1?fail(6,-1):value
+    return {
+        process(access,inherit,target){
+            if(target!==pid)return fail(87)
+            return add({process:1,access,inherit:!!inherit})
+        },
+        create(size,entry,arg,flags,out){
+            if(out&&!coreGuestRange(view,out,4))return fail(998)
+            const task=threads.create(entry,arg,size,!!(flags&4))
+            if(!task)return fail(8)
+            const handle=add(task)
+            if(out)view.setUint32(out,task.id,true)
+            return handle
+        },
+        resume(id){
+            const task=handles.get(id)
+            if(task?.kind!=='thread')return fail(6,-1)
+            const count=task.suspended
+            if(count)task.suspended--
+            return count
+        },
+        terminate(id,code){
+            const status=threads.terminate(thread(id),code)
+            return status?fail(status):1
+        },
+        status(id,out){
+            const task=thread(id)
+            if(task?.kind!=='thread')return fail(6)
+            if(!coreGuestRange(view,out,4))return fail(998)
+            view.setUint32(out,task.done?task.code:259,true)
+            return 1
+        },
+        times(process,id,creation,exit,kernel,user){
+            if(process){
+                const status=coreProcessError(handles,id,0x400)
+                if(status)return fail(status)
+            }else if(thread(id)?.kind!=='thread')return fail(6)
+            if(![creation,exit,kernel,user].every(p=>coreGuestRange(view,p,8)))return fail(998)
+            // Guest clock approximation, no per-thread CPU accounting.
+            view.setBigUint64(creation,coreFileTime(Math.floor(clock.timeOrigin+start)),true)
+            view.setBigUint64(exit,0n,true)
+            view.setBigUint64(kernel,0n,true)
+            view.setBigUint64(user,BigInt(Math.floor((clock.now()-start)*10000)),true)
+            return 1
+        },
+        sync(kind,name,initial,limit){
+            return coreOpenSync(handles,next,kind,name,()=>{
+                if(kind==='CreateMutexA')return {locked:+!!initial,owner:initial?threads.id:0}
+                if(kind==='CreateEventA')return {manual:!!initial,signaled:!!limit}
+                if(kind!=='CreateSemaphoreA')throw Error(kind)
+                return (initial|0)>=0&&(limit|0)>0&&initial<=limit?{count:initial,max:limit}:null
+            },error)
+        },
+        wait(id,timeout){
+            const object=handles.get(id)
+            return object?waited(threads.wait(object,timeout)):fail(6,-1)
+        },
+        waitMany(count,address,all,timeout){
+            if(!count||count>64||!coreGuestRange(view,address,count*4))return fail(87,-1)
+            const ids=Array.from({length:count},(_,i)=>view.getUint32(address+4*i,true))
+            if(new Set(ids).size!==count)return fail(87,-1)
+            return waited(threads.waitMany(ids.map(id=>handles.get(id)),!!all,timeout))
+        }
+    }
+}
+
+function coreCleanupThread(handles,id,release,services){
+    for(const service of services)service.exit(id)
+    for(const prefix of ['ws.hostent.','ws.inet_ntoa.','ws.protoent.','ws.servent.','crt.tm.','crt.asctime.','crt.strerror.']){
+        const key=prefix+id
+        if(handles.has(key)){release(handles.get(key));handles.delete(key)}
+    }
+    coreThreadExit(handles,id)
+}
 // End RecompCore
 import {localJoinArgs} from './transport.mjs'
 import {isFrameLimiter} from './timing.mjs'
@@ -4168,16 +4253,7 @@ export async function load(read,assets,options={}){
     const apartments=new CoreApartments()
     const clipboard=coreClipboard(guest,pool,()=>threads.id,code=>put(teb+52,code))
     function cleanupThread(id){
-        crtThreads.exit(id)
-        clipboard.exit(id)
-        apartments.exit(id)
-        tls.exit(id)
-        strtok.exit(id)
-        for(const prefix of ['ws.hostent.','ws.inet_ntoa.','ws.protoent.','ws.servent.','crt.tm.','crt.asctime.','crt.strerror.']){
-            const key=prefix+id
-            if(handles.has(key)){release(handles.get(key));handles.delete(key)}
-        }
-        coreThreadExit(handles,id)
+        coreCleanupThread(handles,id,release,[crtThreads,clipboard,apartments,tls,strtok])
     }
     const handles=new Map(),locale=alloc(128),ctype=alloc(514)+2
     function finishThread(code){
@@ -4196,6 +4272,8 @@ export async function load(read,assets,options={}){
     w.enter(0,0)
     const scheduleStats=options.profile?.time?{attempts:0,kept:0,saves:0,restores:0,selfRestores:0}:undefined
     const threads=scheduler({pid,onExit:cleanupThread,stats:scheduleStats,cpu:cpuBytes,blank:cpuBytes.slice(),guest,teb,get,put})
+    const kernelHandles=coreKernelHandles({handles,next:()=>serial++,threads,pid,view,
+        error:code=>put(teb+52,code),start,clock:performance})
     const changes=coreDirectoryChanges(handles,()=>serial++,h=>threads.notify(h),code=>put(teb+52,code))
     const crtThreads=coreCrtThreads(threads,handles,()=>serial++,put,writable,crtError)
     const terminal=coreConsole(guest,handles,()=>serial++,code=>put(teb+52,code),threads.block)
@@ -4671,11 +4749,7 @@ export async function load(read,assets,options={}){
             if(!writable(a,60)){put(teb+52,998);break}
             if(get(a)!==60){put(teb+52,87);break}
             put(a+32,get(a+16)?5:2);put(a+56,0);put(teb+52,get(a+32));break
-        case 'OpenProcess':
-            n=3
-            if(c===pid){value=serial++;handles.set(value,{process:1,access:a,inherit:!!b})}
-            else put(teb+52,87)
-            break
+        case 'OpenProcess':n=3;value=kernelHandles.process(a,b,c);break
         case 'GetExitCodeProcess':
             n=2;value=coreProcessStatus(handles,view,a,b,code=>put(teb+52,code));break
         case 'TerminateProcess':{
@@ -5498,13 +5572,7 @@ export async function load(read,assets,options={}){
         }
         case 'strspn':case 'strcspn':value=coreStringSpan(guest,a,b,s==='strspn');break
         case 'GetThreadTimes':case 'GetProcessTimes':
-            n=5
-            if(s==='GetProcessTimes'&&a!==0xffffffff&&!handles.get(a)?.process){put(teb+52,6);break}
-            if(![b,c,d,arg(4)].every(ptr=>coreGuestRange(view,ptr,8))){put(teb+52,998);break}
-            view.setBigUint64(b,coreFileTime(Math.floor(performance.timeOrigin+start)),true)
-            view.setBigUint64(c,0n,true);view.setBigUint64(d,0n,true)
-            view.setBigUint64(arg(4),BigInt(Math.floor((performance.now()-start)*10000)),true)
-            value=1;n=5;break
+            n=5;value=kernelHandles.times(s==='GetProcessTimes',a,b,c,d,arg(4));break
         case 'GetProcessTimesA':throw Error(s)
         case 'GetComputerNameA':case 'GetUserNameA':{
             n=2
@@ -5921,48 +5989,17 @@ export async function load(read,assets,options={}){
         case '___lc_codepage_func':case '___lc_collate_cp_func':case '___setlc_active_func':break
         case '___mb_cur_max_func':value=1;break
         case '__pctype_func':value=ctype;break
-        case 'CreateThread':{
-            n=6
-            if(arg(5)&&!writable(arg(5),4)){put(teb+52,998);break}
-            const task=threads.create(c,d,b,!!(arg(4)&4))
-            if(!task){put(teb+52,8);break}
-            value=serial++;handles.set(value,task)
-            if(arg(5))put(arg(5),task.id)
-            break
-        }
-        case 'ResumeThread':{
-            const task=handles.get(a)
-            n=1
-            if(task?.kind!=='thread'){put(teb+52,6);value=-1;break}
-            value=task.suspended
-            if(value)task.suspended--
-            break
-        }
+        case 'CreateThread':n=6;value=kernelHandles.create(b,c,d,arg(4),arg(5));break
+        case 'ResumeThread':n=1;value=kernelHandles.resume(a);break
         case 'ExitThread':
             if(threads.id===1)throw Error('main thread exit '+a)
             finishThread(a);n=1;break
-        case 'TerminateThread':{
-            n=2
-            const error=threads.terminate(a===0xfffffffe?threads.current:handles.get(a),b)
-            if(error)put(teb+52,error)
-            else value=1
-            break
-        }
-        case 'GetExitCodeThread':{
-            const task=a===0xfffffffe?threads.current:handles.get(a)
-            n=2
-            if(task?.kind!=='thread'){put(teb+52,6);break}
-            if(!writable(b,4)){put(teb+52,998);break}
-            put(b,task.done?task.code:259);value=1;break
-        }
+        case 'TerminateThread':n=2;value=kernelHandles.terminate(a,b);break
+        case 'GetExitCodeThread':n=2;value=kernelHandles.status(a,b);break
         case 'CreateMutexA':case 'CreateEventA':case 'CreateSemaphoreA':{
             const name=s==='CreateMutexA'?c:d
             n=s==='CreateMutexA'?3:4
-            value=coreOpenSync(handles,()=>serial++,s,name?str(name):'',()=>{
-                if(s==='CreateMutexA')return {locked:+!!b,owner:b?threads.id:0}
-                if(s==='CreateEventA')return {manual:!!b,signaled:!!c}
-                return (b|0)>=0&&(c|0)>0&&b<=c?{count:b,max:c}:null
-            },code=>put(teb+52,code))
+            value=kernelHandles.sync(s,name?str(name):'',b,c)
             break
         }
         case 'SetEvent':case 'ResetEvent':case 'ReleaseMutex':case 'ReleaseSemaphore':{
@@ -5973,23 +6010,8 @@ export async function load(read,assets,options={}){
             break
         }
         case 'FindClose':case 'CloseHandle':value=+coreCloseHandle(handles,a,s,flushFile);if(!value)put(teb+52,6);n=1;break
-        case 'WaitForSingleObject':{
-            const h=handles.get(a)
-            n=2
-            if(!h){value=-1;put(teb+52,6);break}
-            value=threads.wait(h,b)
-            if(value===-1)put(teb+52,6)
-            break
-        }
-        case 'WaitForMultipleObjects':{
-            n=4
-            if(!a||a>64||!b||b+4*a>guest.length){value=-1;put(teb+52,87);break}
-            const ids=Array.from({length:a},(_,i)=>get(b+4*i))
-            if(new Set(ids).size!==a){value=-1;put(teb+52,87);break}
-            value=threads.waitMany(ids.map(id=>handles.get(id)),!!c,d)
-            if(value===-1)put(teb+52,6)
-            break
-        }
+        case 'WaitForSingleObject':n=2;value=kernelHandles.wait(a,b);break
+        case 'WaitForMultipleObjects':n=4;value=kernelHandles.waitMany(a,b,c,d);break
         case 'setlocale':value=!b||str(b)==='C'?text('C'):0;break
         case '__iob_func':value=data._iob;break
         case 'isdigit':value=coreDigit(a);break
