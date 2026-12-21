@@ -17,8 +17,6 @@ with tempfile.TemporaryDirectory(prefix='bf-input-') as tmp:
     instrument(web)
     tools=Path(tmp)/'tools'
     tools.mkdir()
-    for path in ('web/worker.mjs','tools/browser.mjs'):
-        shutil.copyfile(root/path,Path(tmp)/path)
     for name in ('oman_control.mjs','core_scene.mjs'):
         shutil.copyfile(root/'tools'/name,tools/name)
     extend_join(Path(tmp))
@@ -26,9 +24,16 @@ with tempfile.TemporaryDirectory(prefix='bf-input-') as tmp:
     assert 'frames:shortJoin?1:5' in (root/'tools/oman_control.mjs').read_text()
     for name in ('oman_control.mjs','core_scene.mjs'):
         subprocess.run(['node','--check',tools/name],check=True)
-    synchronize(Path(tmp))
-    for path in (web/'worker.mjs',tools/'browser.mjs'):
-        subprocess.run(['node','--check',path],check=True)
+    for every_frame in (False,True):
+        for path in ('web/worker.mjs','tools/browser.mjs'):
+            shutil.copyfile(root/path,Path(tmp)/path)
+        synchronize(Path(tmp),every_frame=every_frame)
+        script=(web/'worker.mjs').read_text()
+        assert ('if(inputFrames.delete(number))' in script) == (not every_frame)
+        assert script.count('inputAck={number,resolve}')==1
+        assert (tools/'browser.mjs').read_text().count("type:'coreInputAck'")==1
+        for path in (web/'worker.mjs',tools/'browser.mjs'):
+            subprocess.run(['node','--check',path],check=True)
     for name in ('boot.mjs','input.mjs'):
         subprocess.run(['node','--check',web/name],check=True)
     fixture=(root/'tests/input.mjs').read_text()

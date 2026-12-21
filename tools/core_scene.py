@@ -123,7 +123,7 @@ def verify(report,work,scene,seed,build):
     return evidence
 
 
-def run(web,scene,seed,build,*,observe_calls=None,observe_input=None,sync_input=False,join_frames=1,core_parameters=False):
+def run(web,scene,seed,build,*,observe_calls=None,observe_input=None,sync_input=False,join_frames=1,core_parameters=False,release=False):
     if scene not in ROUTES or type(seed) is not int or not 0<=seed<=0xffffffff:
         raise ValueError('unsupported offline scenario or seed')
     if digest(web/'bf2fx.wasm')!=build:
@@ -205,4 +205,4 @@ if __name__=='__main__':
         raise SystemExit(128+signum)
     signal.signal(signal.SIGTERM,cancelled)
     request=json.load(sys.stdin)
-    print(json.dumps(run(Path(request['stage'])/'web',request['scene'],request['seed'],request['build'])))
+    print(json.dumps(run(Path(request['stage'])/'web',request['scene'],request['seed'],request['build'],release=True)))

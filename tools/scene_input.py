@@ -49,28 +49,32 @@ def instrument(web):
     ])
 
 
-def synchronize(work):
-    """Wait for scripted DOM delivery at key edges only, in the private copy."""
+def synchronize(work, *, every_frame=False):
+    """Wait for scripted DOM delivery at key edges or on every private replay frame."""
     worker=work/'web/worker.mjs'
     browser=work/'tools/browser.mjs'
     sources={worker:worker.read_text(),browser:browser.read_text()}
-    for path,old,new in [
-        (worker,'    const frame=control?async ex=>{',"""    let inputAck
-    const inputFrames=new Set()
-    const frame=control?async ex=>{"""),
-        (worker,'        postMessage({frame:{number,cursor,clicks}})\n        return false',"""        for(const op of clicks??[]){
+    # Login and map clicks can arrive between any two frames. Do not
+    # advance the private replay until the DOM has delivered those events.
+    acknowledge="""            await new Promise(resolve=>{
+                inputAck={number,resolve}
+                postMessage({frame:{number,cursor,clicks,ack:true}})
+            })
+"""
+    delivery=acknowledge if every_frame else """        for(const op of clicks??[]){
             if(op.code){
                 inputFrames.add(number)
                 inputFrames.add(number+op.frames)
             }
         }
         if(inputFrames.delete(number)){
-            await new Promise(resolve=>{
-                inputAck={number,resolve}
-                postMessage({frame:{number,cursor,clicks,ack:true}})
-            })
-        }else postMessage({frame:{number,cursor,clicks}})
-        return false"""),
+"""+acknowledge+"""        }else postMessage({frame:{number,cursor,clicks}})
+"""
+    for path,old,new in [
+        (worker,'    const frame=control?async ex=>{',"""    let inputAck
+    const inputFrames=new Set()
+    const frame=control?async ex=>{"""),
+        (worker,'        postMessage({frame:{number,cursor,clicks}})\n        return false',delivery+'        return false'),
         (worker,'    self.onmessage=({data})=>{',"""    self.onmessage=({data})=>{
         if(data.type==='coreInputAck'){
             if(!inputAck||inputAck.number!==data.number)throw Error('out of order input acknowledgement')
