@@ -4,6 +4,7 @@ const page=262144,depth=3
 // Only prefetch after a demand read in a known archive. The consumer
 // copies the returned pages into its LRU before calling this again.
 export function archivePrefetch(list,read,stats,create=()=>new Worker('./archive_worker.mjs',{type:'module'})){
+    if(typeof document!=='undefined')throw Error('Archive waits require a dedicated Worker')
     if(typeof SharedArrayBuffer==='undefined')return read
     const archives=new Map()
     for(const [path,size,batches] of groups){
