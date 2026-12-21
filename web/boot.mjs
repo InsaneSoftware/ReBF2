@@ -4973,14 +4973,35 @@ export async function load(read,assets,options={}){
             n=1;if(handles.get(a)?.cursor)value=+handles.delete(a);break
         case '_BinkClose@4':if(a)throw Error('unknown Bink handle');n=1;break
         // No Bink decoder or DirectSound backend is installed in this Worker.
+        case '_BinkOpenDirectSound@4':
+            // The parameter is an optional guest DirectSound interface.
+            // Do not follow it or manufacture a usable sound callback.
+            binkError=a?'Bink DirectSound interface unavailable':'Bink default DirectSound device unavailable'
+            n=1;break
+        case '_BinkDoFrame@4':case '_BinkNextFrame@4':case '_BinkWait@4':
+        case '_BinkGetSummary@8':case '_BinkPause@8':case '_BinkCopyToBuffer@28':{
+            // Open cannot issue handles on this backend. Reject stale values
+            // before touching the frame destination or summary structure.
+            const name=s.slice(1,s.indexOf('@'))
+            binkError=name+(a?': unknown Bink handle':': no open movie')
+            n=s==='_BinkCopyToBuffer@28'?7:(s==='_BinkPause@8'||s==='_BinkGetSummary@8'?2:1)
+            break
+        }
         case '_BinkSetSoundSystem@8':
             binkError=a?'Bink sound backend unavailable':'Missing Bink sound callback'
             n=2;break
         case '_BinkOpen@8':
-            trace.latest().push(str(a).slice(0,200))
-            binkError='Bink decoder unavailable'
-            video.events.push({op:'MediaUnavailable',path:str(a).slice(0,200),reason:binkError})
-            n=2;break
+            n=2
+            if(!coreGuestRange(guest,a,1)){binkError='Invalid Bink path';break}
+            {
+                const bytes=guest.subarray(a,a+65536),end=bytes.indexOf(0)
+                if(end<1){binkError='Invalid Bink path';break}
+                const path=dec.decode(bytes.subarray(0,end)).slice(0,200)
+                trace.latest().push(path)
+                binkError='Bink decoder unavailable'
+                video.events.push({op:'MediaUnavailable',path,reason:binkError})
+            }
+            break
         case '_BinkGetError@0':
             // Borrowed string, reused across calls. All messages are fixed ASCII.
             binkMessage ||= alloc(64)

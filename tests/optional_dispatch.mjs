@@ -104,10 +104,40 @@ assert.equal(bink('SetSoundSystem',sound,bad),0)
 assert.equal(binkError(),'Bink sound backend unavailable')
 assert.equal(r[0],message)
 assert.equal(video.events.length,before)
+for(const device of [0,bad]){
+    assert.equal(bink('OpenDirectSound',device),0)
+    assert.equal(binkError(),device?'Bink DirectSound interface unavailable':'Bink default DirectSound device unavailable')
+    assert.equal(r[0],message)
+}
+const tail=guest.slice(bad)
+guest.fill(0xff,bad)
+for(const path of [0,bad,guest.length]){
+    assert.equal(bink('Open',path,0),0)
+    assert.equal(binkError(),'Invalid Bink path')
+    assert.equal(video.events.length,before)
+}
+guest.set(tail,bad)
 guest.set(Buffer.from('intro.bik\0'),out)
 assert.equal(bink('Open',out,0),0)
 assert.deepEqual(video.events.at(-1),{op:'MediaUnavailable',path:'intro.bik',reason:'Bink decoder unavailable'})
 assert.equal(binkError(),'Bink decoder unavailable')
+const saved=guest.slice(obj-1,out+64)
+for(const [handle,dest] of [[0,out],[obj,out],[bad,bad]]){
+    for(const [op,...args] of [
+        ['CopyToBuffer',dest,0xfffffff0,99,1,2,0x70000000],
+        ['DoFrame'],['GetSummary',dest],['NextFrame'],['Pause',+!!handle],['Wait']
+    ]){
+        const result=bink(op,handle,...args)
+        if(op!=='NextFrame'&&op!=='GetSummary')assert.equal(result,0)
+        const error=binkError()
+        assert.equal(error,'Bink'+op+(handle?': unknown Bink handle':': no open movie'))
+        assert.equal(r[0],message)
+        assert.deepEqual(guest.slice(obj-1,out+64),saved)
+        assert.deepEqual(guest.slice(bad),tail)
+        assert.equal(video.events.length,before+1)
+        rows.push([op,handle,error])
+    }
+}
 bink('Close',0)
 assert.throws(()=>bink('Close',1),/unknown Bink handle/)
 console.log(JSON.stringify({wasm:build,counts,words,trace:digest(JSON.stringify(rows))}))
