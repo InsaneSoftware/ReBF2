@@ -8,7 +8,7 @@ export async function guestExports(dll,step){
     // DllMain reads the clock. Each test runs in a fresh Node process.
     Date.now=()=>1700000000000
     Object.defineProperty(performance,'timeOrigin',{value:1700000000000})
-    const {w,r,guest,view,put,get,host,symbols,execute,build,teb,threads}=await dispatcher()
+    const {w,r,guest,view,put,get,host,symbols,execute,build,teb,threads,video}=await dispatcher()
     const modules=moduleTable(w),slots=new Map()
     const moduleName=Object.keys(modules).find(name=>name.toLowerCase()===dll)
     const image=modules[moduleName]
@@ -58,7 +58,11 @@ export async function guestExports(dll,step){
     }
     function invoke(api,cc,self,...args){
         const {pc,sites}=imported(api)
-        assert.equal(cc==='thiscall',!!self)
+        if(cc==='fastcall'){
+            assert.equal(dll,'textureatlasbuilder.dll')
+            assert.equal(args.length,0)
+            if(api.startsWith('?create@ITextureAtlasConfiguration@'))assert.equal(self,0)
+        }else assert.equal(cc==='thiscall',!!self)
         const entry=entries[api]??={rva:pc-image.base,words:args.length,calls:0,cc,owners:[...new Set(sites.map(([name])=>name))].sort()}
         assert.equal(entry.words,args.length,api)
         assert.equal(entry.cc,cc)
@@ -68,5 +72,5 @@ export async function guestExports(dll,step){
     function report(){
         return {wasm:build,dll,entries,trace:digest(JSON.stringify(trace)),calls:trace.length}
     }
-    return {run,invoke,imported,popFloat:()=>w.pop_float(),report,symbols,trace,p,q,m,out,tmp,get,put,view,guest,image}
+    return {run,invoke,imported,popFloat:()=>w.pop_float(),report,symbols,trace,p,q,m,out,tmp,get,put,view,guest,image,video}
 }
