@@ -179,6 +179,34 @@ assert.equal(call('WaitForSingleObject',event,0),0xffffffff)
 assert.equal(get(teb+52),6)
 const entry=0x401080
 {
+    const lock=p+128
+    const state=()=>[get(lock+4),get(lock+8),get(lock+12)]
+    guest.fill(0x55,lock-1,lock+25)
+    call('InitializeCriticalSection',lock)
+    assert.deepEqual(state(),[0xffffffff,0,0])
+    call('EnterCriticalSection',lock)
+    call('EnterCriticalSection',lock)
+    assert.deepEqual(state(),[1,2,1])
+    const peer=threads.create(entry,0,0,false)
+    assert(threads.schedule()&&threads.id===peer.id)
+    call('EnterCriticalSection',lock)
+    assert(threads.blocked&&threads.schedule()&&threads.id===1)
+    call('LeaveCriticalSection',lock)
+    assert(threads.schedule()&&threads.id===1)
+    assert.deepEqual(state(),[0,1,1])
+    call('LeaveCriticalSection',lock)
+    assert(threads.schedule()&&threads.id===peer.id)
+    assert.deepEqual(state(),[0,1,peer.id])
+    assert.equal(get(teb+52),0xabcd)
+    call('LeaveCriticalSection',lock)
+    finishThread(0)
+    assert(threads.schedule()&&threads.id===1)
+    call('DeleteCriticalSection',lock)
+    assert.deepEqual(state(),[0xffffffff,0,0])
+    assert.equal(guest[lock-1],0x55)
+    assert.equal(guest[lock+24],0x55)
+}
+{
     const coord=(x,y)=>(x&65535)|(y<<16),num=p+144
     assert.equal(call('FreeConsole'),1)
     failure(6,'SetConsoleTitleA',p)

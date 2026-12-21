@@ -2106,6 +2106,57 @@ class CoreTLS {
     exit(id){for(const slot of this.slots.values())slot.delete(id)}
 }
 
+// Guest RTL_CRITICAL_SECTION layout, shared by all cooperative threads.
+// A blocked caller acquires only when the scheduler restores that caller.
+function coreCriticalSection(api,address,guest,get,put,threads){
+    if(!coreGuestRange(guest,address,24))throw Error('invalid critical section')
+    if(api==='InitializeCriticalSection'){
+        guest.fill(0,address,address+24)
+        put(address+4,-1)
+        return 0
+    }
+    if(api==='DeleteCriticalSection')return 0 // no host allocation
+    const depth=get(address+8),owner=get(address+12)
+    if(api==='LeaveCriticalSection'){
+        if(!depth||owner!==threads.id)throw Error('unbalanced critical section')
+        put(address+4,get(address+4)-1)
+        put(address+8,depth-1)
+        if(depth===1)put(address+12,0)
+        return 0
+    }
+    if(api!=='EnterCriticalSection'&&api!=='TryEnterCriticalSection')throw Error(api)
+    if(depth&&owner!==threads.id){
+        if(api==='EnterCriticalSection')threads.block(id=>{
+            if(get(address+8))return
+            put(address+4,0);put(address+8,1);put(address+12,id)
+            return 1
+        })
+        return 0
+    }
+    put(address+4,get(address+4)+1)
+    put(address+8,depth+1)
+    put(address+12,threads.id)
+    return 1
+}
+
+function coreSignalSync(api,h,threads,count,previous,view){
+    if(api==='SetEvent'||api==='ResetEvent'){
+        if(h?.kind!=='CreateEventA')return 6
+        h.signaled=api==='SetEvent'
+        if(!h.signaled)return 0
+    }else if(api==='ReleaseMutex'){
+        if(h?.kind!=='CreateMutexA')return 6
+        if(!h.locked||h.owner!==threads.id)return 288
+        if(--h.locked)return 0
+        h.owner=0
+    }else if(api==='ReleaseSemaphore'){
+        const error=coreReleaseSemaphore(h,count,previous,view)
+        if(error)return error
+    }else throw Error(api)
+    threads.notify(h)
+    return 0
+}
+
 function coreReleaseSemaphore(h,n,previous=0,view){
     if(h?.kind!=='CreateSemaphoreA')return 6
     if((n|0)<=0)return 87
@@ -4384,23 +4435,9 @@ export async function load(read,assets,options={}){
             value=compareBytes(guest,a,b,s.includes('n')?c:Infinity,s.startsWith('_'))
             break
         }
-        case 'EnterCriticalSection':case 'TryEnterCriticalSection':
-            n=1
-            if(get(a+8)&&get(a+12)!==threads.id){
-                if(s==='EnterCriticalSection'){
-                    threads.block(id=>{
-                        if(get(a+8))return
-                        put(a+4,0);put(a+8,1);put(a+12,id)
-                        return 1
-                    })
-                }
-                break
-            }
-            put(a+4,get(a+4)+1);put(a+8,get(a+8)+1);put(a+12,threads.id);value=1;break
-        case 'LeaveCriticalSection':
-            if(!get(a+8)||get(a+12)!==threads.id)throw Error('unbalanced critical section')
-            put(a+4,get(a+4)-1);put(a+8,get(a+8)-1);if(!get(a+8))put(a+12,0)
-            n=1;break
+        case 'InitializeCriticalSection':case 'DeleteCriticalSection':
+        case 'EnterCriticalSection':case 'TryEnterCriticalSection':case 'LeaveCriticalSection':
+            n=1;value=coreCriticalSection(s,a,guest,get,put,threads);break
         case 'QueryPerformanceCounter':case 'QueryPerformanceFrequency':
             view.setBigUint64(a,BigInt(s.endsWith('Frequency')?1000000:Math.floor(performance.now()*1000)),true)
             n=1;value=1;break
@@ -5928,18 +5965,11 @@ export async function load(read,assets,options={}){
             },code=>put(teb+52,code))
             break
         }
-        case 'SetEvent':case 'ResetEvent':{
-            n=1;const h=handles.get(a)
-            if(h?.kind!=='CreateEventA'){put(teb+52,6);break}
-            h.signaled=s==='SetEvent'
-            if(h.signaled)threads.notify(h)
-            value=1;break
-        }
-        case 'ReleaseSemaphore':{
-            n=3
-            const h=handles.get(a),error=coreReleaseSemaphore(h,b,c,view)
+        case 'SetEvent':case 'ResetEvent':case 'ReleaseMutex':case 'ReleaseSemaphore':{
+            n=s==='ReleaseSemaphore'?3:1
+            const error=coreSignalSync(s,handles.get(a),threads,b,c,view)
             if(error)put(teb+52,error)
-            else {threads.notify(h);value=1}
+            else value=1
             break
         }
         case 'FindClose':case 'CloseHandle':value=+coreCloseHandle(handles,a,s,flushFile);if(!value)put(teb+52,6);n=1;break
@@ -5959,16 +5989,6 @@ export async function load(read,assets,options={}){
             value=threads.waitMany(ids.map(id=>handles.get(id)),!!c,d)
             if(value===-1)put(teb+52,6)
             break
-        }
-        case 'ReleaseMutex':{
-            const h=handles.get(a)
-            if(h?.kind!=='CreateMutexA')put(teb+52,6)
-            else if(h.locked&&h.owner===threads.id){
-                if(!--h.locked){h.owner=0;threads.notify(h)}
-                value=1
-            }
-            else put(teb+52,288)
-            n=1;break
         }
         case 'setlocale':value=!b||str(b)==='C'?text('C'):0;break
         case '__iob_func':value=data._iob;break
@@ -6021,9 +6041,6 @@ export async function load(read,assets,options={}){
         case '_unlock':crtThreads.unlock(a);break
         case 'GetSystemTimeAsFileTime':
             view.setBigUint64(a,coreFileTime(Date.now()),true);n=1;break
-        case 'InitializeCriticalSection':
-            guest.fill(0,a,a+24);put(a+4,-1);n=1;break
-        case 'DeleteCriticalSection':n=1;break
         case 'GetVersion':value=0x0a280105;break
         case 'GetVersionExA':put(a+4,5);put(a+8,1);put(a+12,2600);put(a+16,2);value=1;n=1;break
         case 'GetCurrentProcess':value=-1;break
