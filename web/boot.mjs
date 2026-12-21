@@ -4110,6 +4110,26 @@ function coreOpenFile(path,access,share,disposition,flags,{fs,handles,next,recor
     if(file&&(disposition===2||disposition===4))error(183)
     return id
 }
+
+
+// One explicit observer per guest process. It receives copies of guest state,
+// never references to writable CPU or memory views.
+function coreGuestDebugger(){
+    let receiver
+    return {
+        attach(callback){
+            if(typeof callback!=='function')throw new TypeError('guest debug callback required')
+            if(receiver)throw Error('guest debugger already attached')
+            const token={callback}
+            receiver=token
+            return ()=>{if(receiver===token)receiver=undefined}
+        },
+        get attached(){return !!receiver},
+        output(message,thread,registers){
+            if(receiver)receiver.callback({message,thread,registers:Array.from(registers)})
+        }
+    }
+}
 // End RecompCore
 import {localJoinArgs} from './transport.mjs'
 import {isFrameLimiter} from './timing.mjs'
@@ -4535,6 +4555,7 @@ export async function load(read,assets,options={}){
     const haptic=coreHapticObjects(guest,view,teb+0x4900,symbols,release,hapticDelete)
     const hapticSystem=coreHapticSystem(guest,view,hapticData,crtAlloc,release,haptic.standardName,options.hapticDevices)
     hapticSystem.initialize()
+    const guestDebugger=coreGuestDebugger()
     const mixer=corePlaybackMixer(guest,options.audio)
     const sound=options.audio&&audio({guest,get,put,view,str,text,send:options.audio,resetMixer:mixer.reset})
     const device=sound&&{guid:text('BF2-WebAudio-001'),name:text('Web Audio'),driver:text('web-audio'),primary:text('Primary Sound Driver'),empty:text('')}
@@ -6204,7 +6225,13 @@ export async function load(read,assets,options={}){
             value=1;break
         }
         case 'GetModuleFileNameExA':throw Error('module enumeration')
-        case 'OutputDebugStringA':n=1;trace.latest().push(str(a).slice(0,200));break
+        case 'OutputDebugStringA':{
+            n=1
+            const message=str(a)
+            trace.latest().push(message.slice(0,200))
+            guestDebugger.output(message,threads.id,r)
+            break
+        }
         case 'SystemParametersInfoA':n=4;put(teb+52,50);break
         case 'GetWindowsDirectoryA':case 'GetSystemDirectoryA':{
             const path=s==='GetWindowsDirectoryA'?'C:/WINDOWS':'C:/WINDOWS/system32'
@@ -6299,7 +6326,7 @@ export async function load(read,assets,options={}){
         case '_CxxThrowException':seh.raise(a,b);return
         case 'SetUnhandledExceptionFilter':n=1;value=seh.exchange(a);break
         case 'FindWindowA':n=2;break
-        case 'IsDebuggerPresent':break
+        case 'IsDebuggerPresent':value=Number(guestDebugger.attached);break
         case 'GetSystemMetrics':{
             const v={0:1024,1:768,4:24,16:1024,17:744,80:1}
             value=v[a]||0;n=1;break
@@ -6814,7 +6841,7 @@ export async function load(read,assets,options={}){
         if(!w.dispatch_reuses||!w.dispatch_misses)return
         return {reuses:w.dispatch_reuses()-(start?.reuses??0),misses:w.dispatch_misses()-(start?.misses??0)}
     }
-    return {receive,resume,execute,records,calls,measure,profileFrame,frameCap,clockReads,dispatchStats,
+    return {receive,resume,execute,records,calls,attachGuestDebugger:guestDebugger.attach,measure,profileFrame,frameCap,clockReads,dispatchStats,
         initialSeed,
         // BF2 hides and clears the Win32 cursor when switching to relative input.
         mapDetached:()=>moduleEvents.some(([op,dll])=>op==="detach"&&dll==="aidll.dll"),
