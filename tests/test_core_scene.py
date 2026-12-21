@@ -32,6 +32,19 @@ class SceneTest(unittest.TestCase):
                     self.replay()
             row['startup']['guestSeed']=1
 
+    def test_dispatched_click(self):
+        for row in (self.report,self.report['beforeReload']):
+            action=row['actions'][0]
+            action.update(cursor=[80,347],position=[105,362])
+            self.replay()
+            action['position']=[84,343]
+            for cursor in ([79,343],[84,348],[],[None,343]):
+                action['cursor']=cursor
+                with self.assertRaisesRegex(ValueError,'missing menu input'):
+                    self.replay()
+            action['cursor']=None
+            self.replay()
+
     def test_history(self):
         self.assertEqual([r['state'] for r in self.replay()],ROUTE*2)
         self.assertEqual([r['mode'] for r in self.replay() if r.get('routeAudio')],['cold','warm'])
@@ -84,6 +97,22 @@ class SceneTest(unittest.TestCase):
                 row['actions'][index].update(change)
                 with self.assertRaisesRegex(ValueError,'turn|movement'):
                     self.replay()
+
+    def test_menu_unloaded_after_selection(self):
+        for row in (self.report,self.report['beforeReload']):
+            exe=row['records'][-1]
+            exe['attached']=[]
+            original=exe['moduleEvents']
+            for ops in ([],['detach'],['attach'],['detach','attach'],['attach','attach','detach']):
+                exe['moduleEvents']=original+[[op,'swiffplayer.dll'] for op in ops]
+                with self.assertRaisesRegex(ValueError,'missing menu module'):
+                    self.replay()
+            exe['moduleEvents']=original+[['attach','swiffplayer.dll'],['detach','swiffplayer.dll']]
+            self.replay()
+        for run in self.report['coreRuns']:
+            run['history']=run['history'][:3]
+        with self.assertRaisesRegex(ValueError,'missing menu module'):
+            verify(self.report,Path.cwd(),'menu',1,'build')
 
     def test_lifecycle(self):
         self.report['records'][-1]['moduleEvents'].pop()

@@ -21,6 +21,18 @@ def digest(path):
         return hashlib.file_digest(f,'sha256').hexdigest()
 
 
+def map_click(action):
+    if action.get('type')!='mousedown':
+        return False
+    # menuInput uses the game cursor when present. Its position field is
+    # the previous movement estimate, which can lag the dispatched click.
+    point=action.get('cursor')
+    if point is None:
+        point=action.get('position')
+    return (isinstance(point,list) and len(point)==2 and
+            all(type(n) in (float,int) and abs(n-target)<=4 for n,target in zip(point,(84,343))))
+
+
 def verify(report,work,scene,seed,build):
     if 'beforeReload' not in report:
         raise RuntimeError('cold session terminated: '+str([r['reason'] for r in report.get('records',[])]))
@@ -57,9 +69,17 @@ def verify(report,work,scene,seed,build):
                     raise ValueError('invalid scene snapshot')
                 previous=frame['number']
             exe=row['records'][-1]
-            if ('swiffplayer.dll' not in exe['attached'] or not row['calls'].get('USER32.dll!DispatchMessageA')
-                    or not any(a['type']=='mousedown' and abs(a['position'][1]-343)<9 for a in row['actions'])):
-                raise ValueError('missing menu input')
+            if 'swiffplayer.dll' not in exe['attached']:
+                # FreeLibrary can retire the menu when entering a map.
+                # Require complete lifetimes, never just a detach or a preview.
+                events=[op for op,dll in exe['moduleEvents'] if dll=='swiffplayer.dll']
+                if scene=='menu' or not events or events!=['attach','detach']*(len(events)//2):
+                    raise ValueError(('missing menu module',mode,events))
+            if not row['calls'].get('USER32.dll!DispatchMessageA'):
+                raise ValueError(('missing menu dispatch',mode))
+            if not any(map_click(a) for a in row['actions']):
+                raise ValueError(('missing menu input',mode,[(a.get('cursor'),a.get('position'))
+                    for a in row['actions'] if a.get('type')=='mousedown']))
             if scene!='menu':
                 if not any('/gulf_of_oman/' in p for p in exe['omanFiles']):
                     raise ValueError('missing level files')
