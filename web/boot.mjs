@@ -1145,9 +1145,12 @@ function coreModf(x){
 // and retain the stream error indicator until clearerr or rewind.
 function writeRaw(fs,stream,bytes,error){
     if(!stream?.stream||!stream.f){error(9);return false}
+    const before=stream.pos
+    if(stream.append)stream.pos=stream.f.size
     try{fs.write(stream,bytes);return true}
     catch(e){
         if(!Number.isInteger(e?.win32Error)||e.win32Error<=0)throw e
+        if(stream.append)stream.pos=before
         stream.error=true
         error(({5:13,6:9,8:12,112:28})[e.win32Error]??5)
         return false
@@ -1180,6 +1183,7 @@ function coreSetBuffer(fs,h,guest,ptr,mode,size,error){
 
 function coreStreamWrite(fs,h,bytes,error,guest,translate=h?.text){
     if(!h?.stream||!h.f){error(9);return false}
+    if(h.writeDenied||h.readOnly){h.error=true;error(h.readOnly?13:9);return false}
     if(translate&&bytes.includes(10)){
         let n=bytes.length
         for(const b of bytes)if(b===10)n++
@@ -1457,6 +1461,7 @@ function coreCrtPosition(stream,delta,origin,narrow,errno){
     const base=origin===0?0:origin===1?stream.pos:stream.f.size
     const pos=BigInt(base)+delta
     if(pos<0n||pos>(narrow?0x7fffffffn:BigInt(Number.MAX_SAFE_INTEGER)))return fail(22)
+    delete stream.pushback
     stream.pos=Number(pos)
     stream.eof=false
     return stream.pos
@@ -1879,6 +1884,12 @@ function coreScan(guest,view,fmt,arg,read,tell,seek,error){
 }
 
 function coreReadByte(fs,h){
+    if(h.pushback){
+        const {byte,resume}=h.pushback
+        delete h.pushback
+        h.pos=resume
+        return byte
+    }
     const byte=fs.readByte(h)
     if(!h.text)return byte
     if(byte===26){h.pos--;return -1}
@@ -1911,6 +1922,125 @@ function coreTempName(state,tmp,dir,prefix,exists,occupied,error){
         if(!occupied(name))return name
     }
     return fail(17)
+}
+
+// One byte of pushback belongs to the stream, never to its backing file.
+// Remember the physical resume position across text-mode CRLF translation.
+function coreUngetByte(fs,h,value,error){
+    if(!h?.stream){error(9);return -1}
+    if(!h.pos||h.pushback||(value|0)===-1)return -1
+    const resume=h.pos,byte=value&255
+    let pos=resume-1
+    if(h.text&&pos&&byte===10){
+        h.pos=pos-1
+        if(fs.readByte(h)===13&&fs.readByte(h)===10)pos--
+    }
+    h.pushback={byte,resume}
+    h.pos=pos
+    h.eof=false
+    return byte
+}
+
+function coreStreamBytes(fs,h,n,bytes,out){
+    let i=0
+    if(n&&h.pushback)bytes[out+i++]=coreReadByte(fs,h)
+    if(!h.text)return i===n?i:i+fs.readInto(h,n-i,bytes,out+i)
+    while(i<n){
+        const byte=coreReadByte(fs,h)
+        if(byte<0)break
+        bytes[out+i++]=byte
+    }
+    return i
+}
+
+function coreGetByte(fs,h,error){
+    if(!h?.stream){error(9);return -1}
+    const byte=coreReadByte(fs,h)
+    if(byte<0)h.eof=true
+    return byte
+}
+
+function coreGetLine(fs,h,guest,out,count,error){
+    if(!h?.stream){error(9);return 0}
+    if((count|0)<=0||!out||out>guest.length-count){error(22);return 0}
+    let i=0
+    while(i<count-1){
+        const byte=coreGetByte(fs,h,error)
+        if(byte<0)break
+        guest[out+i++]=byte
+        if(byte===10)break
+    }
+    if(!i&&count!==1)return 0
+    guest[out+i]=0
+    return out
+}
+
+function coreWideStream(api,fs,h,guest,value,error){
+    if(!h?.stream){error(9);return 0xffff}
+    const unit=value&65535
+    if(api==='fputwc')
+        return coreStreamWrite(fs,h,Uint8Array.of(unit,unit>>8),error,guest,false)?unit:0xffff
+    if(api==='ungetwc'){
+        if(h.pos<2||unit===0xffff||h.pushback)return 0xffff
+        const before=h.pos
+        h.pos-=2
+        const lo=fs.readByte(h),hi=fs.readByte(h)
+        if(lo>=0&&hi>=0&&(lo|(hi<<8))===unit){h.pos=before-2;h.eof=false;return unit}
+        h.pos=before
+        return 0xffff
+    }
+    const lo=h.pushback?coreReadByte(fs,h):fs.readByte(h)
+    if(lo<0){h.eof=true;return 0xffff}
+    const hi=fs.readByte(h)
+    if(hi<0){h.eof=true;return 0xffff}
+    return lo|(hi<<8)
+}
+
+function coreStreamPosition(api,fs,h,guest,view,arg,origin,error){
+    if(!h?.stream){error(9);return -1}
+    if(api==='ftell'){
+        const position=(h.append&&h.pending?h.f.size:h.pos)+(h.pending||0)
+        if(position>0x7fffffff){error(22);return -1}
+        return position
+    }
+    if(api==='fgetpos'||api==='fsetpos'){
+        if(!arg||arg>guest.length-8){error(22);return -1}
+    }
+    if(!coreDrain(fs,h,guest,error))return -1
+    switch(api){
+    case 'rewind':
+        h.pos=0;h.eof=h.error=false
+        delete h.pushback
+        return 0
+    case 'fgetpos':
+        view.setBigInt64(arg,BigInt(h.pos),true)
+        return 0
+    case 'fsetpos':
+        return coreCrtPosition(h,view.getBigInt64(arg,true),0,false,error)<0?-1:0
+    case 'fseek':
+        // Preserve the guest CRT's errno on a negative resulting offset.
+        if(origin>2){error(22);return -1}
+        return coreCrtPosition(h,BigInt(arg|0),origin,true,()=>{})<0?-1:0
+    default:throw Error(api)
+    }
+}
+
+// Keep the file object shared across handles. Append resolves EOF again
+// inside writeRaw because another stream may grow the file before flush.
+function coreOpenStream(fs,path,mode,fmode,recordings,mappings,error){
+    const fail=code=>{error(code);return null}
+    if(!/^[raw]/.test(mode)||!path)return fail(22)
+    const file=fs.stat(path),append=mode[0]==='a',truncate=mode[0]==='w'
+    const writeDenied=mode[0]==='r'&&!mode.includes('+')
+    if((file?.readOnly&&!writeDenied)||recordings.has(file)||truncate&&mappings.active(file))return fail(13)
+    const h=fs.open(path,truncate?2:append?4:3)
+    if(!h)return fail(2)
+    if(append)h.pos=h.f.size
+    h.stream=true
+    h.append=append
+    h.writeDenied=writeDenied
+    h.text=!mode.includes('b')&&(mode.includes('t')||fmode!==0x8000)
+    return h
 }
 // End RecompCore
 // RecompCore: avi
@@ -4113,12 +4243,7 @@ export async function load(read,assets,options={}){
         if(kind===17)return alloc(a>>>0)
         if(kind===18){release(a>>>0);return 0}
         if(kind===19)return fread(a>>>0,b>>>0,c>>>0,d>>>0)
-        if(kind===38){
-            const h=handles.get(a>>>0)
-            const byte=fs.readByte(h)
-            if(byte<0)h.eof=true
-            return byte
-        }
+        if(kind===38)return coreGetByte(fs,handles.get(a>>>0),crtError)
         if(kind>=41&&kind<=47)return video.invokeQueued(a>>>0,b>>>0,kind-40)
         throw Error('invalid CRT service')
     }
@@ -4516,16 +4641,7 @@ export async function load(read,assets,options={}){
         crtError(12)
         return 0
     }
-    function readStream(h,n,bytes,out){
-        if(!h.text)return fs.readInto(h,n,bytes,out)
-        let i=0
-        while(i<n){
-            const byte=coreReadByte(fs,h)
-            if(byte<0)break
-            bytes[out+i++]=byte
-        }
-        return i
-    }
+    const readStream=(h,n,bytes,out)=>coreStreamBytes(fs,h,n,bytes,out)
     function fread(a,b,c,d){
         return coreStreamRead(guest,handles.get(d),a,b,c,readStream,code=>put(teb+0x400,code))
     }
@@ -4701,19 +4817,7 @@ export async function load(read,assets,options={}){
             }else if(!coreStreamWrite(fs,handles.get(file),bytes,crtError,guest)){value=-1;break}
             value=formatted?bytes.length:s==='fputs'?0:a&255;break
         }
-        case 'ungetc':{
-            const h=handles.get(b)
-            if(!h?.pos||a===0xffffffff){value=-1;break}
-            h.pos--
-            if(fs.readByte(h)!==(a&255))throw Error('unsupported differing pushback')
-            h.pos--
-            if(h.text&&h.pos&&a===10){
-                const lf=h.pos
-                h.pos--
-                h.pos=fs.readByte(h)===13?lf-1:lf
-            }
-            h.eof=false;value=a&255;break
-        }
+        case 'ungetc':value=coreUngetByte(fs,handles.get(b),a,crtError);break
         case '_fileno':
             if(handles.get(a)?.f)value=a
             else if(a>=data._iob&&a<data._iob+96&&(a-data._iob)%32===0)value=(a-data._iob)/32
@@ -4982,7 +5086,12 @@ export async function load(read,assets,options={}){
                 if(x<0)h.eof=true
                 return x
             }
-            value=coreScan(guest,view,str(b),arg,read,()=>h.pos,p=>{h.pos=p},crtError)
+            const tell=()=>h.pushback?{pos:h.pos,pushback:h.pushback}:h.pos
+            const seek=p=>{
+                if(typeof p==='number'){h.pos=p;delete h.pushback}
+                else {h.pos=p.pos;h.pushback=p.pushback}
+            }
+            value=coreScan(guest,view,str(b),arg,read,tell,seek,crtError)
             break
         }
         case 'InflateRect':case 'OffsetRect':
@@ -5211,7 +5320,7 @@ export async function load(read,assets,options={}){
             const flags={isalpha:3,isalnum:7,isupper:1,islower:2,isxdigit:128}
             value=a<128?view.getUint16(ctype+2*a,true)&flags[s]:0;break
         }
-        case 'rewind':coreDrain(fs,handles.get(a),guest,crtError);handles.get(a).pos=0;handles.get(a).eof=handles.get(a).error=false;break
+
         case 'realloc':{
             if(a&&!live.get(a))throw Error('unknown realloc')
             if(b){
@@ -5367,52 +5476,16 @@ export async function load(read,assets,options={}){
             if(s.startsWith('_')){x=x.toLowerCase();y=y.toLowerCase()}
             value=x<y?-1:x>y?1:0;break
         }
-        case 'fgetwc':case 'fputwc':case 'ungetwc':{
-            const h=handles.get(s==='fgetwc'?a:b)
-            value=0xffff
-            if(!h?.stream){crtError(9);break}
-            const unit=a&65535
-            if(s==='fputwc'){
-                if(coreStreamWrite(fs,h,Uint8Array.of(unit,unit>>8),crtError,guest,false))value=unit
-            }else if(s==='ungetwc'){
-                if(h.pos<2||unit===0xffff)break
-                const before=h.pos
-                h.pos-=2
-                const lo=fs.readByte(h),hi=fs.readByte(h)
-                if(lo>=0&&hi>=0&&(lo|(hi<<8))===unit){h.pos=before-2;h.eof=false;value=unit}
-                else h.pos=before
-            }else{
-                const lo=fs.readByte(h),hi=fs.readByte(h)
-                if(lo<0||hi<0)h.eof=true
-                else value=lo|(hi<<8)
-            }
-            break
-        }
-        case 'getc':case 'fgetc':case 'fgets':{
-            const single=s!=='fgets',h=handles.get(single?a:c)
-            let i=0
-            while(i<(single?1:b-1)){
-                const byte=coreReadByte(fs,h)
-                if(byte<0){h.eof=true;break}
-                if(single){value=byte;i++;break}
-                guest[a+i++]=byte
-                if(byte===10)break
-            }
-            if(!i)value=single?-1:0
-            else if(!single){guest[a+i]=0;value=a}
-            break
-        }
+        case 'fgetwc':case 'fputwc':case 'ungetwc':
+            value=coreWideStream(s,fs,handles.get(s==='fgetwc'?a:b),guest,a,crtError);break
+        case 'getc':case 'fgetc':value=coreGetByte(fs,handles.get(a),crtError);break
+        case 'fgets':value=coreGetLine(fs,handles.get(c),guest,a,b,crtError);break
         case 'fopen':case '_wfopen':{
             const decode=s==='fopen'?str:wideStr,path=decode(a),mode=decode(b)
             trace.latest().push(path.slice(0,200),mode)
-            if(fs.stat(path)?.readOnly&&/^[wa]|[+]/.test(mode)){crtError(13);break}
-            if(recordings.has(fs.stat(path))){crtError(13);break}
-            if(mode.startsWith('w')&&fileMappings.active(fs.stat(path))){crtError(13);break}
-            const h=fs.open(path,mode.startsWith('w')?2:mode.startsWith('a')?4:3)
-            if(!h){put(teb+0x400,2);break}
-            if(mode.startsWith('a'))h.pos=h.f.size
-            h.text=!mode.includes('b')&&(mode.includes('t')||get(fmode)!==0x8000)
-            h.stream=true;value=alloc(32);handles.set(value,h);break
+            const h=coreOpenStream(fs,path,mode,get(fmode),recordings,fileMappings,crtError)
+            if(h){value=alloc(32);handles.set(value,h)}
+            break
         }
         case 'setvbuf':value=coreSetBuffer(fs,handles.get(a),guest,b,c,d,crtError);break
         case '_setmode':value=coreStreamMode(handles.get(a),b,crtError);break
@@ -5427,31 +5500,17 @@ export async function load(read,assets,options={}){
             if(handles.get(a)?.f)value=a
             else{value=-1;crtError(9)}
             break
-        case '_lseek':case '_lseeki64':case 'fgetpos':case 'fsetpos':{
-            const h=handles.get(a)
-            if(!coreDrain(fs,h,guest,crtError)){value=-1;if(s==='_lseeki64')r[2]=-1;break}
-            if(s==='fgetpos'||s==='fsetpos'){
-                if(!h?.stream){value=-1;crtError(9);break}
-                if(!coreGuestRange(guest,b,8)){value=-1;crtError(22);break}
-                if(s==='fgetpos')view.setBigInt64(b,BigInt(h.pos),true)
-                else value=coreCrtPosition(h,view.getBigInt64(b,true),0,false,crtError)<0?-1:0
-            }else{
-                const narrow=s==='_lseek'
-                const result=coreCrtPosition(h,narrow?BigInt(b|0):view.getBigInt64(sp+8,true),narrow?c:d,narrow,crtError)
-                value=result>>>0
-                if(!narrow)r[2]=Number(BigInt(result)>>32n)
-            }
+        case 'fgetpos':case 'fsetpos':case 'ftell':case 'fseek':case 'rewind':
+            value=coreStreamPosition(s,fs,handles.get(a),guest,view,b,c,crtError);break
+        case '_lseek':case '_lseeki64':{
+            const h=handles.get(a),narrow=s==='_lseek'
+            if(!coreDrain(fs,h,guest,crtError)){value=-1;if(!narrow)r[2]=-1;break}
+            const result=coreCrtPosition(h,narrow?BigInt(b|0):view.getBigInt64(sp+8,true),narrow?c:d,narrow,crtError)
+            value=result>>>0
+            if(!narrow)r[2]=Number(BigInt(result)>>32n)
             break
         }
-        case 'ftell':value=handles.get(a).pos+(handles.get(a).pending||0);break
-        case 'fseek':{
-            const h=handles.get(a)
-            if(!coreDrain(fs,h,guest,crtError)){value=-1;break}
-            const pos=(b|0)+[0,h.pos,h.f.size][c]
-            if(pos>=0){h.pos=pos;h.eof=false}else value=-1
-            break
-        }
-        case 'feof':value=+!!handles.get(a).eof;break
+        case 'feof':value=+!!handles.get(a)?.eof;break
         case 'fflush':{
             if(!a){
                 for(const h of handles.values())if(h?.stream&&!flushFile(h))value=-1
