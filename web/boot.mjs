@@ -2046,6 +2046,31 @@ function coreOpenStream(fs,path,mode,fmode,recordings,mappings,error,canOpen){
     h.text=!mode.includes('b')&&(mode.includes('t')||fmode!==0x8000)
     return h
 }
+
+// VC byte operations on the guest arena. Wasm fast imports keep their own
+// implementations, so exercise this dispatch independently of the fast path.
+function coreByteOperation(guest,api,a,b,count){
+    switch(api){
+    case 'strlen':return guest.indexOf(0,a)-a
+    case 'memcpy':case 'memmove':
+        guest.copyWithin(a,b,b+count)
+        return a
+    case 'memset':
+        guest.fill(b,a,a+count)
+        return a
+    case 'memcmp':
+        for(let i=0;i<count;i++){
+            const diff=guest[a+i]-guest[b+i]
+            if(diff)return diff
+        }
+        return 0
+    case 'memchr':{
+        const i=guest.subarray(a,a+count).indexOf(b&255)
+        return i<0?0:a+i
+    }
+    default:throw Error('unexpected guest byte operation '+api)
+    }
+}
 // End RecompCore
 // RecompCore: avi
 // Video for Windows, single uncompressed DIB stream on a bounded guest volume.
@@ -2382,7 +2407,11 @@ function coreUserRegistry(guest,{handles,next,put,get}){
             key=key?key+'\\'+part:part
             chain.push(key)
         }
-        if(!key)return 2
+        if(!key){
+            if(create)return 87
+            put(out,root)
+            return 0
+        }
         if(key.split('\\').length>512)return 87
         const exists=keys.has(key)
         if(!create&&!exists)return 2
@@ -4130,6 +4159,27 @@ function coreGuestDebugger(){
         }
     }
 }
+
+// Keep the process-relative tick count separate from wall time and the
+// absolute monotonic performance counter. Each API reads at most one clock.
+function coreClock(view,api,out,start,monotonic=()=>performance.now(),wall=Date.now){
+    switch(api){
+    case 'timeGetTime':case 'GetTickCount':case 'clock':
+        return Math.floor(monotonic()-start)>>>0
+    case 'QueryPerformanceCounter':case 'QueryPerformanceFrequency':
+        view.setBigUint64(out,api==='QueryPerformanceFrequency'?1000000n:BigInt(Math.floor(monotonic()*1000)),true)
+        return 1
+    case 'GetSystemTimeAsFileTime':
+        view.setBigUint64(out,coreFileTime(wall()),true)
+        return 0
+    case 'time':{
+        const seconds=Math.floor(wall()/1000)
+        if(out)view.setUint32(out,seconds,true)
+        return seconds
+    }
+    default:throw Error('unexpected guest clock '+api)
+    }
+}
 // End RecompCore
 import {localJoinArgs} from './transport.mjs'
 import {isFrameLimiter} from './timing.mjs'
@@ -4911,10 +4961,8 @@ export async function load(read,assets,options={}){
         case 'fread':value=fread(a,b,c,d);break
         case 'tolower':value=a>=65&&a<=90?a+32:a;break
         case 'toupper':value=a>=97&&a<=122?a-32:a;break
-        case 'strlen':value=guest.indexOf(0,a)-a;break
-        case 'memcpy':case 'memmove':guest.copyWithin(a,b,b+c);value=a;break
-        case 'memset':guest.fill(b,a,a+c);value=a;break
-        case 'memcmp':for(let i=0;i<c&&!value;i++)value=guest[a+i]-guest[b+i];break
+        case 'strlen':case 'memcpy':case 'memmove':case 'memset':case 'memcmp':
+            value=coreByteOperation(guest,s,a,b,c);break
         case 'strcmp':case '_strcmpi':case '_stricmp':case 'strncmp':case '_strnicmp':{
             value=compareBytes(guest,a,b,s.includes('n')?c:Infinity,s.startsWith('_'))
             break
@@ -4923,8 +4971,7 @@ export async function load(read,assets,options={}){
         case 'EnterCriticalSection':case 'TryEnterCriticalSection':case 'LeaveCriticalSection':
             n=1;value=coreCriticalSection(s,a,guest,get,put,threads);break
         case 'QueryPerformanceCounter':case 'QueryPerformanceFrequency':
-            view.setBigUint64(a,BigInt(s.endsWith('Frequency')?1000000:Math.floor(performance.now()*1000)),true)
-            n=1;value=1;break
+            n=1;value=coreClock(view,s,a,start);break
         case 'malloc':case '??2@YAPAXI@Z':value=alloc(a);break
         case 'free':case '??3@YAXPAX@Z':release(a);break
         case 'GetCurrentThreadId':value=threads.id;break
@@ -6046,7 +6093,7 @@ export async function load(read,assets,options={}){
             put(b,0);value=0x88780078;break
         case '_fpclass':value=fpclass(a,b);break
         case '_finite':value=+Number.isFinite(view.getFloat64(sp+4,true));break
-        case 'memchr':{const i=guest.subarray(a,a+c).indexOf(b&255);value=i<0?0:a+i;break}
+        case 'memchr':value=coreByteOperation(guest,s,a,b,c);break
         case '_strlwr':case '_strupr':value=coreStringCase(guest,a,s==='_strupr');break
         case '_ultoa':{
             if(c<2||c>36){put(teb+0x400,22);break}
@@ -6068,8 +6115,7 @@ export async function load(read,assets,options={}){
         }
         case '_ftime':case '_strdate':case '_strtime':
             value=coreCrtClock(view,s,a,Date.now(),west,code=>put(teb+0x400,code));break
-        case 'time':value=Math.floor(Date.now()/1000);if(a)put(a,value);break
-        case 'clock':value=Math.floor(performance.now()-start);break
+        case 'time':case 'clock':value=coreClock(view,s,a,start);break
         case 'srand':seed=a;break
         case 'rand':seed=(Math.imul(214013,seed)+2531011)>>>0;value=(seed>>>16)&32767;break
         case '_Gettnames':value=coreTimeNames(view,crtAlloc);break
@@ -6314,7 +6360,7 @@ export async function load(read,assets,options={}){
         case 'RegOpenKeyExA':case 'RegOpenKeyA':{
             n=s==='RegOpenKeyA'?3:5
             const out=n===3?c:arg(4)
-            value=userRegistry.owns(a)?userRegistry.open(a,b,n===3?0x20019:d,out):
+            value=n===5&&c?87:userRegistry.owns(a)?userRegistry.open(a,b,n===3?0x20019:d,out):
                 !joiningInternet?2:installation?.open(a,b,out)??2
             break
         }
@@ -6323,7 +6369,7 @@ export async function load(read,assets,options={}){
                 installation?.query(a,b,d,arg(4),arg(5))??6;break
         case 'RegCloseKey':
             n=1;value=userRegistry.owns(a)?userRegistry.close(a):installation?.close(a)??6;break
-        case 'timeGetTime':value=performance.now()-start;break
+        case 'timeGetTime':value=coreClock(view,s,a,start);break
         case 'timeBeginPeriod':case 'timeEndPeriod':n=1;value=97;break
         case 'SetProcessWorkingSetSize':kernelState.setLastError(50);n=3;break
         case 'SetThreadPriority':n=2;value=kernelHandles.threadPriority(a,b);break
@@ -6430,7 +6476,7 @@ export async function load(read,assets,options={}){
         case '_lock':crtThreads.lock(a);break
         case '_unlock':crtThreads.unlock(a);break
         case 'GetSystemTimeAsFileTime':
-            view.setBigUint64(a,coreFileTime(Date.now()),true);n=1;break
+            value=coreClock(view,s,a,start);n=1;break
         case 'GetVersion':value=0x0a280105;break
         case 'GetVersionExA':put(a+4,5);put(a+8,1);put(a+12,2600);put(a+16,2);value=1;n=1;break
         case 'GetCurrentProcess':value=-1;break
@@ -6480,7 +6526,7 @@ export async function load(read,assets,options={}){
         case 'DisableThreadLibraryCalls':value=1;n=1;break
         case 'GetLastError':value=kernelState.getLastError();break
         case 'SetLastError':kernelState.setLastError(a);n=1;break
-        case 'GetTickCount':value=performance.now()-start;break
+        case 'GetTickCount':value=coreClock(view,s,a,start);break
         case 'GetStartupInfoA':guest.fill(0,a,a+68);put(a,68);n=1;break
         case '__p__fmode':value=fmode;break
         case '__p__commode':value=commode;break
