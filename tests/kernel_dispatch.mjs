@@ -4,7 +4,7 @@ import {serialize,deserialize} from 'node:v8'
 import {dispatcher,digest} from './guest_dispatch.mjs'
 let now=100
 Object.defineProperty(performance,'timeOrigin',{value:1700000000000})
-const {attached,execute,records,receive,trace,w,r,guest,view,put,get,host,symbols,handles,threads,cpuBytes,teb,processMemory,pendingDelay,build,finishThread,tls,apartments,strtok}=await dispatcher({now:()=>now,guestEnvironment:{TMP:'D:\\BF2',TEMP:'C:\\windows',Game:'BF2'}})
+const {attached,execute,records,hostSlow,receive,trace,w,r,guest,view,put,get,host,symbols,handles,kernelHandles,threads,cpuBytes,teb,processMemory,pendingDelay,build,finishThread,tls,apartments,strtok}=await dispatcher({now:()=>now,guestEnvironment:{TMP:'D:\\BF2',TEMP:'C:\\windows',Game:'BF2'}})
 const ret=0xfdfff00,p=0x3000,bad=guest.length-3
 const counts={},words={},rows=[]
 function call(name,...args){
@@ -431,21 +431,51 @@ assert.equal(call('GetExitCodeThread',handle,p),1)
 assert.equal(get(p),259)
 failure(998,'GetExitCodeThread',handle,bad)
 failure(6,'GetExitCodeThread',event,p)
-failure(50,'SetThreadPriority',handle,1)
+// The getters are not static imports in this image. Exercise their slow
+// dispatch without manufacturing entries in the guest import inventory.
+function readPriority(name,id){
+    const sp=threads.id===1?0xefffe00:0xedffe00
+    const saved=r.slice()
+    r[4]=sp
+    hostSlow('kernel32.dll',name,'kernel32.dll!'+name,sp,ret,id)
+    assert.equal(r[4],sp+8)
+    assert.equal(r[8],ret)
+    const result=r[0]
+    r.set(saved)
+    return result
+}
+const currentThread=0xfffffffe
+assert.equal(readPriority('GetThreadPriority',handle),0)
+for(const level of [-15,-2,-1,0,1,2,15]){
+    assert.equal(call('SetThreadPriority',handle,level),1)
+    assert.equal(get(teb+52),0xabcd)
+    assert.equal(readPriority('GetThreadPriority',handle)|0,level)
+}
+assert.equal(call('SetThreadPriority',currentThread,-1),1)
+failure(6,'SetThreadPriority',event,1)
+failure(87,'SetThreadPriority',handle,3)
+assert.equal(readPriority('GetThreadPriority',handle),15)
 child.suspended=0
 assert(threads.schedule())
 assert.equal(threads.id,child.id)
+assert.equal(readPriority('GetThreadPriority',currentThread),15)
 assert.equal(r[8],entry)
 assert.equal(get(r[4]+4),17)
 put(teb+52,456)
 threads.finish(123)
 assert(threads.schedule())
 assert.equal(threads.id,1)
-assert.equal(get(teb+52),50)
+assert.equal(get(teb+52),87)
+assert.equal(readPriority('GetThreadPriority',currentThread)|0,-1)
+failure(5,'SetThreadPriority',handle,1)
+assert.equal(call('SetThreadPriority',currentThread,0),1)
 assert.equal(call('GetExitCodeThread',handle,p),1)
 assert.equal(get(p),123)
 assert.equal(call('WaitForSingleObject',handle,0),0)
 assert.equal(call('CloseHandle',handle),1)
+failure(6,'SetThreadPriority',handle,1)
+assert.equal(readPriority('GetThreadPriority',handle),0x7fffffff)
+assert.equal(get(teb+52),6)
 {
     const self=0xfffffffe
     const wait=h=>call('WaitForSingleObject',h,0)
@@ -1035,7 +1065,36 @@ assert.equal(get(teb+52),2)
 {
     for(const std of [-10,-11,-12])assert.equal(call('GetStdHandle',std),0)
     assert.equal(call('IsDebuggerPresent'),0)
-    failure(50,'SetPriorityClass',0xffffffff,0x20)
+    const self=0xffffffff
+    const set=kernelHandles.process(0x200,false,get(teb+32))
+    const query=kernelHandles.process(0x400,false,get(teb+32))
+    assert(set&&query)
+    assert.equal(kernelHandles.priority(self),0x20)
+    for(const value of [0x40,0x4000,0x20,0x8000,0x100,0x80]){
+        assert.equal(call('SetPriorityClass',value===0x40?self:set,value),1)
+        assert.equal(get(teb+52),0xabcd)
+        assert.equal(readPriority('GetPriorityClass',query),value)
+    }
+    assert.equal(kernelHandles.priority(set),0)
+    assert.equal(get(teb+52),5)
+    failure(5,'SetPriorityClass',query,0x20)
+    for(const value of [0,0x60,0xffffffff])failure(87,'SetPriorityClass',self,value)
+    failure(6,'SetPriorityClass',0xfffffffe,0x20)
+    assert.equal(call('CloseHandle',set),1)
+    failure(6,'SetPriorityClass',set,0x20)
+    const saved=deserialize(serialize(kernelHandles.priority(query)))
+    assert.equal(saved,0x80)
+    assert.equal(call('CloseHandle',query),1)
+    kernelHandles.restorePriority()
+    assert.equal(kernelHandles.priority(self),0x20)
+    kernelHandles.restorePriority(saved,-2)
+    assert.equal(readPriority('GetThreadPriority',currentThread)|0,-2)
+    assert.throws(()=>kernelHandles.restorePriority(0x20,4),/invalid guest thread priority/)
+    kernelHandles.restorePriority(saved)
+    assert.equal(readPriority('GetThreadPriority',currentThread),0)
+    assert.throws(()=>kernelHandles.restorePriority(3),/invalid guest process priority/)
+    assert.equal(kernelHandles.priority(self),saved)
+    assert.equal(call('SetPriorityClass',self,0x20),1)
     const previous=get(teb+0x4844)
     assert.equal(call('SetUnhandledExceptionFilter',0x401200),previous)
     assert.equal(get(teb+0x4844),0x401200)

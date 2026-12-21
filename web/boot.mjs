@@ -3796,7 +3796,36 @@ function coreKernelHandles({handles,next,threads,pid,view,error,start,clock}){
     }
     const thread=id=>id===0xfffffffe?threads.current:handles.get(id)
     const waited=value=>value===-1?fail(6,-1):value
+    // Process-wide guest metadata only. Never change host scheduling.
+    const classes=new Set([0x20,0x40,0x80,0x100,0x4000,0x8000])
+    const levels=new Set([-15,-2,-1,0,1,2,15])
+    let priorityClass=0x20
     return {
+        priority(id,value){
+            const query=value===undefined
+            const status=coreProcessError(handles,id,query?0x400:0x200)
+            if(status)return fail(status)
+            if(query)return priorityClass
+            if(!classes.has(value))return fail(87)
+            priorityClass=value
+            return 1
+        },
+        threadPriority(id,value){
+            const task=thread(id)
+            const query=value===undefined
+            if(task?.kind!=='thread')return fail(6,query?0x7fffffff:0)
+            if(query)return task.priority??0
+            if(task.done)return fail(5)
+            if(!levels.has(value|0))return fail(87)
+            task.priority=value|0
+            return 1
+        },
+        restorePriority(value=0x20,level=0){
+            if(!levels.has(level))throw Error('invalid guest thread priority')
+            if(!classes.has(value))throw Error('invalid guest process priority')
+            priorityClass=value
+            threads.current.priority=level
+        },
         process(access,inherit,target){
             if(target!==pid)return fail(87)
             return add({process:1,access,inherit:!!inherit})
@@ -4541,7 +4570,8 @@ export async function load(read,assets,options={}){
     function saveRoot(){
         if(attaching.length)throw Error('busy loader')
         options.save({cpu:cpuBytes,guest,profiles:fs.saveProfiles(),collections,
-            root:{paths:{...paths},binkError,binkMessage,dynamicExports,exceptionFilter:seh.snapshot(),crtGlobals:true,crtHuge:true,crtObjects:true,hapticData:true,west,importCount:imports.size,steps:w.count()+restoredSteps,moduleEvents,
+            root:{paths:{...paths},priorityClass:kernelHandles.priority(0xffffffff),
+                threadPriority:kernelHandles.threadPriority(0xfffffffe),binkError,binkMessage,dynamicExports,exceptionFilter:seh.snapshot(),crtGlobals:true,crtHuge:true,crtObjects:true,hapticData:true,west,importCount:imports.size,steps:w.count()+restoredSteps,moduleEvents,
                 references,unloadedImages,profileAccess:fs.profileAccess},
             counters:[pool.top,focus,cursor,cursorCount,seed,active,serial],callbacks,records,trace:recent(),calls})
     }
@@ -4549,6 +4579,7 @@ export async function load(read,assets,options={}){
         if(!state.collections.tlsSlots)throw Error('Recreate the diagnostic checkpoint with BF2_CHECKPOINT=save')
         if(state.root){
             const root=state.root
+            kernelHandles.restorePriority(root.priorityClass,root.threadPriority)
             Object.assign(paths,root.paths)
             binkError=root.binkError??binkError
             binkMessage=root.binkMessage??0
@@ -5772,8 +5803,9 @@ export async function load(read,assets,options={}){
             if(!writable(b,4)||!writable(c,4)){put(teb+52,998);break}
             put(b,1);put(c,1);value=1;break
         case 'SetThreadAffinityMask':value=b===1?1:0;n=2;break
-        case 'GetThreadPriority':n=1;break
-        case 'GetPriorityClass':n=1;value=32;break
+        case 'GetThreadPriority':n=1;value=kernelHandles.threadPriority(a);break
+        case 'GetPriorityClass':n=1;value=kernelHandles.priority(a);break
+        case 'SetPriorityClass':n=2;value=kernelHandles.priority(a,b);break
         case 'GetVersionExW':put(a+4,5);put(a+8,1);put(a+12,2600);put(a+16,2);value=1;n=1;break
         case '_CIcosh':case '_CIexp':case '_CIsqrt':case '_CItanh':
             w.push_float(coreUnaryMath(s.slice(3),w.pop_float(),code=>put(teb+0x400,code)));break
@@ -6128,7 +6160,7 @@ export async function load(read,assets,options={}){
         case 'timeGetTime':value=performance.now()-start;break
         case 'timeBeginPeriod':case 'timeEndPeriod':n=1;value=97;break
         case 'SetProcessWorkingSetSize':put(teb+52,50);n=3;break
-        case 'SetThreadPriority':case 'SetPriorityClass':put(teb+52,50);n=2;break
+        case 'SetThreadPriority':n=2;value=kernelHandles.threadPriority(a,b);break
         case 'SetErrorMode':n=1;value=get(teb+0x200);put(teb+0x200,a);break
         case 'UnhandledExceptionFilter':
             seh.unhandled(a,result=>{r[0]=result;r[4]=sp+8;r[8]=ret})
