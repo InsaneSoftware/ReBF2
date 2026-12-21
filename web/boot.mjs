@@ -2117,7 +2117,7 @@ function coreAvi({guest,view,get,put,str,video,release,open,commit,close,limit})
                 if(i===9)return write(ptr,...args)
                 return i===5?-1:unsupported
             },()=>video.drop(id))
-        video.objects.get(id).refs++
+        video.retain(id)
         owner.stream=ptr
         put(out,ptr)
         return 0
@@ -2135,7 +2135,7 @@ function coreAvi({guest,view,get,put,str,video,release,open,commit,close,limit})
         if(!state(ptr)?.owner)return badHandle
         if(!valid(out,4)||!valid(opt,44))return badParam
         if(cls||get(opt)!==vids||get(opt+4)!==dib||get(opt+24)||get(opt+32))return noCodec
-        video.objects.get(ptr).refs++
+        video.retain(ptr)
         put(out,ptr)
         return 0
     }
@@ -5506,7 +5506,7 @@ export async function load(read,assets,options={}){
         case 'VariantInit':n=1;guest.fill(0,a,a+16);break
         case 'VariantCopy':case 'VariantCopyInd':
             n=2;value=coreCopyVariant(guest,a,b,s==='VariantCopyInd',{alloc,release,allocationSize:p=>live.get(p),
-                interfaces:{has:p=>video.objects.has(p),retain:p=>video.objects.get(p).refs++,drop:video.drop}})
+                interfaces:{has:p=>video.objects.has(p),retain:video.retain,drop:video.drop}})
             break
         case 'VariantClear':n=1;value=coreClearVariant(guest,a,release,{has:p=>video.objects.has(p),drop:video.drop},p=>live.get(p));break
         case 'StringFromGUID2':n=3;value=coreGuidString(guest,a,b,c);break

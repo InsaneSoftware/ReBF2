@@ -1,3 +1,55 @@
+// RecompCore: com
+// One identity per guest pointer. Allocation and vtables belong to the adapter.
+function coreCom({guest,span,put,interfaces}){
+    const objects=new Map()
+    function register(ptr,type,run){
+        if(!span(ptr,4)||objects.has(ptr))throw Error('invalid COM allocation')
+        objects.set(ptr,{refs:1,type,run})
+    }
+    function live(ptr){
+        const obj=objects.get(ptr)
+        if(!obj||!Number.isInteger(obj.refs)||obj.refs<=0)throw Error('invalid COM receiver')
+        return obj
+    }
+    function retain(ptr){
+        const obj=live(ptr)
+        if(obj.refs>=0xffffffff)throw Error('COM reference overflow')
+        return ++obj.refs
+    }
+    function drop(ptr){
+        const obj=live(ptr)
+        if(--obj.refs)return obj.refs
+        objects.delete(ptr)
+        obj.dispose?.()
+        return 0
+    }
+    function query(ptr,iid,out){
+        let type=live(ptr).type
+        if(!span(out,4))return 0x80004003
+        if(!span(iid,16)){put(out,0);return 0x80004003}
+        // Read the complete IID before writing a potentially overlapping result.
+        const guid=Array.from(guest.subarray(iid,iid+16),v=>v.toString(16).padStart(2,'0')).join('')
+        const seen=new Set()
+        while(type&&!seen.has(type)){
+            seen.add(type)
+            const spec=interfaces[type]
+            if(spec?.[0]===guid){retain(ptr);put(out,ptr);return 0}
+            type=spec?.[1]
+        }
+        put(out,0)
+        return 0x80004002
+    }
+    function replace(map,key,entry,old=map.get(key)){
+        const changed=old?.ref!==entry.ref
+        if(changed&&entry.ref)retain(entry.ref)
+        // Finalizers may synchronously replace this slot again.
+        map.set(key,entry)
+        if(changed&&old?.ref)drop(old.ref)
+    }
+    return {objects,register,retain,drop,query,replace}
+}
+// End RecompCore
+
 // RecompCore: managed
 // D3DPOOL_MANAGED resources keep their CPU storage when the device copy goes away.
 // The owner supplies the same create/upload sequence used after device replacement.
@@ -100,10 +152,11 @@ export function graphics({imports,alloc,get,put,view,guest,handles,wideStr,relea
     const stateSkips=Object.create(null)
     const constantWrites={submitted:0,redundant:0,reused:0,restored:0}
     let queryPC=0
-    const objects=new Map(),methods=new Map(),queued=new Map(),tables=new Map(),events=[]
+    const {objects,register,retain,drop,query:queryInterface,replace}=coreCom({guest,span,put,interfaces})
+    const methods=new Map(),queued=new Map(),tables=new Map(),events=[]
     function object(type,names,words,run){
         const ptr=alloc(4)
-        objects.set(ptr,{refs:1,type,run})
+        register(ptr,type,run)
         if(tables.has(type)){put(ptr,tables.get(type));return ptr}
         const table=alloc(4*names.length)
         tables.set(type,table)
@@ -125,11 +178,6 @@ export function graphics({imports,alloc,get,put,view,guest,handles,wideStr,relea
         })
         return ptr
     }
-    function drop(ptr){
-        const obj=objects.get(ptr)
-        if(!--obj.refs){objects.delete(ptr);obj.dispose?.()}
-        return obj.refs
-    }
     // The Wasm service validates the entire stdcall range before entering
     // this path. Only synchronous methods registered above can use it.
     function invokeQueued(pc,sp,n){
@@ -138,7 +186,7 @@ export function graphics({imports,alloc,get,put,view,guest,handles,wideStr,relea
         const ptr=get(sp+4),obj=objects.get(ptr)
         if(!obj||obj.type!==method.type)throw Error('invalid COM receiver')
         const i=method.i
-        if(i===1)return ++obj.refs
+        if(i===1)return retain(ptr)
         if(i===2)return drop(ptr)
         let value
         switch(n){
@@ -157,20 +205,10 @@ export function graphics({imports,alloc,get,put,view,guest,handles,wideStr,relea
         const {i,n}=method,ptr=arg(0),obj=objects.get(ptr)
         if(!obj||obj.type!==method.type)throw Error('invalid COM receiver')
         let value
-        if(i===0){
-            const iid=arg(1),out=arg(2)
-            if(!span(out,4))return {value:0x80004003,n}
-            if(!span(iid,16)){put(out,0);return {value:0x80004003,n}}
-            const guid=Array.from(guest.subarray(iid,iid+16),v=>v.toString(16).padStart(2,'0')).join('')
-            let type=obj.type
-            while(type&&interfaces[type]?.[0]!==guid)type=interfaces[type]?.[1]
-            if(type){put(out,ptr);obj.refs++;value=0}
-            else{put(out,0);value=0x80004002}
-        }
-        else if(i===1)value=++obj.refs
-        else if(i===2){
-            value=drop(ptr)
-        }else switch(n){
+        if(i===0)value=queryInterface(ptr,arg(1),arg(2))
+        else if(i===1)value=retain(ptr)
+        else if(i===2)value=drop(ptr)
+        else switch(n){
         case 1:value=obj.run(i);break
         case 2:value=obj.run(i,arg(1));break
         case 3:value=obj.run(i,arg(1),arg(2));break
@@ -293,7 +331,7 @@ export function graphics({imports,alloc,get,put,view,guest,handles,wideStr,relea
             notify?.()
             gpu.command('CreateQuery',{device_handle:id,resource_handle:ptr,query_type:kind,response_offset:offset})
         })
-        objects.get(id).refs++
+        retain(id)
         objects.get(ptr).dispose=()=>{
             gpu.command('DestroyResource',{resource_handle:ptr,resource_kind:9})
             slots.push(offset);drop(id)
@@ -374,7 +412,7 @@ export function graphics({imports,alloc,get,put,view,guest,handles,wideStr,relea
                 if(base)gpu.command('UpdateBuffer',{resource_handle:ptr,destination_offset:0,
                     byte_count:size,lock_flags:0},{blob:guest.subarray(base,base+size)})
             })
-            objects.get(id).refs++
+            retain(id)
             objects.get(ptr).dispose=()=>{
                 copy.dispose()
                 if(base)release(base)
@@ -411,7 +449,7 @@ export function graphics({imports,alloc,get,put,view,guest,handles,wideStr,relea
             restorable(id,ptr,()=>gpu.command(op,{device_handle:id,resource_handle:ptr,instruction_token_count:count},{blob}))
             const event={op,version,count}
             events.push(event);recordShader?.(event,blob)
-            objects.get(id).refs++
+            retain(id)
             objects.get(ptr).dispose=()=>{
                 gpu.command('DestroyResource',{resource_handle:ptr,resource_kind:pixel?8:7});drop(id)
             }
@@ -439,7 +477,7 @@ export function graphics({imports,alloc,get,put,view,guest,handles,wideStr,relea
                 })
             restorable(id,ptr,()=>gpu.command('CreateVertexDeclaration',{device_handle:id,resource_handle:ptr,element_count:count},
                 {blob:data.subarray(0,count*8)}))
-            objects.get(id).refs++
+            retain(id)
             objects.get(ptr).dispose=()=>{
                 gpu.command('DestroyResource',{resource_handle:ptr,resource_kind:6});drop(id)
             }
@@ -574,7 +612,7 @@ export function graphics({imports,alloc,get,put,view,guest,handles,wideStr,relea
                             if(i===9)return lock(level,a,b,c)
                             if(i===10)return unlock(level)
                         })
-                    objects.get(tex).refs++
+                    retain(tex)
                     objects.get(volume).dispose=()=>{surfaces.delete(key);drop(tex)}
                     surfaces.set(key,volume);put(out,volume);return 0
                 }
@@ -589,7 +627,7 @@ export function graphics({imports,alloc,get,put,view,guest,handles,wideStr,relea
                         if(i===13)return lock(level,a,b,c,face)
                         if(i===14)return unlock(level,face)
                     })
-                objects.get(tex).refs++
+                retain(tex)
                 objects.get(ptr).dispose=()=>drop(tex)
                 objects.get(ptr).surface={tex,level,face,format,usage,pool,size:size(level),addr:()=>address(key),lock,unlock,invalidate:()=>{gpuOnly=true;uploaded?.delete(key);uploads.delete(key)}}
                 surfaces.set(key,ptr);put(out,ptr);return 0
@@ -632,7 +670,7 @@ export function graphics({imports,alloc,get,put,view,guest,handles,wideStr,relea
                     gpu.command('UpdateTexture',{resource_handle:tex,...fields},{blob})
                 }
             })
-            objects.get(id).refs++
+            retain(id)
             objects.get(tex).dispose=()=>{
                 copy.dispose()
                 for(const ptr of data.values())if(typeof ptr==='number')release(ptr)
@@ -640,7 +678,7 @@ export function graphics({imports,alloc,get,put,view,guest,handles,wideStr,relea
             }
             put(out,tex);return 0
         }
-        const reference=(ptr,out)=>{if(!span(out,4))return invalid;objects.get(ptr).refs++;put(out,ptr);return 0}
+        const reference=(ptr,out)=>{if(!span(out,4))return invalid;retain(ptr);put(out,ptr);return 0}
         function target(kind,out){
             if(!span(out,4))return invalid
             const prior=targets.get(kind)
@@ -662,7 +700,7 @@ export function graphics({imports,alloc,get,put,view,guest,handles,wideStr,relea
                     if(i===12){words(a,depth?pp[10]:pp[2],1,depth?2:1,0,pp[4],pp[5],width,height);return 0}
                 })
             targets.set(kind,ptr);put(out,ptr)
-            objects.get(id).refs++
+            retain(id)
             objects.get(ptr).dispose=()=>drop(id)
             return 0
         }
@@ -699,7 +737,7 @@ export function graphics({imports,alloc,get,put,view,guest,handles,wideStr,relea
             const old=bound.get(slot)
             if(implicit)bound.delete(slot)
             else{
-                if(ptr)objects.get(ptr).refs++
+                if(ptr)retain(ptr)
                 bound.set(slot,ptr)
             }
             if(old)drop(old)
@@ -823,10 +861,11 @@ export function graphics({imports,alloc,get,put,view,guest,handles,wideStr,relea
             }
         }
         function releaseBindings(){
-            for(const ptr of bound.values())if(ptr)drop(ptr)
+            const pending=[...bound.values()]
+            for(const entry of current.values())if(entry.ref)pending.push(entry.ref)
             bound.clear()
-            for(const entry of current.values())if(entry.ref)drop(entry.ref)
             current.clear()
+            for(const ptr of pending)if(ptr)drop(ptr)
         }
         function reset(p){
             if(gpu.lost)return deviceLost
@@ -857,13 +896,6 @@ export function graphics({imports,alloc,get,put,view,guest,handles,wideStr,relea
                 enable_auto_depth_stencil:pp[9],auto_depth_stencil_format:pp[10],
                 multisample_type:pp[4],multisample_quality:pp[5]})
             words(p,width,height);return 0
-        }
-        function replace(map,key,entry,old=map.get(key)){
-            if(old?.ref!==entry.ref){
-                if(entry.ref)objects.get(entry.ref).refs++
-                if(old?.ref)drop(old.ref)
-            }
-            map.set(key,entry)
         }
         function apply(key,entry,old){
             if(entry.ref&&objects.get(entry.ref)?.managed?.ensure()===false)return invalid
@@ -909,7 +941,7 @@ export function graphics({imports,alloc,get,put,view,guest,handles,wideStr,relea
                     }else for(const [key,entry] of entries)if(apply(key,entry))return invalid
                     return 0
                 })
-            objects.get(id).refs++
+            retain(id)
             objects.get(ptr).dispose=()=>{
                 for(const entry of entries.values())if(entry.ref)drop(entry.ref)
                 drop(id)
@@ -1103,7 +1135,7 @@ export function graphics({imports,alloc,get,put,view,guest,handles,wideStr,relea
                 auto_depth_stencil_format:pp[10],multisample_type:pp[4],multisample_quality:pp[5]})
         }
         createDevice()
-        objects.get(parent).refs++
+        retain(parent)
         objects.get(id).releaseBindings=releaseBindings
         objects.get(id).dispose=()=>drop(parent)
         words(params,width,height);put(out,id)
@@ -1180,5 +1212,5 @@ export function graphics({imports,alloc,get,put,view,guest,handles,wideStr,relea
             return to.unlock(to.level,to.face)
         }finally{release(locked)}
     }
-    return {object,objects,drop,invoke,invokeQueued,create,events,get queryPC(){return queryPC},constantWrites,stateSkips,coCreate,modes,copySurface,shouldYield(){const v=poll;poll=false;return v}}
+    return {object,objects,retain,drop,invoke,invokeQueued,create,events,get queryPC(){return queryPC},constantWrites,stateSkips,coCreate,modes,copySurface,shouldYield(){const v=poll;poll=false;return v}}
 }
