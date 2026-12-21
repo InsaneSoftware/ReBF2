@@ -9,7 +9,7 @@ import {internetTab} from './internet_tab.mjs'
 import {load} from './boot.mjs'
 import {initialize} from './gpu.mjs'
 if(typeof document!=='undefined')throw Error('Guest runtime requires a dedicated Worker')
-self.onmessage=async ({data:{canvas,room,desktop,coreSeed,entryDiagnostics,engineModule,installationValue,packed,missingPreviews,mapTest,netTrace,threadedGPU,useEffects,prefetch=true,play,benchmark,profileClock,sampleWorker,splitLoading,profileCPU,profileTime,costProfile,sceneCapture,continueAfterCapture,smoke,replayMode,d3dx,frameLimit,account,beforeReload,oman,control,longRun,audioEnabled}})=>{
+self.onmessage=async ({data:{canvas,room,desktop,coreSeed,coreSystemParameters,entryDiagnostics,engineModule,installationValue,packed,missingPreviews,mapTest,netTrace,threadedGPU,useEffects,prefetch=true,play,benchmark,profileClock,sampleWorker,splitLoading,profileCPU,profileTime,costProfile,sceneCapture,continueAfterCapture,smoke,replayMode,d3dx,frameLimit,account,beforeReload,oman,control,longRun,audioEnabled}})=>{
 try {
     let attachLan
     function bridgeEvent({error,firstReply}){
@@ -382,7 +382,7 @@ try {
     if(effects)startup.effects=effects.stats
     const network=netTrace?{}:undefined
     let reportedMissingPB=false
-    const runtimeOptions={gpu,lan,coreSeed,entryDiagnostics,
+    const runtimeOptions={gpu,lan,coreSeed,coreSystemParameters,entryDiagnostics,
         onRegistrationRead(){postMessage({registrationRead:true})},
         onMissingPunkBuster(){
             if(desktop&&room?.internet&&!reportedMissingPB){

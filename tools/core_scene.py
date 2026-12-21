@@ -103,7 +103,7 @@ def verify(report,work,scene,seed,build):
     return evidence
 
 
-def run(web,scene,seed,build,*,observe_calls=None,observe_input=None,sync_input=False,join_frames=1):
+def run(web,scene,seed,build,*,observe_calls=None,observe_input=None,sync_input=False,join_frames=1,core_parameters=False):
     if scene not in ROUTES or type(seed) is not int or not 0<=seed<=0xffffffff:
         raise ValueError('unsupported offline scenario or seed')
     if digest(web/'bf2fx.wasm')!=build:
@@ -136,6 +136,7 @@ def run(web,scene,seed,build,*,observe_calls=None,observe_input=None,sync_input=
                    BF2_CORE_SEED=str(seed),BF2_FUNCTIONAL='1',
                    BF2_TIMEOUT_MS='260000' if scene in ('menu','startup') else '1800000')
         command=['node','tools/browser.mjs','--entry-diagnostics','--reload']
+        if core_parameters:command.append('--core-system-parameters')
         if scene=='startup':
             env.update(BF2_FRAMES='1')
         else:
