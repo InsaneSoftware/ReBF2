@@ -868,6 +868,61 @@ function virtual(ptr,slot,name,...args){
     if(process.argv.includes('--avi'))process.stdout.write(guest.slice(data,data+312))
 }
 {
+    // Use the real asynchronous import path. Keep random ciphertext and
+    // allocation addresses out of the reproducible dispatch report.
+    const src=p+512,sealed=src+8,opened=src+16,label=src+24,aad=src+32
+    const binary=Uint8Array.of(0,128,255,1,0),description=Buffer.from('音声\0','utf16le')
+    guest.set(binary,src+64)
+    guest.set(description,src+80)
+    put(src,binary.length);put(src+4,src+64)
+    put(aad,4);put(aad+4,src+96);put(src+96,1234)
+    async function check(protect,args,error=0){
+        const key='crypt32.dll!Crypt'+(protect?'Protect':'Unprotect')+'Data'
+        const pc=symbols.get(key),caller=threads.id
+        assert(pc,key)
+        assert.equal(args.length,7)
+        w.enter(pc,sp)
+        for(const i of [3,5,6,7])r[i]=0xabc0+i
+        put(sp,ret);put(teb+52,0xabcd)
+        args.forEach((v,i)=>put(sp+4+i*4,v))
+        await execute('BF2.exe',true)
+        assert.equal(records.at(-1).reason,'returned')
+        assert.equal(threads.id,caller)
+        assert.equal(r[4],sp+32)
+        for(const i of [3,5,6,7])assert.equal(r[i],0xabc0+i)
+        assert.equal(r[0],+!error)
+        assert.equal(get(teb+52),error||0xabcd)
+        if(error)assert.deepEqual([get(args[6]),get(args[6]+4)],[0,0])
+        counts[key]=(counts[key]||0)+1
+        words[key]=7
+        rows.push([key,r[0],r[4],get(teb+52),get(args[6])])
+    }
+    const free=ptr=>{
+        assert(ptr)
+        assert.equal(kernel('LocalFree',ptr),0)
+        assert.equal(kernel('LocalFree',ptr),ptr)
+    }
+    await check(true,[src,src+80,aad,0,0,1,sealed])
+    assert(get(sealed)>binary.length)
+    await check(false,[sealed,label,aad,0,0,1,opened])
+    assert.equal(get(opened),binary.length)
+    assert.deepEqual(guest.slice(get(opened+4),get(opened+4)+get(opened)),binary)
+    assert.deepEqual(guest.slice(get(label),get(label)+description.length),Uint8Array.from(description))
+    free(get(label));free(get(opened+4))
+    await check(false,[sealed,bad,aad,0,0,0,opened],87)
+    free(get(sealed+4))
+    await check(false,[src,label,0,0,0,0,opened],13)
+    assert.equal(get(label),0)
+    await check(true,[bad,0,0,0,0,0,sealed],87)
+    await check(true,[src,0,0,0,0,8,sealed],50)
+    await check(true,[src,0,0,0,src,0,sealed],50)
+    put(src,0);put(src+4,0)
+    await check(true,[src,0,0,0,0,0,sealed])
+    await check(false,[sealed,0,0,0,0,0,opened])
+    assert.equal(get(opened),0)
+    free(get(opened+4));free(get(sealed+4))
+}
+{
     assert.equal(kernel('TerminateProcess',processHandle,3),0)
     assert.equal(get(teb+52),6)
     const id=kernel('OpenProcess',1,1,1)
