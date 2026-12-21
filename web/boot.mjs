@@ -4720,6 +4720,7 @@ export async function load(read,assets,options={}){
     const norm=fs.norm
     const directory=path=>dirs.has(norm(path))||fs.dir(path)
     const callbacks=[],attached=new Set(),attaching=[]
+    let startupModule=0
     // Capture the relocated, import-bound image before the first DLL entry.
     // A subsequent LoadLibrary must not reuse mutable CRT or singleton state.
     // The section exporter omits PE headers. Verify these directory RVAs
@@ -6575,7 +6576,16 @@ export async function load(read,assets,options={}){
         case 'GetCommandLineA':value=cmd;break
         case 'GetCurrentProcessId':value=pid;break
         case 'GetProcessHeap':value=processMemory.processHeap;break
-        case 'DisableThreadLibraryCalls':value=1;n=1;break
+        case 'DisableThreadLibraryCalls':{
+            // The pinned images have no static TLS (resource_directories.py).
+            // This loader already suppresses all DLL thread notifications.
+            const lib=librariesByHandle.get(a)
+            n=1
+            value=+(!!a&&lookup.get(lib)===a&&(lib==='bf2.exe'||a===startupModule||
+                attached.has(lib)||attaching.some(m=>m.base===a)))
+            if(!value)kernelState.setLastError(6)
+            break
+        }
         case 'GetLastError':value=kernelState.getLastError();break
         case 'SetLastError':kernelState.setLastError(a);n=1;break
         case 'GetTickCount':value=coreClock(view,s,a,start);break
@@ -6788,6 +6798,7 @@ export async function load(read,assets,options={}){
             w.enter(m.base+m.entry,sp)
         }
         let reason
+        startupModule=m.base
         let checkpoint=1000000
         try{
             const limit=options.d3dx?(options.longRun?120000000000:12000000000):400000000
@@ -6898,7 +6909,7 @@ export async function load(read,assets,options={}){
                     quantum=w.count()+50000
                 }
             }
-        }catch(e){reason=e.message}
+        }catch(e){reason=e.message}finally{startupModule=0}
         const rec={name,reason:reason||'budget',steps:w.count()+restoredSteps,last:hex(w.last()),regs:Array.from(r,hex),tail:recent()}
         if(reason==='exit')rec.exitCode=exitCode
         if(reason==='guest fault 6'){

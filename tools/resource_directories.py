@@ -14,6 +14,10 @@ def directories():
                 struct.unpack_from('<H',image,nt+24)[0]!=0x10b or
                 struct.unpack_from('<I',image,nt+116)[0]<3):
             raise ValueError(name)
+        # Section-only guests cannot inspect the original TLS directory at runtime.
+        if (struct.unpack_from('<I',image,nt+116)[0]>9 and
+                any(struct.unpack_from('<II',image,nt+192))):
+            raise ValueError(f'{name} requires static TLS support before disabling thread notifications')
         rva,size=struct.unpack_from('<II',image,nt+136)
         if not rva and not size:
             continue
