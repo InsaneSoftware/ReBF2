@@ -3,7 +3,7 @@ import {mkdtempSync,readFileSync,rmSync,writeFileSync} from 'node:fs'
 import {randomBytes,createHash} from 'node:crypto'
 import {zstdDecompressSync} from 'node:zlib'
 import {pack,readIndex,assetPath} from '../../tools/r2/pack.mjs'
-import {validate,manifest,page,groupBlocks} from '../../tools/r2/index.mjs'
+import {validate,manifest,page} from '../../tools/r2/index.mjs'
 import {startupRanges} from '../../web/asset_cache.mjs'
 
 const sha=b=>createHash('sha256').update(b).digest('hex')
@@ -30,7 +30,7 @@ try{
     assert.deepEqual(build('/b',[...data.keys()].reverse()),{meta,index})
     const {objects,blocks,files}=index
     assert.equal(files.length,data.size)
-    const ranges=startupRanges(files,true),groups=groupBlocks(index,ranges)
+    const ranges=startupRanges(files,true)
     const buffers=objects.map(o=>{
         const bytes=readFileSync(assetPath(root+'/a',o.url))
         assert.equal(bytes.length,o.size)
@@ -44,7 +44,6 @@ try{
         const pageData=codec==='raw'?bytes:zstdDecompressSync(bytes)
         assert.equal(pageData.length,raw)
         assert.equal(sha(pageData),hash)
-        assert.equal(groups[id].object,objects[obj])
         return pageData
     }
     for(const f of files){

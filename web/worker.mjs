@@ -1,6 +1,6 @@
 import {transport} from './transport.mjs'
 import {effectCache} from './effects.mjs'
-import {archivePrefetch} from './archive_prefetch.mjs'
+import {archivePrefetch,streamingPrefetch} from './archive_prefetch.mjs'
 import {assetReader} from './asset_cache.mjs'
 import {timing,clockBursts} from './timing.mjs'
 import {profiles,localAccount,keepOptions} from './profiles.mjs'
@@ -167,6 +167,11 @@ try {
         if(tab.pending)await tab.check(gpu,ex)
         times.present(performance.now())
         presented=number
+        if(streaming){
+            const relative=vm.wantsPointerLock()
+            if(relative&&!relativeMode)streaming.playing()
+            relativeMode=relative
+        }
         if(!packed&&number===2)warmObjects()
         if(profile&&number===1)vm.measure("startup")
         if(benchAt){
@@ -301,6 +306,7 @@ try {
         if(tab.pending)await tab.check(gpu,ex)
         const relative=vm.wantsPointerLock()
         if(relative!==relativeMode){
+            if(relative)streaming?.playing()
             relativeMode=relative
             postMessage({relative})
         }
@@ -375,6 +381,7 @@ try {
         })
     }
     const visited=tracePages?new Map():null
+    const streaming=pack?streamingPrefetch(list,pack.send,d3dx&&prefetch):null
     const cachedRead=assetReader(list,(i,start,n)=>{
         gpu.preview?.read(i)
         const preview=previews?.loaded.get(i)
@@ -382,7 +389,7 @@ try {
         if(pack)return readPack([[i,start,n]],n)
         return requestAsset("asset-"+i+"-"+start+"-"+n,n)
     },
-        undefined,seed,(i,pages,plan)=>batch(i,pages,plan),visited,packed,enableAhead)
+        undefined,seed,(i,pages,plan)=>batch(i,pages,plan),visited,packed,streaming)
     // Count real first touches even when the startup seed or a batch
     // satisfies them without a trip to the I/O worker.
     const touched=pack?.events&&new Set()
@@ -395,12 +402,9 @@ try {
         }
         return cachedRead(i,start,n)
     }
-    function enableAhead(){
-        if(d3dx&&prefetch&&self.crossOriginIsolated&&batch===readPages)
-            batch=archivePrefetch(list,readPages,benchmark?ahead:null,pack?.prefetch)
-    }
     function warmObjects(){
-        enableAhead()
+        if(d3dx&&prefetch&&self.crossOriginIsolated&&batch===readPages)
+            batch=archivePrefetch(list,readPages,benchmark?ahead:null)
         if(d3dx&&prefetch)read.warmScripts(async ()=>{
             const response=await fetch('./match-scripts')
             if(!response.ok)throw Error('script prefetch failed')
@@ -427,7 +431,7 @@ try {
         cache.entry=null
         snapshot={save:state=>cache.save({version,state})}
     }
-    const runtimeOptions={snapshot,gpu,lan,coreSeed,coreSystemParameters,entryDiagnostics,
+    const runtimeOptions={streaming,snapshot,gpu,lan,coreSeed,coreSystemParameters,entryDiagnostics,
         onRegistrationRead(){postMessage({registrationRead:true})},
         onMissingPunkBuster(){
             if(desktop&&room?.internet&&!reportedMissingPB){
@@ -465,12 +469,14 @@ try {
             if(data.port)runtimeOptions.lan.attach(data.seat,data.port)
             else if(data.seat)runtimeOptions.lan.detach(data.seat)
             else if(data.close){
+                streaming?.cancel()
                 runtimeOptions.lan.close()
                 runtimeOptions.lan=null
                 attachLan(null)
             }
         }else if(data.type==='audioReady')audioRate=data.sampleRate
         else if(data.type==='pointerEscape'){
+            streaming?.pause()
             // Chrome can consume Esc when unlocking. BF2 can skip an input poll across a Present.
             if(play&&vm.wantsPointerLock()&&!escapeFrames){
                 vm.receive({type:'keydown',code:'Escape',key:'Escape',keyCode:27})
@@ -478,6 +484,7 @@ try {
             }
         }else{
             // Some browsers deliver only the physical keyup after unlocking.
+            if(data.type==='keydown'&&data.code==='Escape')streaming?.pause()
             if(escapeFrames&&data.code==='Escape')return
             if(data.type==='blur')escapeFrames=0
             if((control||play)&&!vm.wantsPointerLock())tab.input(data)
@@ -496,6 +503,7 @@ try {
     }else for(const n of ['msvcp71.dll','Memory.dll','dice_py.dll','BF2.exe']){
         if(!await vm.execute(n))break
     }
+    streaming?.cancel()
     await effects?.flush()
     if(entryDiagnostics)for(const record of vm.records){
         if(!['returned','exit','frame limit'].includes(record.reason))record.build=startup.sha

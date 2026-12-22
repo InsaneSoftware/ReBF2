@@ -55,7 +55,7 @@ runs('objects',641042098,[
 
 // Read-only installation files only. Profiles remain in the mutable VFS.
 // Cache exact byte ranges across reopens and coalesce nearby small ZIP reads.
-export function assetReader(list,read,limit=128*1024*1024,seed,readPages,visited,online=false,onLevel){
+export function assetReader(list,read,limit=128*1024*1024,seed,readPages,visited,online=false,streaming){
     const fetched=new Set()
     // Shared archives have different access orders on each level. Switch
     // only when BF2 opens a level archive, never on a menu preview.
@@ -68,7 +68,7 @@ export function assetReader(list,read,limit=128*1024*1024,seed,readPages,visited
         if(normal?.size===size)standard[i]=normal
         if(special?.size===size)dalian[i]=special
     })
-    let grouped=standard,allowAhead=!online
+    let grouped=standard
     const cache=new Map()
     const nearby=list.map(file=>{
         const hint=neighbors.get(file.path.toLowerCase())
@@ -173,11 +173,8 @@ export function assetReader(list,read,limit=128*1024*1024,seed,readPages,visited
         // request only after reaching three distinct adjacent pages. Keep
         // individual pages in the LRU so random seeks can reuse them.
         let stream
-        if(!allowAhead&&levels[i]){
-            allowAhead=true
-            onLevel?.()
-        }
-        if(allowAhead&&chunked&&size===page&&limit>=2*page){
+        streaming?.visit(i,start)
+        if(!online&&chunked&&size===page&&limit>=2*page){
             stream=streams.get(i)
             if(!stream){
                 stream={base,steps:0}

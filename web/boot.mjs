@@ -4527,6 +4527,12 @@ export async function load(read,assets,options={}){
         if(file?.effect&&file.dirty)assets.effects.save(file.effect,file.f.data)
         return true
     }
+    function closeHandle(id,api){
+        const file=options.streaming&&handles.get(id)?.f?.i
+        const ok=coreCloseHandle(handles,id,api,flushFile)
+        if(ok&&file!==undefined)options.streaming?.closed(file,handles)
+        return ok
+    }
     const start=performance.now()
     const env=Object.assign(Object.create(Math),{ticks:()=>performance.now()*2000000,nextafterf,ldexp:coreLdexp})
     const bursts=options.clockBursts
@@ -5900,7 +5906,7 @@ export async function load(read,assets,options={}){
         case '_setmode':value=coreStreamMode(handles.get(a),b,crtError);break
         case 'fclose':{
             const ok=coreDrain(fs,handles.get(a),guest,crtError)
-            if(coreCloseHandle(handles,a,s,flushFile))release(a)
+            if(closeHandle(a,s))release(a)
             else value=-1
             if(!ok)value=-1
             break
@@ -6386,6 +6392,7 @@ export async function load(read,assets,options={}){
                 attached.delete(lib);references.delete(lib)
                 guest.set(image,a)
                 moduleEvents.push(['detach',lib])
+                if(lib==='aidll.dll')options.streaming?.cancel()
                 r[0]=1;r[4]=sp+8;r[8]=ret
             })
             return
@@ -6552,7 +6559,7 @@ export async function load(read,assets,options={}){
             else value=1
             break
         }
-        case 'FindClose':case 'CloseHandle':value=+coreCloseHandle(handles,a,s,flushFile);if(!value)kernelState.setLastError(6);n=1;break
+        case 'FindClose':case 'CloseHandle':value=+closeHandle(a,s);if(!value)kernelState.setLastError(6);n=1;break
         case 'WaitForSingleObject':n=2;value=kernelHandles.wait(a,b);break
         case 'WaitForMultipleObjects':n=4;value=kernelHandles.waitMany(a,b,c,d);break
         case 'setlocale':value=!b||str(b)==='C'?text('C'):0;break

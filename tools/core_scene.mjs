@@ -57,3 +57,34 @@ export function coreScene(scene,route=omanControl(true,true)){
     }
     return {history,next,get ended(){return ended}}
 }
+
+// Continue in the same VM. Confirm a second deployment by the return of
+// 3D draws after joining. The caller also checks the map in the I/O trace.
+export function switchScene(){
+    const first=coreScene('return-menu'),history=first.history
+    let ended=false
+    function next(pixels,number,draws,detached){
+        if(!first.ended){
+            const result=first.next(pixels,number,draws,detached)
+            return first.ended?[[335,14]]:result
+        }
+        const prior=history.at(-1),age=number-prior.number
+        const step=(state,ops)=>{
+            history.push({state,number,draws,hash:createHash('sha256').update(pixels).digest('hex')})
+            return ops
+        }
+        if(age>1500)throw Error('Map switch stalled at '+prior.state)
+        if(prior.state==='returned'){
+            const at=(800*265+150)*4
+            if(age>=45&&pixels[at]>85&&pixels[at]>pixels[at+2]*2)return step('karkand',[[84,484]])
+        }else if(prior.state==='karkand'&&age>=90)return step('start-karkand',[[726,584]])
+        else if(prior.state==='start-karkand'&&age>=300)
+            return step('join-karkand',[{code:'Escape',frames:1}])
+        else if(prior.state==='join-karkand'&&age>=90&&draws>prior.draws){
+            ended=true
+            return step('deployed-karkand','stop')
+        }
+        return []
+    }
+    return {history,next,get ended(){return ended}}
+}

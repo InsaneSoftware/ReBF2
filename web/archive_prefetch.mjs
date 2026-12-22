@@ -1,4 +1,4 @@
-import {groups} from './archive_pages.mjs'
+import {groups,loadingGroups} from './archive_pages.mjs'
 
 const page=262144,depth=3
 // Only prefetch after a demand read in a known archive. The consumer
@@ -86,5 +86,63 @@ export function archivePrefetch(list,read,stats,create=()=>new Worker('./archive
             }catch{disable()}
         }
         return read(file,pages)
+    }
+}
+
+// Packed I/O owns its page cache. Hints have no shared waiting slot:
+// the synchronous reader joins pending pages or retries a failed hint.
+export function streamingPrefetch(list,send,enabled=true){
+    const files=list.map(({path,size})=>{
+        const name=path.toLowerCase()
+        const level=/^mods\/bf2\/levels\/([^/]+)\/(client|server)\.zip$/.exec(name)?.[1]
+        return {name,size,level,archive:!!level||/^mods\/bf2\/[^/]+\.zip$/.test(name),
+            preview:/\/info\/[^/]+_menumap\.png$/.test(name)}
+    })
+    let generation=0,level=null,phase='menu'
+    const plans=new Map(),last=new Map(),sent=new Map()
+    function change(next,stage){
+        if(level===next&&phase===stage)return
+        level=next;phase=stage
+        plans.clear();last.clear();sent.clear()
+        send({type:'session',generation:++generation,phase,level})
+        if(stage!=='loading'||!enabled)return
+        for(const [name,size,batches] of loadingGroups(level)){
+            const i=files.findIndex(f=>f.name===name&&f.size===size)
+            if(i<0)continue
+            const lookup=new Map()
+            batches.forEach((batch,j)=>batch.forEach(p=>lookup.set(p,j)))
+            plans.set(i,{lookup,batches})
+        }
+    }
+    function cancel(){change(null,'menu')}
+    function visit(i,offset){
+        const f=files[i]
+        if(f.preview){cancel();return}
+        if(f.level&&level!==f.level)change(f.level,'loading')
+        if(!enabled||!level||phase==='paused'||!f.archive)return
+        const p=Math.floor(offset/page),previous=last.get(i)
+        if(p===previous)return
+        last.set(i,p)
+        if(!sent.has(i))sent.set(i,new Set())
+        const seen=sent.get(i)
+        seen.add(p)
+        const plan=plans.get(i),index=plan?.lookup.get(p)
+        // Only use recorded hotspots after an actual touch in that archive.
+        // After deployment follow a forward stream by at most two pages.
+        const candidates=index!==undefined?plan.batches.slice(index,index+2).flat():
+            phase==='playing'&&previous===p-1?[p+1,p+2]:[]
+        const pages=candidates.filter(q=>!seen.has(q)&&q*page<f.size)
+        if(!pages.length)return
+        for(const q of pages)seen.add(q)
+        send({type:'hint',generation,file:i,pages})
+    }
+    return {visit,cancel,
+        pause(){if(level)change(level,'paused')},
+        playing(){if(level)change(level,'playing')},
+        closed(i,handles){
+            if(!level||files[i]?.level!==level)return
+            for(const h of handles.values())if(files[h?.f?.i]?.level===level)return
+            cancel()
+        }
     }
 }

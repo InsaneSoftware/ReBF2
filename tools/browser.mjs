@@ -60,7 +60,10 @@ const coreRuns=[]
 const coreSeed=process.env.BF2_CORE_SEED===undefined?null:Number(process.env.BF2_CORE_SEED)
 if(coreRoute&&(interactive||benchmark||mapTest||omanTest||!Number.isSafeInteger(coreSeed)))
     throw Error('invalid offline scene mode')
-const createRoute=coreRoute?(await import('./core_scene.mjs')).coreScene:null
+const switchTest=process.argv.includes('--packed-switch')
+if(switchTest&&(!process.env.BF2_PACK_ROOT||coreRoute!=='return-menu'||!process.argv.includes('--trace-pages')))
+    throw Error('--packed-switch requires BF2_PACK_ROOT, BF2_CORE_SCENE=return-menu and --trace-pages')
+const createRoute=coreRoute?(await import('./core_scene.mjs'))[switchTest?'switchScene':'coreScene']:null
 const control=!!coreRoute||!!mapTest||!!omanTest||process.argv.includes('--control')
 const samples=[]
 const timeoutMs=Number(process.env.BF2_TIMEOUT_MS||(interactive?14400000:omanTest?7200000:process.env.BF2_D3DX==='1'?900000:300000))
@@ -71,7 +74,7 @@ const profileTest=process.argv.includes('--profile-test')
 const replay=process.argv.includes('--replay')
 const catalogue=replay||profileTest?{list:[]}:assets()
 const menuTest=process.argv.includes('--packed-menu')
-const packedRoot=(dalian||menuTest)&&process.env.BF2_PACK_ROOT
+const packedRoot=(dalian||menuTest||coreRoute)&&process.env.BF2_PACK_ROOT
 if(menuTest&&(!packedRoot||!process.argv.includes('--oman-test')||dalian||benchmark))
     throw Error('--packed-menu requires --oman-test and BF2_PACK_ROOT')
 const transfers=[]
@@ -164,7 +167,7 @@ const server=createServer(async(req,res)=>{
         return res.end(body)
     }
     if(menuTest&&/^(bf2fx|codec|vertex|zstd)\.wasm$/.test(path))transfer(path,0,statSync(webRoot+'/'+path).size)
-    if(packedRoot&&/^(?:(?:build|packed|io|index|zstd)\.mjs|zstd\.wasm)$/.test(path)){
+    if(packedRoot&&/^(?:(?:build|packed|io|index|scheduler|zstd)\.mjs|zstd\.wasm)$/.test(path)){
         res.setHeader('Content-Type',path.endsWith('.wasm')?'application/wasm':'text/javascript')
         return createReadStream(webRoot+'/'+path).on('error',()=>res.writeHead(404).end()).pipe(res)
     }
@@ -449,6 +452,11 @@ const server=createServer(async(req,res)=>{
         res.end()
         const result=JSON.parse(body)
         if(coreRoute)result.coreRuns=coreRuns.map(run=>({history:run.history,ended:run.ended}))
+        if(switchTest){
+            const sessions=result.assetEvents?.filter(e=>e.reason==='session'&&e.phase==='loading')||[]
+            if(!coreRuns.at(-1)?.ended||sessions.at(-1)?.level!=='strike_at_karkand')
+                result.error||='Expected Karkand after disconnect'
+        }
         if(interactive&&result.error){
             console.error('BF2 stopped',result.error)
             return

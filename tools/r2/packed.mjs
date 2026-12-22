@@ -38,8 +38,15 @@ export function openPack(trace=false){
     const events=trace?[]:undefined
     const worker=new Worker(new URL('./io.mjs',import.meta.url),{type:'module',name:trace?'bf2-trace':'bf2-io'})
     const requests=new Map()
-    let serial=0
+    let serial=0,fatal,list
+    function stop(error){
+        fatal=error
+        worker.terminate()
+        for(const job of requests.values())job.reject(error)
+        requests.clear()
+    }
     function asyncRead(ranges){
+        if(fatal)return Promise.reject(fatal)
         const id=++serial
         return new Promise((resolve,reject)=>{
             requests.set(id,{resolve,reject})
@@ -48,13 +55,15 @@ export function openPack(trace=false){
     }
     const slot=new SharedArrayBuffer(4+4194304),flag=new Int32Array(slot,0,1)
     function read(ranges,n){
+        if(fatal)throw fatal
         if(n>4194304)throw Error('oversize demand read')
         Atomics.store(flag,0,0)
         worker.postMessage({slot,ranges})
         Atomics.wait(flag,0,0,90000)
         if(Atomics.load(flag,0)!==1){
-            worker.terminate()
-            throw Error('Asset request failed. Check network and reload.')
+            const error=Error('Asset read failed for '+list[ranges[0][0]]?.path+'. Check your connection and select Try again.')
+            if(!Atomics.load(flag,0))stop(error)
+            throw error
         }
         return new Uint8Array(new Uint8Array(slot,4,n))
     }
@@ -62,14 +71,14 @@ export function openPack(trace=false){
         worker.onerror=e=>{
             const error=Error(e.message||'Asset worker failed')
             reject(error)
-            for(const job of requests.values())job.reject(error)
-            requests.clear()
+            stop(error)
         }
         worker.onmessage=({data})=>{
             if(data.event){events.push(data.event);return}
             if(data.progress){postMessage(data);return}
+            if(data.list)list=data.list
             if(data.list)return resolve({...data,read,asyncRead,events,
-                prefetch:()=>({postMessage:msg=>worker.postMessage(msg),terminate(){}})})
+                send:msg=>worker.postMessage(msg)})
             const job=requests.get(data.id)
             requests.delete(data.id)
             if(data.error)job.reject(Error(data.error))

@@ -87,26 +87,3 @@ export function validate(index,ranges){
         if(objects[blocks[id][4]].group!==group)throw Error('wrong resource group')
     return index
 }
-
-export function groupBlocks({files,blocks,objects},ranges){
-    // Do not fetch adjacent previews or ZIP tails along with a small read.
-    const owner=new Int32Array(blocks.length)
-    files.forEach(({path,pages},i)=>{
-        if(/^mods\/bf2\/levels\//i.test(path)||/\.zip$/i.test(path))
-            for(const id of pages)owner[id]=i+1
-    })
-    for(const [i,base,size] of ranges)
-        for(let p=Math.floor(base/page);p*page<base+size;p++)owner[files[i].pages[p]]=-1
-    const groupOf=[]
-    let g
-    for(let i=0;i<blocks.length;i++){
-        const [a,n,raw,,object]=blocks[i]
-        if(!g||g.object!==objects[object]||owner[i]!==owner[i-1]||g.raw+raw>8*page)
-            g={first:i,a,raw:0,object:objects[object]}
-        g.raw+=raw
-        g.b=a+n
-        g.last=i
-        groupOf.push(g)
-    }
-    return groupOf
-}

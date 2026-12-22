@@ -25,7 +25,7 @@ for(const name of ['bf2fx','vertex','codec']){
 }
 const decoder=process.env.ZSTD_CLIENT||'../retro-gaming-site/remaple/client'
 for(const name of ['zstd.mjs','zstd.wasm','ZSTD-LICENSE'])copyFileSync(decoder+'/'+name,client+'/'+name)
-for(const name of ['io','index','packed'])copyFileSync('tools/r2/'+name+'.mjs',client+'/'+name+'.mjs')
+for(const name of ['io','index','packed','scheduler'])copyFileSync('tools/r2/'+name+'.mjs',client+'/'+name+'.mjs')
 const {meta,index}=readIndex(packRoot)
 for(const {url,size,hash} of [meta,...index.objects]){
     const source=assetPath(packRoot,url),dest=assetPath(root,url)

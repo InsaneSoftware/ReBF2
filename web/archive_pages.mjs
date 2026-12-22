@@ -350,3 +350,11 @@ export const dalianGroups=[
         [24,6,7,0,1,2,3,4],
     ]],
 ]
+
+// These traces describe loading only. Never apply Oman's public archive
+// order to an unknown server map or to play after deployment.
+export function loadingGroups(level){
+    if(level==='gulf_of_oman')return groups
+    if(level==='dalian_plant')return dalianGroups
+    return []
+}

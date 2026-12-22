@@ -166,18 +166,20 @@ assert.equal(startupRanges(menuFiles).length,5)
 const onlineRead=assetReader(menuFiles,()=>{throw Error('seed miss')},page,
     Uint8Array.of(1,2,3,4,5,6,7,8),null,null,true)
 assert.equal(onlineRead(4,0,4)[0],5)
-let starts=0
+const {streamingPrefetch}=await import('../web/archive_prefetch.mjs')
+const starts=[]
+const streaming=streamingPrefetch([objects,menuFiles[1],menuFiles[2]],msg=>starts.push(msg))
 const onDemand=assetReader([objects,menuFiles[1],menuFiles[2]],
-    (i,p,n)=>i?new Uint8Array(n):colored(i,p,n),8*page,null,null,null,true,()=>starts++)
+    (i,p,n)=>i?new Uint8Array(n):colored(i,p,n),8*page,null,null,null,true,streaming)
 onDemand(1,0,4)
 onDemand(0,74*page,1)
 assert.deepEqual(batchesSeen.at(-1),[0,74,1])
-assert.equal(starts,0)
+assert.equal(starts.length,0)
 onDemand(2,0,4)
 onDemand(2,0,4)
-assert.equal(starts,1)
+assert.equal(starts.length,1)
 onDemand(0,73*page,1)
-assert.deepEqual(batchesSeen.at(-1),[0,67,7])
+assert.deepEqual(batchesSeen.at(-1),[0,73,1])
 
 const serverArchive={path:'mods/bf2/Objects_server.zip',size:51331352}
 const onlinePages=startupRanges([serverArchive,common],true)

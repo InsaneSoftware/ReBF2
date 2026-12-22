@@ -24,13 +24,14 @@ for(const {file,start,bytes,phase,url} of transfers){
     total.bytes+=bytes
     assert.notEqual(phase,'idle')
     if(file!=='assets')continue
-    let end=start
+    let end=start,raw=0
     for(let id=positions.get(url+':'+start);end<start+bytes;id++){
         const object=objects[blocks[id][4]]
         assert.equal(object.url,url)
         if(phase!=='loading')assert(['core','previews'].includes(object.group))
         assert.equal(blocks[id][0],end)
         end+=blocks[id][1]
+        raw+=blocks[id][2]
         downloaded.add(id)
         for(const path of paths[id]){
             const level=/^mods\/bf2\/levels\/([^/]+)\/(.*)$/i.exec(path)
@@ -45,6 +46,7 @@ for(const {file,start,bytes,phase,url} of transfers){
         }
     }
     assert.equal(end,start+bytes)
+    assert(raw<=2*1024*1024)
 }
 assert.deepEqual(previews,new Set(['Dalian_plant','Gulf_of_Oman']))
 assert.deepEqual([...levels],['Gulf_of_Oman'])
@@ -55,7 +57,17 @@ if(assetEvents){
     // Count unique physical blocks so aliases and repeated reads are free.
     const byName=new Map(files.map(f=>[f.path,f]))
     const consumed=new Set(),menu=new Set(),speculative=new Set()
+    let generation=0
     for(const event of assetEvents){
+        if(event.reason==='session'){
+            assert(event.generation>generation)
+            generation=event.generation
+        }
+        if(event.reason==='prefetch'){
+            assert.equal(event.generation,generation)
+            assert.equal(event.level,'gulf_of_oman')
+            assert.equal(event.phase,'loading')
+        }
         const {reason,path,page,frame}=event
         if(reason==='engine'){
             const id=byName.get(path).pages[page]
