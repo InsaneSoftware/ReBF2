@@ -3,12 +3,13 @@
 import {moduleURL} from './build.mjs'
 import decoder from './zstd.mjs'
 import {validate,manifest,page} from './index.mjs'
+import {pageCache} from './page_cache.mjs'
 import {scheduler} from './scheduler.mjs'
 import {startupRanges} from './asset_cache.mjs'
 
 const trace=self.name==='bf2-trace'?event=>postMessage({event:{...event,time:performance.timeOrigin+performance.now()}}):null
 const entry=moduleURL('pack-v2.json')
-const response=await fetch(entry)
+const response=await fetch(entry,{signal:AbortSignal.timeout(30000)})
 if(!response.ok)throw Error('manifest HTTP '+response.status)
 const meta=manifest(await response.json())
 const sha=async data=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',data)),
@@ -28,36 +29,14 @@ async function range(object,start,end,attempt,signal){
     if(bytes.length!==end-start)throw Error('short asset response')
     return bytes
 }
-async function cacheDirectory(){
-    try{
-        const root=await navigator.storage.getDirectory()
-        return await root.getDirectoryHandle('bf2-'+meta.hash,{create:true})
-    }catch{/* Ephemeral browser session. */}
-}
-let dir
+const disk=await pageCache({storage:navigator.storage,locks:navigator.locks,trace,
+    warning:reason=>postMessage({progress:{part:'cache',reason}})})
 let cachedBytes=0,readyBytes=0,totalBytes=0
 function verified(bytes,local){
     if(local)cachedBytes+=bytes
     readyBytes+=bytes
     if(totalBytes)postMessage({progress:{part:'assets',loaded:readyBytes,total:totalBytes,
         cached:cachedBytes,done:readyBytes===totalBytes}})
-}
-async function local(name,a,b,decode){
-    if(dir)try{
-        const file=await (await dir.getFileHandle(name)).getFile()
-        if(file.size===b-a){
-            const value=await decode(new Uint8Array(await file.arrayBuffer()))
-            trace?.({source:'opfs',start:a,bytes:b-a})
-            if(name==='index'||totalBytes)verified(b-a,true)
-            return value
-        }
-    }catch{/* Absent or corrupt. */}
-}
-async function store(name,data){
-    if(dir)try{
-        const stream=await (await dir.getFileHandle(name,{create:true})).createWritable()
-        try{await stream.write(data);await stream.close()}catch(e){await stream.abort().catch(()=>{});throw e}
-    }catch{dir=null}
 }
 async function fetchVerified(object,a,b,decode,signal=new AbortController().signal,speculative=false){
     // Leave time for a promoted demand and its retry inside the 90 s slot deadline.
@@ -71,17 +50,18 @@ async function fetchVerified(object,a,b,decode,signal=new AbortController().sign
     }
 }
 async function openIndex(){
-    dir=await cacheDirectory()
     async function decode(data){
         if(await sha(data)!==meta.hash)throw Error('index checksum')
         const index=JSON.parse(new TextDecoder().decode(data))
-        return validate(index,startupRanges(index.files,true))
+        validate(index,startupRanges(index.files,true))
+        disk.bind(index,meta.hash)
+        return index
     }
-    const hit=await local('index',0,meta.size,decode)
-    if(hit)return hit
+    const hit=await disk.readIndex(meta,decode)
+    if(hit){verified(meta.size,true);return hit}
     const {data,value}=await fetchVerified(meta,0,meta.size,decode)
     verified(meta.size,false)
-    await store('index',data)
+    await disk.saveIndex(meta,data)
     return value
 }
 const [index,z]=await Promise.all([openIndex(),decoder({locateFile:moduleURL})])
@@ -94,13 +74,18 @@ async function unpack(id,bytes){
         if(z._ZSTD_decompress(dst,raw,src,bytes.length)!==raw)throw Error('Zstd block '+id)
         bytes=z.HEAPU8.slice(dst,dst+raw)
     }else bytes=bytes.slice() // Do not pin an entire Range for a single page.
-    if(await sha(bytes)!==hash)throw Error('block checksum')
+    return checkPage(bytes,raw,hash)
+}
+async function checkPage(bytes,size,hash){
+    if(bytes.length!==size||await sha(bytes)!==hash)throw Error('block checksum')
     return bytes
 }
 const pages=scheduler({blocks,trace,
-    local(id){
-        const [a,n]=blocks[id]
-        return local('p'+id,a,a+n,data=>unpack(id,data))
+    async local(id){
+        const [,stored,raw,hash]=blocks[id]
+        const hit=await disk.readPage(hash,raw,bytes=>checkPage(bytes,raw,hash))
+        if(hit&&totalBytes)verified(stored,true)
+        return hit
     },
     async download(ids,signal,speculative){
         const [a,,,,object]=blocks[ids[0]],last=blocks[ids.at(-1)],end=last[0]+last[1]
@@ -108,11 +93,11 @@ const pages=scheduler({blocks,trace,
             const [start,n]=blocks[id]
             return data.subarray(start-a,start-a+n)
         }
-        const {data,value}=await fetchVerified(objects[object],a,end,
+        const {value}=await fetchVerified(objects[object],a,end,
             body=>Promise.all(ids.map(id=>unpack(id,part(body,id)))),signal,speculative)
         signal.throwIfAborted()
         if(totalBytes)verified(end-a,false)
-        await Promise.all(ids.map(id=>store('p'+id,part(data,id))))
+        await Promise.all(ids.map((id,i)=>disk.savePage(blocks[id][3],value[i])))
         return value
     }
 })
@@ -151,6 +136,7 @@ self.onmessage=async({data})=>{
             phase=data.phase
             level=data.level
             pages.change(generation)
+            disk.select(level)
             trace?.({reason:'session',generation,phase,level})
         }
         return
@@ -184,7 +170,12 @@ self.onmessage=async({data})=>{
 }
 const startup=split(startupRanges(files,true),'startup')
 totalBytes=meta.size
-for(const id of new Set(startup.map(p=>p.id)))totalBytes+=blocks[id][1]
+const counted=new Set()
+for(const {id} of startup){
+    const [,stored,,hash]=blocks[id]
+    if(!counted.has(hash))totalBytes+=stored
+    counted.add(hash)
+}
 verified(0,false)
 const seed=await read(startup)
 totalBytes=0

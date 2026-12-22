@@ -6,12 +6,12 @@ export function scheduler({blocks,local,download,trace,capacity=256,parallel=6})
     const pending=new Map(),cache=new Map(),queue=new Set(),flights=new Set()
     let generation=0
     function finish(job,value,error){
-        if(pending.get(job.id)!==job)return
-        pending.delete(job.id)
+        if(pending.get(job.key)!==job)return
+        pending.delete(job.key)
         queue.delete(job)
         if(value){
             if(cache.size>=capacity)cache.delete(cache.keys().next().value)
-            cache.set(job.id,value)
+            cache.set(job.key,value)
         }
         if(error)job.reject(error)
         else job.resolve(value)
@@ -21,7 +21,7 @@ export function scheduler({blocks,local,download,trace,capacity=256,parallel=6})
         generation=next
         for(const job of pending.values())if(!job.demand)finish(job,null)
         for(const {jobs,controller} of flights)
-            if(!jobs.some(j=>pending.get(j.id)===j))controller.abort()
+            if(!jobs.some(j=>pending.get(j.key)===j))controller.abort()
     }
     async function fetchBatch(jobs){
         const speculative=!jobs[0].demand
@@ -33,7 +33,7 @@ export function scheduler({blocks,local,download,trace,capacity=256,parallel=6})
         }catch(error){
             for(const j of jobs){
                 // A demand that joined a failed hint gets its own attempt.
-                if(speculative&&j.demand&&pending.get(j.id)===j)queue.add(j)
+                if(speculative&&j.demand&&pending.get(j.key)===j)queue.add(j)
                 else finish(j,null,error)
             }
         }finally{
@@ -67,7 +67,7 @@ export function scheduler({blocks,local,download,trace,capacity=256,parallel=6})
             try{hit=await local(job.id)}catch{/* Fall through to the network. */}
             if(hit)finish(job,hit)
         }))
-        for(const job of jobs)if(pending.get(job.id)===job)queue.add(job)
+        for(const job of jobs)if(pending.get(job.key)===job)queue.add(job)
         pump()
     }
     function get(ids,session){
@@ -75,16 +75,17 @@ export function scheduler({blocks,local,download,trace,capacity=256,parallel=6})
         if(!demand&&session!==generation)return Promise.resolve([])
         const fresh=[]
         const results=ids.map(id=>{
-            const hit=cache.get(id)
-            let job=pending.get(id)
+            const key=blocks[id][3]
+            const hit=cache.get(key)
+            let job=pending.get(key)
             trace?.({id,source:hit?'memory':job?'pending':'miss',generation,demand})
             if(hit){
-                cache.delete(id);cache.set(id,hit)
+                cache.delete(key);cache.set(key,hit)
                 return hit
             }
             if(!job){
-                job={id,demand,...Promise.withResolvers()}
-                pending.set(id,job)
+                job={id,key,demand,...Promise.withResolvers()}
+                pending.set(key,job)
                 fresh.push(job)
             }else if(demand)job.demand=true
             return job.promise

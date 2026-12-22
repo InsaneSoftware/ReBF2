@@ -10,7 +10,14 @@ const state=document.querySelector('#state'),detail=document.querySelector('#det
 const launch=document.querySelector('#launch')
 const mib=bytes=>(bytes/1048576).toFixed(1)
 const ready=new Set()
-function progress({part,loaded,total,cached,done}){
+let cacheWarning=false
+function progress({part,loaded,total,cached,done,reason}){
+    if(part==='cache'){
+        cacheWarning=true
+        detail.textContent=reason==='quota'?'Storage full. New pages will stay in memory only.':
+            'Local game cache unavailable. Continuing in memory.'
+        return
+    }
     if(part==='compiled')ready.add(part)
     else{
         const meter=document.getElementById(part)
@@ -20,7 +27,7 @@ function progress({part,loaded,total,cached,done}){
         const amount=part==='assets'?mib(loaded)+' / '+mib(total)+' MiB · ':''
         document.getElementById(part+'Value').textContent=amount+percent+'%'
         if(done)ready.add(part)
-        if(cached>0)detail.textContent=mib(cached)+' MiB restored from this device.'
+        if(!cacheWarning&&cached>0)detail.textContent=mib(cached)+' MiB restored from this device.'
     }
     state.textContent=!ready.has('engine')?'Loading the game engine…':
         !ready.has('assets')?'Loading startup files…':

@@ -80,7 +80,7 @@ if(menuTest&&(!packedRoot||!process.argv.includes('--oman-test')||dalian||benchm
 const transfers=[]
 let phase='startup',holdUntil,selectedClicks
 function transfer(file,start,bytes,url){
-    if(menuTest)transfers.push({phase,file,start,bytes,url,ms:performance.now()-launchTime})
+    if(menuTest||packedRoot&&reloadTest)transfers.push({phase,file,start,bytes,url,ms:performance.now()-launchTime})
 }
 const webRoot=process.env.BF2_WEB_ROOT||(packedRoot?packedRoot+'/site/client':'build/web')
 let meta
@@ -154,6 +154,8 @@ const server=createServer(async(req,res)=>{
         if(!range)return res.writeHead(416).end()
         const start=Number(range[1]),end=Number(range[2])
         if(start>end||end>=resource.size||end-start>=8388608)return res.writeHead(416).end()
+        // Measure OPFS replay independently of the HTTP cache.
+        if(reloadTest)res.setHeader('Cache-Control','no-store')
         transfer(resource===meta?'index':'assets',start,end-start+1,resource.url)
         if(rangeDelay)await new Promise(resolve=>setTimeout(resolve,rangeDelay))
         res.writeHead(206,{'Content-Range':'bytes '+start+'-'+end+'/'+resource.size,'Content-Length':end-start+1})
@@ -167,8 +169,10 @@ const server=createServer(async(req,res)=>{
         return res.end(body)
     }
     if(menuTest&&/^(bf2fx|codec|vertex|zstd)\.wasm$/.test(path))transfer(path,0,statSync(webRoot+'/'+path).size)
-    if(packedRoot&&/^(?:(?:build|packed|io|index|scheduler|zstd)\.mjs|zstd\.wasm)$/.test(path)){
+    if(packedRoot&&/^(?:(?:build|packed|io|index|scheduler|page_cache|zstd)\.mjs|zstd\.wasm)$/.test(path)){
         res.setHeader('Content-Type',path.endsWith('.wasm')?'application/wasm':'text/javascript')
+        if(path==='io.mjs'&&process.argv.includes('--no-opfs'))
+            res.write("Object.defineProperty(navigator,'storage',{value:undefined});\n")
         return createReadStream(webRoot+'/'+path).on('error',()=>res.writeHead(404).end()).pipe(res)
     }
     if(previews&&/^map-mips-[0-9]+$/.test(path)&&req.method==='POST'){
@@ -332,7 +336,9 @@ const server=createServer(async(req,res)=>{
             if(data.clicks)targets.push(...data.clicks)
             script.frame(data)
         }
+        let cacheWarning
         async function done(data){
+            if(cacheWarning)data.cacheWarning=cacheWarning
             local?.stop()
             if(offline){render();data.offlineAudio=await rendered}
             if(script.actions.length)data.actions=script.actions
@@ -398,6 +404,7 @@ const server=createServer(async(req,res)=>{
             view.addEventListener('contextmenu',e=>e.preventDefault())
         }
         w.onmessage=({data})=>{
+            if(data.progress?.part==='cache')cacheWarning=data.progress.reason
             if(data.progress)return
             if(data.engineModule){engineModule=data.engineModule;return}
             if(data.joinStage)return progress(data.joinStage)
@@ -451,6 +458,7 @@ const server=createServer(async(req,res)=>{
         for await(const data of req)body+=data
         res.end()
         const result=JSON.parse(body)
+        if(packedRoot&&reloadTest)result.transfers=transfers
         if(coreRoute)result.coreRuns=coreRuns.map(run=>({history:run.history,ended:run.ended}))
         if(switchTest){
             const sessions=result.assetEvents?.filter(e=>e.reason==='session'&&e.phase==='loading')||[]

@@ -5,7 +5,7 @@ import {streamingPrefetch} from '../../web/archive_prefetch.mjs'
 import {groups} from '../../web/archive_pages.mjs'
 
 const tick=()=>new Promise(resolve=>setImmediate(resolve))
-const blocks=Array.from({length:24},(_,i)=>[i%12*page,page,page,'',Math.floor(i/12),'raw'])
+const blocks=Array.from({length:24},(_,i)=>[i%12*page,page,page,String(i),Math.floor(i/12),'raw'])
 const runs=[]
 const s=scheduler({blocks,local:i=>i===3?{i}:undefined,download:async ids=>{
     runs.push(ids)
