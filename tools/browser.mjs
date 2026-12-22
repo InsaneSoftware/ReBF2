@@ -31,7 +31,10 @@ const interactive=process.argv.includes('--interactive')
 const threadedGPU=process.argv.includes('--render-worker')||
     (process.env.BF2_D3DX==='1'&&process.env.BF2_INLINE_GPU!=='1')
 const sceneCapture=process.argv.includes('--scene-capture')
-const benchmark=process.argv.includes('--benchmark')
+const dalian=process.argv.includes('--dalian-test')
+if(dalian&&process.argv.some(a=>['--benchmark','--spawn-test','--interactive','--oman-test','--scene-capture','--sample-worker'].includes(a)))
+    throw Error('Run --dalian-test as a standalone map load')
+const benchmark=dalian||process.argv.includes('--benchmark')
 const profileClock=process.argv.includes('--profile-clock')
 if(profileClock&&(!benchmark||interactive||process.argv.some(a=>a.startsWith('--profile-')&&a!=='--profile-clock')))
     throw Error('clock profiling requires a standalone headless benchmark')
@@ -43,7 +46,7 @@ if(cpuSampling&&(!benchmark||interactive||process.argv.some(a=>a.startsWith('--p
     throw Error('CPU sampling requires a standalone headless benchmark')
 let sampler,cpuSamples,loadPoints
 const spawnTest=benchmark||process.argv.includes('--spawn-test')
-const omanTest=sceneCapture||spawnTest||process.argv.includes('--oman-test')?omanControl(spawnTest,spawnTest):null
+const omanTest=dalian?omanControl(false,false,true):sceneCapture||spawnTest||process.argv.includes('--oman-test')?omanControl(spawnTest,spawnTest):null
 const mapTest=process.argv.includes('--map-test')?omanControl():null
 if(mapTest&&(interactive||omanTest||process.env.BF2_D3DX!=='1'||!process.argv.includes('--account')))
     throw Error('Use BF2_D3DX=1 node tools/browser.mjs --account --map-test')
@@ -63,7 +66,11 @@ const reloadTest=process.argv.includes('--reload')
 const profileTest=process.argv.includes('--profile-test')
 const replay=process.argv.includes('--replay')
 const catalogue=replay||profileTest?{list:[]}:assets()
-const webRoot=process.env.BF2_WEB_ROOT||'build/web'
+const packedRoot=dalian&&process.env.BF2_PACK_ROOT
+const webRoot=process.env.BF2_WEB_ROOT||(packedRoot?packedRoot+'/site/client':'build/web')
+const meta=packedRoot&&JSON.parse(readFileSync(packedRoot+'/bf2.assets.json'))
+const rangeDelay=Number(process.env.BF2_RANGE_DELAY_MS||0)
+if(packedRoot&&(!Number.isSafeInteger(rangeDelay)||rangeDelay<0||rangeDelay>10000))throw Error('invalid range delay')
 const trace=process.env.BF2_TRACE_FILE||'build/controls/graphics.bin'
 const afterClicks=JSON.parse(process.env.BF2_RELOAD_CLICKS||'[]')
 const clicks=omanTest||mapTest?[[320,185],[530,414]]:JSON.parse(process.env.BF2_CLICKS||'[]')
@@ -92,7 +99,8 @@ if(process.env.BF2_JOIN==='1'){
     room.join=true
 }
 const optionDir=interactive&&!room?'build/local-options':null
-const prefix='/'+randomUUID()+'/'
+const base='/'+randomUUID()+'/'
+const prefix=packedRoot?base+'client/':base
 let chrome,launchTime,firstFrameMs
 // Sample this test Chrome process tree only. Shared pages can be counted twice.
 const memory={peakTreeRSSKiB:0,samples:0,intervalMs:1000}
@@ -117,8 +125,22 @@ const server=createServer(async(req,res)=>{
         res.setHeader('Cross-Origin-Opener-Policy','same-origin')
         res.setHeader('Cross-Origin-Embedder-Policy','require-corp')
     }
+    if(packedRoot&&req.method==='GET'&&req.url===base+'assets/bf2.assets?v='+meta.hash){
+        const range=/^bytes=(\d+)-(\d+)$/.exec(req.headers.range)
+        if(!range)return res.writeHead(416).end()
+        const start=Number(range[1]),end=Number(range[2])
+        if(start>end||end>=meta.size||end-start>=8388608)return res.writeHead(416).end()
+        if(rangeDelay)await new Promise(resolve=>setTimeout(resolve,rangeDelay))
+        res.writeHead(206,{'Content-Range':'bytes '+start+'-'+end+'/'+meta.size,'Content-Length':end-start+1})
+        return createReadStream(packedRoot+'/bf2.assets',{start,end}).on('error',()=>res.destroy()).pipe(res)
+    }
     if(!req.url.startsWith(prefix)){res.writeHead(404).end();return}
     const path=req.url.slice(prefix.length)
+    if(packedRoot&&path==='pack.json')return res.end(JSON.stringify(meta))
+    if(packedRoot&&/^(?:(?:build|packed|io|index|zstd)\.mjs|zstd\.wasm)$/.test(path)){
+        res.setHeader('Content-Type',path.endsWith('.wasm')?'application/wasm':'text/javascript')
+        return createReadStream(webRoot+'/'+path).on('error',()=>res.writeHead(404).end()).pipe(res)
+    }
     if(previews&&/^map-mips-[0-9]+$/.test(path)&&req.method==='POST'){
         if(req.headers.origin!=='http://127.0.0.1:'+server.address().port||Number(req.headers['content-length'])!==699064)
             return res.writeHead(400).end()
@@ -267,7 +289,7 @@ const server=createServer(async(req,res)=>{
             await (await import('./desktop.mjs')).askInstallationValue():null
         if(joining)progress('Checking server directory')
         const canvas=view.transferControlToOffscreen()
-        w.postMessage({canvas,engineModule,installationValue,coreSeed:${coreSeed},coreSystemParameters:${process.argv.includes('--core-system-parameters')},entryDiagnostics:${process.argv.includes('--entry-diagnostics')},mapTest:${!!mapTest},missingPreviews:${JSON.stringify(previews?.missing||[])},desktop:${interactive},room:localRoom||visitor||joining,netTrace:${process.argv.includes('--net-trace')},useEffects:${!!effects},prefetch:${process.env.BF2_PREFETCH!=='0'},threadedGPU:${threadedGPU},play:${interactive},benchmark:${benchmark},profileClock:${profileClock},sampleWorker:${sampleWorker},splitLoading:${process.argv.includes('--split-loading')},profileCPU:${process.argv.includes('--profile-cpu')},profileTime:${costProfile||process.argv.includes('--profile-time')},costProfile:${costProfile},sceneCapture:${sceneCapture},continueAfterCapture:${spawnTest},audioEnabled:${offlineAudio||process.argv.includes('--audio')},longRun:${interactive||control},control:${control},oman:${process.argv.includes('--oman')},beforeReload:${reloadTest}&&!previous,account:${!!omanTest||process.argv.includes('--account')},frameLimit:${frameLimit},d3dx:${process.env.BF2_D3DX==='1'},replayMode:${replay},smoke:${process.argv.includes('--gpu-test')}},installationValue?[canvas,installationValue.buffer]:[canvas])
+        w.postMessage({canvas,packed:${!!packedRoot},tracePages:${process.argv.includes('--trace-pages')},engineModule,installationValue,coreSeed:${coreSeed},coreSystemParameters:${process.argv.includes('--core-system-parameters')},entryDiagnostics:${process.argv.includes('--entry-diagnostics')},mapTest:${!!mapTest},missingPreviews:${JSON.stringify(previews?.missing||[])},desktop:${interactive},room:localRoom||visitor||joining,netTrace:${process.argv.includes('--net-trace')},useEffects:${!!effects},prefetch:${process.env.BF2_PREFETCH!=='0'},threadedGPU:${threadedGPU},play:${interactive},benchmark:${benchmark},profileClock:${profileClock},sampleWorker:${sampleWorker},splitLoading:${process.argv.includes('--split-loading')},profileCPU:${process.argv.includes('--profile-cpu')},profileTime:${costProfile||process.argv.includes('--profile-time')},costProfile:${costProfile},sceneCapture:${sceneCapture},continueAfterCapture:${spawnTest},audioEnabled:${offlineAudio||process.argv.includes('--audio')},longRun:${interactive||control},control:${control},oman:${process.argv.includes('--oman')},beforeReload:${reloadTest}&&!previous,account:${!!omanTest||process.argv.includes('--account')},frameLimit:${frameLimit},d3dx:${process.env.BF2_D3DX==='1'},replayMode:${replay},smoke:${process.argv.includes('--gpu-test')}},installationValue?[canvas,installationValue.buffer]:[canvas])
         const targets=previous?${JSON.stringify(afterClicks)}:${JSON.stringify(clicks)}
         const script=(${menuInput.toString()})(view,targets)
         function frame(data){
@@ -346,6 +368,7 @@ const server=createServer(async(req,res)=>{
             view.addEventListener('contextmenu',e=>e.preventDefault())
         }
         w.onmessage=({data})=>{
+            if(data.progress)return
             if(data.engineModule){engineModule=data.engineModule;return}
             if(data.joinStage)return progress(data.joinStage)
             if(data.registrationRead){
@@ -408,6 +431,13 @@ const server=createServer(async(req,res)=>{
         if(omanTest){
             result.navigation=omanTest.history
             result.samples=samples
+            if(dalian){
+                const at=state=>samples.find(s=>s.frame===omanTest.history.find(e=>e.state===state)?.number)
+                const from=at('selection'),to=at('loading')
+                if(!from||!to)result.error||='Dalian Plant 16 did not reach Join Game'
+                else result.dalian={packed:!!packedRoot,rangeDelayMs:packedRoot?rangeDelay:0,ms:to.elapsedMs-from.elapsedMs,readMs:to.readMs-from.readMs,
+                    reads:to.reads-from.reads,bytes:to.bytes-from.bytes}
+            }
         }
         if(mapTest){
             result.mapFrames=samples

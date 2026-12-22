@@ -290,7 +290,17 @@ export function audio({guest,view,get,put,str,text,send,resetMixer,now=()=>perfo
         }
         return 0
     }
-    return {invoke,stats,get active(){return device.active}}
+    function snapshot(){
+        return {serial,error,distanceModel,doppler,buffers,sources,strings,listener,stats}
+    }
+    function restore(state){
+        if(device.open()!==1||device.create(1)!==2||!device.select(2))throw Error('audio device')
+        ;({serial,error,distanceModel,doppler}=state)
+        for(const [key,map] of Object.entries({buffers,sources,strings,listener}))
+            for(const [id,value] of state[key])map.set(id,value)
+        Object.assign(stats,state.stats)
+    }
+    return {invoke,stats,snapshot,restore,get active(){return device.active}}
 }
 
 // Runs on the page. The trusted input handler owns context creation/resume.

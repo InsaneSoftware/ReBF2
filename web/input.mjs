@@ -164,7 +164,8 @@ export function directInput({object,objects,guest,put,get,alloc,release,callback
         })
         put(out,ptr);return 0
     }
-    return {create,stats,receive(e){
+    function useMemory(memory){({guest,get,alloc,release}=memory)}
+    return {create,stats,useMemory,receive(e){
         if(e.type==='blur')focused=false
         if(e.type==='focus')focused=true
         for(const listener of listeners)listener(e)

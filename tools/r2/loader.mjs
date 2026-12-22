@@ -74,7 +74,9 @@ async function start(){
     const visitor=await local?.resume()
     const audioOut=output()
     const canvas=view.transferControlToOffscreen()
-    w.postMessage({canvas,room:visitor||joining,threadedGPU:true,play:true,account:true,
+    const skipResume=sessionStorage.getItem('bf2-skip-resume')==='1'
+    sessionStorage.removeItem('bf2-skip-resume')
+    w.postMessage({canvas,skipResume,room:visitor||joining,threadedGPU:true,play:true,account:true,
         useEffects:true,longRun:true,audioEnabled:true,d3dx:true,packed:true},visitor?[canvas,visitor.port]:[canvas])
     function done(data){
         setRelative?.(false)
@@ -127,6 +129,11 @@ async function start(){
         view.addEventListener('contextmenu',e=>e.preventDefault())
     }
     w.onmessage=({data})=>{
+        if(data.retryCold){
+            sessionStorage.setItem('bf2-skip-resume','1')
+            location.reload()
+            return
+        }
         if(data.progress){progress(data.progress);return}
         if(joining&&data.error)return returnToList(data.error)
         if(data.shaderWrites){
@@ -139,10 +146,12 @@ async function start(){
         else if('relative' in data)setRelative?.(data.relative)
         else if(data.sound)audioOut.receive(data.sound)
         else if(data.inputReady){
+            performance.mark('bf2-input-ready')
             connectInput()
             state.textContent='Preparing the first frame…'
         }
         else if(data.frame){
+            if(data.restored)performance.mark('bf2-menu-restored')
             performance.mark('bf2-first-frame')
             launch.hidden=true
             view.focus()

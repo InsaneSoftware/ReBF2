@@ -36,6 +36,9 @@ const startup=[{path:'mods/bf2/Objects_server.zip',size:3*page+16},
     {path:'mods/bf2/Shaders_client.zip',size:3200},{path:'settings/example.con',size:8},
     {path:'mod/missing.zip',size:100}]
 assert.deepEqual(startupRanges(startup),[[0,2*page,page],[0,3*page,16],[1,0,3200],[2,0,8]])
+const english={path:'mods/bf2/Localization/English/English.utxt',size:452972}
+assert.deepEqual(startupRanges([english,{...english,size:524289},
+    {...english,path:'mods/bf2/Localization/French/French.utxt'}]),[[0,0,english.size]])
 const seed=new Uint8Array(page+16+3200+8)
 seed[page-1]=5;seed[page]=7;seed[page+16+98]=9
 const seeded=assetReader(startup,()=>{throw Error('cache miss')},undefined,seed)

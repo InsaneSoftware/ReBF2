@@ -15,7 +15,9 @@ export function codec(bytes,{guest,get,put}){
         if(p+n>guest.length)throw Error('zlib range')
         heap.set(guest.subarray(p,p+n),input)
     }
-    return function call(name,arg){
+    call.busy=()=>streams.size!==0
+    return call
+    function call(name,arg){
         const a=arg(0),b=name.endsWith('End')?0:arg(1)
         const c=name==='crc32'||name==='adler32'||name==='deflateInit2_'?arg(2):0
         if(name==='crc32'||name==='adler32'){

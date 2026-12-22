@@ -4377,6 +4377,8 @@ function allocationSizes(){
             if(!(a&15)&&page?.[slot])page[slot]=0
             else large.delete(a)
         },
+        snapshot(){return {pages,large}},
+        restore(state){Object.assign(pages,state.pages);for(const [p,n] of state.large)large.set(p,n)},
         clear(){pages.length=0;large.clear()}
     }
 }
@@ -4785,7 +4787,7 @@ export async function load(read,assets,options={}){
     const processToken=coreProcessToken(handles,kernelState.next,view,str,kernelState.setLastError)
     const gdi=coreGdi(guest,handles,kernelState.next,alloc,release)
     for(let i=0;i<128;i++)view.setUint16(ctype+i*2,(i>=65&&i<=90?1:0)|(i>=97&&i<=122?2:0)|(i>=48&&i<=57?4:0)|(i===32||i>=9&&i<=13?8:0)|(i<32||i===127?32:0)|(i===32?64:0)|(/[0-9A-Fa-f]/.test(String.fromCharCode(i))?128:0)|(/[!-/:-@[-`{-~]/.test(String.fromCharCode(i))?16:0),true)
-    // Node-only diagnostic checkpoint at the first root factory call. No Wasm
+    // Diagnostic factory checkpoint or offline menu startup cache. No Wasm
     // code, function table or host pointers are restored from the snapshot.
     const cpuBytes=new Uint8Array(w.memory.buffer,w.regs(),w.cpu_bytes())
     w.enter(0,0)
@@ -4810,13 +4812,26 @@ export async function load(read,assets,options={}){
     let restoredSteps=0
     function saveRoot(){
         if(attaching.length)throw Error('busy loader')
-        options.save({cpu:cpuBytes,guest,profiles:fs.saveProfiles(),collections,
+        // Copy only nonzero 64 KiB pages. The remaining reserved memory
+        // belongs to the fresh instance and is cleared on restore.
+        const pages=[]
+        if(tape){
+            const words=new Uint32Array(guest.buffer,guest.byteOffset,guest.length/4)
+            for(let i=0;i<words.length;i+=16384){
+                for(let j=i;j<i+16384;j++)if(words[j]){
+                    pages.push([i*4,guest.slice(i*4,i*4+65536)])
+                    break
+                }
+            }
+        }
+        return (options.save||options.snapshot.save)({cpu:cpuBytes.slice(),guest:tape?null:guest,
+            ...(tape?{pages,audio:sound?.snapshot(),log:tape.stop(),sizes:live.snapshot()}:{}),profiles:fs.saveProfiles(),collections:tape?{...collections,live:[]}:collections,
             root:{paths:{...paths},priorityClass:kernelHandles.priority(0xffffffff),
                 threadPriority:kernelHandles.threadPriority(0xfffffffe),binkError,binkMessage,dynamicExports,exceptionFilter:seh.snapshot(),crtGlobals:true,crtHuge:true,crtObjects:true,hapticData:true,west,importCount:imports.size,steps:w.count()+restoredSteps,moduleEvents,
                 references,unloadedImages,profileAccess:fs.profileAccess},
             counters:[pool.top,focus,cursor,cursorCount,seed,active,kernelState.serial,cursorHideRequested],callbacks,records,trace:recent(),calls})
     }
-    function resume(state){
+    async function resume(state){
         if(!state.collections.tlsSlots)throw Error('Recreate the diagnostic checkpoint with BF2_CHECKPOINT=save')
         if(state.root){
             const root=state.root
@@ -4825,6 +4840,12 @@ export async function load(read,assets,options={}){
             binkError=root.binkError??binkError
             binkMessage=root.binkMessage??0
             for(const [sym,pc] of root.dynamicExports)bindPsapi(sym,pc)
+            if(state.log){
+                for(const [key,value] of state.collections.handles)handles.set(key,value)
+                if(state.audio)sound.restore(state.audio)
+                await tape.restore(state.log,options.gpu)
+                tape=null
+            }
             if(imports.size!==root.importCount)throw Error('checkpoint import table mismatch')
             for(const [name,count] of root.references)references.set(name,count)
             for(const [name,image] of root.unloadedImages)unloadedImages.set(name,image)
@@ -4832,7 +4853,13 @@ export async function load(read,assets,options={}){
             moduleEvents.push(...root.moduleEvents)
             restoredSteps=root.steps
         }
-        guest.set(state.guest);cpuBytes.set(state.cpu)
+        if(state.pages){
+            guest.fill(0)
+            for(const [offset,data] of state.pages)guest.set(data,offset)
+            state.pages=null
+            state.log=null
+        }else guest.set(state.guest)
+        cpuBytes.set(state.cpu)
         seh.restore(state.root?.exceptionFilter)
         if(!state.root?.crtObjects)exceptions.initialize()
         if(!state.root?.hapticData){
@@ -4856,7 +4883,7 @@ export async function load(read,assets,options={}){
                 if(dll.toLowerCase()==='msvcr71.dll'&&Object.hasOwn(globals.slots,s))
                     put(m.base+off,globals.slots[s])
         }
-        if(imports.get(r[8])?.[1]!=='Direct3DCreate9')throw Error('checkpoint mismatch')
+        if(imports.get(r[8])?.[1] !== (state.sizes?'CreateThread':'Direct3DCreate9'))throw Error('checkpoint mismatch')
         for(const [name,target] of Object.entries(collections)){
             target.clear()
             if((name==='desktopParameters'||name==='voiceObjects'||name==='retired'||name==='clipboard'||name==='userKeys')&&!state.collections[name])continue // older checkpoints
@@ -4865,6 +4892,7 @@ export async function load(read,assets,options={}){
                 else target.add(item)
             }
         }
+        if(state.sizes)live.restore(state.sizes)
         pool.reindex()
         ;[pool.top,focus,cursor,cursorCount,seed,active,kernelState.serial,cursorHideRequested=false]=state.counters
         indexLibraryHandles()
@@ -4896,7 +4924,8 @@ export async function load(read,assets,options={}){
     }
     const bindQueued=allowFast&&w.fast_graphics?.()?
         (pc,key,n)=>{if(n>=1&&n<=7)bindFast(pc,key,40+n)}:undefined
-    const video=graphics({imports,bindQueued,alloc,get,put,view,guest,handles,wideStr,release,gpu:options.gpu,recordShader:(event,blob)=>sources.push([event,blob])})
+    const recording=options.snapshot?(await import('./startup_snapshot.mjs')).journal({guest,get,alloc,release,wideStr,view}):null
+    const video=graphics({imports,bindQueued,alloc,get,put,view,guest,handles,wideStr,release,...recording?.wrapped,gpu:options.gpu,recordShader:(event,blob)=>sources.push([event,blob])})
     const recordings=new Set()
     const avi=coreAvi({guest,view,get,put,str,video,release,limit:16777216,
         open(name){
@@ -4916,7 +4945,8 @@ export async function load(read,assets,options={}){
     })
     const events=messages(),translated=new Map()
     const rebind=bindingPoll()
-    const input=directInput({onPoll:options.frame?rebind.poll:null,now:()=>performance.now()-start,object:video.object,objects:video.objects,guest,put,get,alloc,release,callback})
+    const input=directInput({onPoll:options.frame?rebind.poll:null,now:()=>performance.now()-start,object:video.object,objects:video.objects,guest,put,get,alloc,release,callback,...recording?.wrapped})
+    let tape=recording?.attach(video,input)
     const continuations=[],effects=[],sources=[]
     const cppSlots=new Map()
     for(const mod of Object.values(modules))for(const [off,dll,name] of mod.imports){
@@ -6869,6 +6899,18 @@ export async function load(read,assets,options={}){
                 }
                 if(globalThis.BF2_TRACE && w.count()>=checkpoint){console.error(w.count(),hex(w.last()),recent().at(-1),[...fs.used].at(-1));checkpoint+=1000000}
                 if(status===1){
+                    // Last single-threaded boundary before the menu. Never
+                    // restore a partially decoded stream or a running thread.
+                    if(tape&&imports.get(r[8])?.[1]==='CreateThread'){
+                        try{
+                            if(threads.count===1&&!attaching.length&&!continuations.length&&
+                               !options.codec?.busy()&&sound?.active&&!sound.stats.uploads&&
+                               video.events.some(e=>e.op==='DeviceCreated')&&
+                               video.events.some(e=>e.op==='MediaUnavailable'&&e.path.toLowerCase().endsWith('menu.bik'))){
+                                saveRoot()
+                            }
+                        }finally{tape.stop();tape=null}
+                    }
                     // Threaded responses are published individually. Keep
                     // the original full drain for non-threaded rendering.
                     if(r[8]===video.queryPC&&options.gpu?.inFlight){

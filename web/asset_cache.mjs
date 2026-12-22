@@ -1,11 +1,15 @@
-import {groups} from './archive_pages.mjs'
+import {groups,dalianGroups} from './archive_pages.mjs'
 
-const groupIndex=new Map()
-for(const [path,size,batches] of groups){
-    const pages=new Map()
-    for(const batch of batches)for(const p of batch)pages.set(p,batch)
-    groupIndex.set(path,{size,pages})
+function indexGroups(rows){
+    const index=new Map()
+    for(const [path,size,batches] of rows){
+        const pages=new Map()
+        for(const batch of batches)for(const p of batch)pages.set(p,batch)
+        index.set(path,{size,pages,batches})
+    }
+    return index
 }
+const groupIndex=indexGroups(groups),dalianIndex=indexGroups(dalianGroups)
 
 // Adjacent 256 KiB pages first touched within 24 page visits in each
 // of three loading traces. These only widen demand reads. Never infer
@@ -51,12 +55,20 @@ runs('objects',641042098,[
 
 // Read-only installation files only. Profiles remain in the mutable VFS.
 // Cache exact byte ranges across reopens and coalesce nearby small ZIP reads.
-export function assetReader(list,read,limit=128*1024*1024,seed,readPages){
+export function assetReader(list,read,limit=128*1024*1024,seed,readPages,visited){
     const fetched=new Set()
-    const grouped=list.map(file=>{
-        const hint=groupIndex.get(file.path.toLowerCase())
-        return hint?.size===file.size?hint.pages:null
+    // Shared archives have different access orders on each level. Switch
+    // only when BF2 opens a level archive, never on a menu preview.
+    const levels=[],standard=[],dalian=[]
+    list.forEach(({path,size},i)=>{
+        const name=path.toLowerCase()
+        const level=/^mods\/bf2\/levels\/([^/]+)\/(?:server|client)\.zip$/.exec(name)
+        const normal=groupIndex.get(name),special=dalianIndex.get(name)
+        if(level)levels[i]=level[1]==='dalian_plant'&&special?.size===size?dalian:standard
+        if(normal?.size===size)standard[i]=normal
+        if(special?.size===size)dalian[i]=special
     })
+    let grouped=standard
     const cache=new Map()
     const nearby=list.map(file=>{
         const hint=neighbors.get(file.path.toLowerCase())
@@ -171,6 +183,9 @@ export function assetReader(list,read,limit=128*1024*1024,seed,readPages){
                 stream.base=base
             }
         }
+        // Trace actual first touches, excluding speculative read-ahead.
+        if(visited&&chunked&&!visited.has(key))visited.set(key,[i,base,size])
+        if(levels[i])grouped=levels[i]
         const pinned=shared.get(key)
         if(pinned)return pinned.subarray(start-base,start-base+n)
         let block=cache.get(key)
@@ -180,7 +195,7 @@ export function assetReader(list,read,limit=128*1024*1024,seed,readPages){
         }else{
             // Request only missing pages. If a server has no batch endpoint,
             // disable this option and retry the original single-range path.
-            const group=readPages&&stream&&size===page&&grouped[i]?.get(base/page)
+            const group=readPages&&stream&&size===page&&grouped[i]?.pages.get(base/page)
             // After eviction, revisit just the demanded page. Replaying an
             // entire group for one late reference can evict the next batch.
             const revisit=group&&fetched.has(group)
@@ -193,7 +208,7 @@ export function assetReader(list,read,limit=128*1024*1024,seed,readPages){
                 }
                 if(pages.length>1){
                     let batch
-                    try{batch=readPages(i,pages)}catch{}
+                    try{batch=readPages(i,pages,grouped[i].batches)}catch{}
                     if(batch instanceof Uint8Array&&batch.length===pages.length*page){
                         fetched.add(group)
                         // Own each page separately. Insert the demand page last.
@@ -217,7 +232,7 @@ export function assetReader(list,read,limit=128*1024*1024,seed,readPages){
                 }
             }
             let first=base
-            const span=!revisit&&stream&&nearby[i]?.get(base/page)
+            const span=grouped===standard&&!revisit&&stream&&nearby[i]?.get(base/page)
             if(span){
                 const max=Math.min(limit,8*page)
                 const missing=p=>!cache.has(i+':'+p+':'+page)&&!shared.has(i+':'+p+':'+page)
@@ -266,7 +281,10 @@ export function startupRanges(list){
     }
     list.forEach(({path,size},i)=>{
         const name=/^mods\/bf2\/([^/]+)\.zip$/i.exec(path)?.[1].toLowerCase()
-        if((name&&size<=262144)||(/\.(con|desc)$/i.test(path)&&size<=65536)){
+        // The default English menu reads these whole files before Present.
+        if(/^mods\/bf2\/localization\/english\/[^/]+\.utxt$/i.test(path)&&size<=524288){
+            add(i,0,size)
+        }else if((name&&size<=262144)||(/\.(con|desc)$/i.test(path)&&size<=65536)){
             add(i,0,size)
         }else if(name){
             for(const [first,last] of hints.get(name)??[]){

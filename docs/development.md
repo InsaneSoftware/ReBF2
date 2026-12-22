@@ -223,6 +223,22 @@ BF2_D3DX=1 BF2_WASM_MODE=eager node tools/browser.mjs --account --map-test >buil
 node tools/check_map_previews.mjs build/map-before.json build/map-after.json
 ~~~
 
+### Dalian Plant 16 加载基准
+
+用英文 800×600 离线配置，测试会确认第一行的地图预览，点击 Start Singleplayer 后等到 Join Game 画面通过 SHA-256 校验。每 15 帧读取一次画面，结果包含采样误差。计时从点击开始到界面就绪，见输出的 `dalian.ms`。其中 `readMs` 是同步资源读取和预取等待时间，`bytes` 只统计同步读取的字节数。此命令使用本地安装资源。
+
+~~~sh
+BF2_D3DX=1 BF2_WASM_MODE=eager BF2_FRAMES=0 BF2_EFFECT_CACHE=1 node tools/browser.mjs --audio --dalian-test >build/dalian.json
+~~~
+
+测试网页分块加载时，先准备含 `bf2.assets`、`bf2.assets.json` 和 `site/client` 的导出目录。以下命令在新 Chrome 用户目录运行，每次资源 Range 响应前额外等待 65 ms，不限带宽。结果中的读取次数和字节数只统计游戏线程同步请求，后台预取和实际 HTTP 传输量需另计。
+
+~~~sh
+BF2_D3DX=1 BF2_FRAMES=0 BF2_EFFECT_CACHE=1 BF2_PACK_ROOT=build/r2 BF2_RANGE_DELAY_MS=65 node tools/browser.mjs --audio --dalian-test >build/dalian-packed.json
+~~~
+
+比较时保持浏览器、硬件、资源、着色器缓存状态和编译参数一致，另用 `BF2_WEB_ROOT` 指定对照构建。生成预取数据时加 `--trace-pages`，将三次独立测试的 JSON 交给 `node tools/archive_hints.mjs --dalian`，用结果更新 `web/archive_pages.mjs` 的 `dalianGroups`。仅记录各归档首次按需访问的页号和范围。可用 `node tests/dalian_pages.mjs` 检查分组、切图和版本不匹配时的回退。
+
 ### 性能验收
 
 保持 BF2 1.5 默认的 `game.lockFps 100`。从浏览器启动到真实首帧须小于 20 秒，

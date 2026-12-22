@@ -21,11 +21,13 @@ async function range(start,end){
     if(bytes.length!==end-start)throw Error('short asset response')
     return bytes
 }
+async function cacheDirectory(){
+    try{
+        const root=await navigator.storage.getDirectory()
+        return await root.getDirectoryHandle('bf2-'+meta.hash,{create:true})
+    }catch{/* Ephemeral browser session. */}
+}
 let dir
-try{
-    const root=await navigator.storage.getDirectory()
-    dir=await root.getDirectoryHandle('bf2-'+meta.hash,{create:true})
-}catch{/* Ephemeral browser session. */}
 let cachedBytes=0,readyBytes=0,totalBytes=0
 function verified(bytes,local){
     if(local)cachedBytes+=bytes
@@ -33,7 +35,7 @@ function verified(bytes,local){
     if(totalBytes)postMessage({progress:{part:'assets',loaded:readyBytes,total:totalBytes,
         cached:cachedBytes,done:readyBytes===totalBytes}})
 }
-async function cached(name,a,b,decode){
+async function local(name,a,b,decode){
     if(dir)try{
         const file=await (await dir.getFileHandle(name)).getFile()
         if(file.size===b-a){
@@ -42,9 +44,15 @@ async function cached(name,a,b,decode){
             return value
         }
     }catch{/* Absent or corrupt. */}
+}
+async function cached(name,a,b,decode,first){
+    if(!first){
+        const hit=await local(name,a,b,decode)
+        if(hit)return hit
+    }
     for(let attempt=0;;attempt++){
         try{
-            const data=await range(a,b)
+            const data=await (first&&!attempt?first():range(a,b))
             const value=await decode(data)
             if(name==='index'||totalBytes)verified(b-a,false)
             if(dir)try{
@@ -55,9 +63,12 @@ async function cached(name,a,b,decode){
         }catch(e){if(attempt)throw e}
     }
 }
-const [index,z]=await Promise.all([cached('index',meta.offset,meta.size,async data=>{
-    if(await sha(data)!==meta.indexHash)throw Error('index checksum')
-    return validate(JSON.parse(new TextDecoder().decode(data)),meta.offset)
+const [index,z]=await Promise.all([cacheDirectory().then(directory=>{
+    dir=directory
+    return cached('index',meta.offset,meta.size,async data=>{
+        if(await sha(data)!==meta.indexHash)throw Error('index checksum')
+        return validate(JSON.parse(new TextDecoder().decode(data)),meta.offset)
+    })
 }),decoder({locateFile:moduleURL})])
 const {files,blocks}=index
 const src=z._malloc(page),dst=z._malloc(page)
@@ -158,6 +169,38 @@ for(const [i,base,size] of ranges){
 totalBytes=meta.size-meta.offset
 for(const g of needed)totalBytes+=g.b-g.a
 verified(0,false)
+// Look up the original OPFS groups first, then merge adjacent misses
+// into bounded HTTP ranges. Keep checksums, retries and disk keys per
+// group so upgrading does not invalidate existing installations.
+const cold=[]
+await Promise.all([...needed].map(async g=>{
+    const hit=await local('g'+g.first,g.a,g.b,data=>unpack(g,data))
+    if(hit)lru.set(g,hit)
+    else cold.push(g)
+}))
+const batches=[]
+for(const g of cold.sort((a,b)=>a.a-b.a)){
+    let batch=batches.at(-1)
+    if(!batch||batch.end!==g.a||g.b-batch.start>6*1024*1024){
+        batch={start:g.a,groups:[]}
+        batches.push(batch)
+    }
+    batch.end=g.b
+    batch.groups.push(g)
+}
+async function download(){
+    while(batches.length){
+        const {start,end,groups}=batches.shift()
+        const body=range(start,end)
+        await Promise.all(groups.map(async g=>{
+            const value=await cached('g'+g.first,g.a,g.b,data=>unpack(g,data),
+                async ()=>(await body).slice(g.a-start,g.b-start))
+            lru.set(g,value)
+        }))
+    }
+}
+await Promise.all(Array.from({length:Math.min(6,batches.length)},download))
 const seed=await bundle(ranges)
+while(lru.size>32)lru.delete(lru.keys().next().value)
 totalBytes=0
-postMessage({list:files.map(({path,size})=>({path,size})),seed},[seed.buffer])
+postMessage({hash:meta.hash,list:files.map(({path,size})=>({path,size})),seed},[seed.buffer])

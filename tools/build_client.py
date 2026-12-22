@@ -121,7 +121,10 @@ with tempfile.TemporaryDirectory(dir=out) as tmp:
     # Explicit layouts still undergo source and graph validation.
     if chained and not args.layout and not args.no_layout:
         digest = sha256((src/'manifest.json').read_bytes()).hexdigest()
-        if digest == 'a212e53954e350181cb52906a9ecc8ef9429e8effaad27d730c596f100dd939b':
+        if digest in {
+            'a212e53954e350181cb52906a9ecc8ef9429e8effaad27d730c596f100dd939b',
+            '8fc380392143c93b68c8f42aae70006c83a7dd080b5dc8a31aa46b785c4f6aea',
+        }:
             args.layout = root/'tools/hot_groups.json'
             jobs[0][1].append('-DBF2_TOKEN_BATCH=1')
     if args.entry_hints and not args.layout:

@@ -1,24 +1,37 @@
 import {buildId,engineSize,moduleURL} from './build.mjs'
-export {moduleURL}
+export {moduleURL,buildId}
 // Fetch exposes decompressed bytes. The HTTP Content-Length is Brotli size.
-// Pass chunks straight to compileStreaming without cloning the 237 MiB body.
-export function trackEngine(response,total=engineSize,emit=progress=>postMessage({progress})){
+// Keep the original network Response (including its URL) for the browser's
+// Wasm code cache. Drain the progress branch immediately, without buffering
+// an arrayBuffer or passing a synthetic Response to compileStreaming.
+export async function compileEngine(response,total=engineSize,emit=progress=>postMessage({progress})){
     let loaded=0,last=-Infinity
     const report=done=>emit({part:'engine',loaded,total,done})
     report(false)
-    const body=response.body.pipeThrough(new TransformStream({
-        transform(chunk,controller){
-            loaded+=chunk.byteLength
+    const streaming=response.headers.get('content-type')?.split(';')[0]==='application/wasm'
+    if(!streaming){
+        const bytes=await response.arrayBuffer()
+        loaded=bytes.byteLength
+        check()
+        return WebAssembly.compile(bytes)
+    }
+    function check(){
+        if(loaded!==total)throw Error('Unexpected engine size. Reload to get the latest client.')
+        report(true)
+    }
+    const reader=response.clone().body.getReader()
+    async function progress(){
+        for(;;){
+            const {value,done}=await reader.read()
+            if(done)break
+            loaded+=value.byteLength
             const now=performance.now()
             if(now-last>=100){last=now;report(false)}
-            controller.enqueue(chunk)
-        },
-        flush(){
-            if(loaded!==total)throw Error('Unexpected engine size. Reload to get the latest client.')
-            report(true)
         }
-    }))
-    return new Response(body,{headers:{'Content-Type':'application/wasm'}})
+        check()
+    }
+    const [module]=await Promise.all([WebAssembly.compileStreaming(response),progress()])
+    return module
 }
 
 export function openPack(){
@@ -77,14 +90,14 @@ export async function derived(path,options){
 
 export async function previews(pack){
     const missing=[],loaded=new Map()
-    for(const [i,f] of pack.list.entries()){
-        if(!/\/info\/sp1_16_menumap\.png$/i.test(f.path)||f.size!==524416)continue
+    await Promise.all(pack.list.map(async (f,i)=>{
+        if(!/\/info\/sp1_16_menumap\.png$/i.test(f.path)||f.size!==524416)return
         try{
             const data=new Uint8Array(await (await derived('./preview-'+i)).arrayBuffer())
-            if(data.length===699192){loaded.set(i,data);f.size=data.length;continue}
+            if(data.length===699192){loaded.set(i,data);f.size=data.length;return}
         }catch{}
         missing.push(i)
-    }
+    }))
     return {missing,loaded,async save(i,chain){
         const bytes=await pack.asyncRead([[i,0,524416]])
         if(chain.length!==699064||!bytes.subarray(128).every((v,k)=>v===chain[k]))return

@@ -5,13 +5,22 @@ const selected=new Set([
     'a2eac1935cacea844fd0eaf56425f655d044182502a5f636f65d7fb5e2452a97',
     '1189e032d0e4655ae6d3fee5619990e8b3313df975aa1eef4fca19ae449a8cb2',
 ])
-export function omanControl(spawn=false,shortJoin=false){
+const dalianSelection='119d4e2ebfa1d40a9f56b24ef219a5f8e0ecafba92e1e6a474a72b2f122e1cdd'
+const dalianReady='ed233535ddfe4d915a56c5718e7fa5abe8dd451a807f6b5b249910284525fe4b'
+export function omanControl(spawn=false,shortJoin=false,dalian=false){
+    const rows=dalian?new Set([dalianSelection]):selected
+    const ready=dalian?dalianReady:'240adbaaac1147ccb4130c1a46a58c8359ac8569e6526c726fcbff8f623e6bec'
     let state='menu'
     const history=[]
     function next(pixels,number){
         if(state==='done'||pixels.length!==800*600*4)return []
         if(state==='loading'){
-            if(createHash('sha256').update(pixels).digest('hex')!=='240adbaaac1147ccb4130c1a46a58c8359ac8569e6526c726fcbff8f623e6bec')return []
+            if(createHash('sha256').update(pixels).digest('hex')!==ready)return []
+            if(dalian){
+                history.push({state,number,hash:ready})
+                state='done'
+                return 'stop'
+            }
             // Escape can also open the menu if the key is still held
             // when play starts. Release on the next benchmark frame.
             history.push({state,number,code:'Escape'})
@@ -50,8 +59,8 @@ export function omanControl(spawn=false,shortJoin=false){
                 return click('maps',335,14)
         }else if(state==='maps'){
             const [r,,b]=rgb(150,265)
-            if(r>85&&r>b*2)return click('selection',84,343)
-        }else if(state==='selection'&&selected.has(createHash('sha256').update(pixels).digest('hex')))
+            if(r>85&&r>b*2)return click('selection',84,dalian?265:343)
+        }else if(state==='selection'&&rows.has(createHash('sha256').update(pixels).digest('hex')))
             return click('loading',726,584)
         return []
     }

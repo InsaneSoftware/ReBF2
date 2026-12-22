@@ -1212,5 +1212,6 @@ export function graphics({imports,alloc,get,put,view,guest,handles,wideStr,relea
             return to.unlock(to.level,to.face)
         }finally{release(locked)}
     }
-    return {object,objects,retain,drop,invoke,invokeQueued,create,events,get queryPC(){return queryPC},constantWrites,stateSkips,coCreate,modes,copySurface,shouldYield(){const v=poll;poll=false;return v}}
+    function useMemory(memory){({guest,view,get,alloc,release,wideStr}=memory)}
+    return {methods,useMemory,object,objects,retain,drop,invoke,invokeQueued,create,events,get queryPC(){return queryPC},constantWrites,stateSkips,coCreate,modes,copySurface,shouldYield(){const v=poll;poll=false;return v}}
 }

@@ -72,8 +72,13 @@ export function archivePrefetch(list,read,stats,create=()=>new Worker('./archive
         order.forEach((p,i)=>result.set(data.subarray(p*page,(p+1)*page),page*i))
         return result
     }
-    return (file,pages)=>{
-        const archive=archives.get(file)
+    return (file,pages,batches)=>{
+        let archive=archives.get(file)
+        if(!disabled&&batches&&batches!==archive?.batches){
+            // Never reuse in-flight buffers from the previous level.
+            archive={batches,slots:[],seen:new Set()}
+            archives.set(file,archive)
+        }
         if(archive&&!disabled){
             try{
                 const data=take(file,pages,archive)

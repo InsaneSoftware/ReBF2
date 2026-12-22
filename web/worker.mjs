@@ -9,7 +9,8 @@ import {internetTab} from './internet_tab.mjs'
 import {load} from './boot.mjs'
 import {initialize} from './gpu.mjs'
 if(typeof document!=='undefined')throw Error('Guest runtime requires a dedicated Worker')
-self.onmessage=async ({data:{canvas,room,desktop,coreSeed,coreSystemParameters,entryDiagnostics,engineModule,installationValue,packed,missingPreviews,mapTest,netTrace,threadedGPU,useEffects,prefetch=true,play,benchmark,profileClock,sampleWorker,splitLoading,profileCPU,profileTime,costProfile,sceneCapture,continueAfterCapture,smoke,replayMode,d3dx,frameLimit,account,beforeReload,oman,control,longRun,audioEnabled}})=>{
+self.onmessage=async ({data:{canvas,tracePages,room,skipResume,desktop,coreSeed,coreSystemParameters,entryDiagnostics,engineModule,installationValue,packed,missingPreviews,mapTest,netTrace,threadedGPU,useEffects,prefetch=true,play,benchmark,profileClock,sampleWorker,splitLoading,profileCPU,profileTime,costProfile,sceneCapture,continueAfterCapture,smoke,replayMode,d3dx,frameLimit,account,beforeReload,oman,control,longRun,audioEnabled}})=>{
+let recovering=false,cache
 try {
     let attachLan
     function bridgeEvent({error,firstReply}){
@@ -26,6 +27,10 @@ try {
     let seed
     const remote=packed?await import('./packed.mjs'):null
     const opening=remote?.openPack()
+    const offline=packed&&play&&!room&&account&&audioEnabled&&threadedGPU&&d3dx
+    const savedMenu=offline?import('./startup_snapshot.mjs').then(async m=>({
+        ...await m.snapshots(skipResume),sameProfiles:m.sameProfiles
+    })).catch(()=>null):null
     const moduleURL=path=>remote?remote.moduleURL(path):'./'+path
     if(!packed&&d3dx&&!smoke&&!replayMode){
         fetch('./startup-assets').then(async response=>{
@@ -42,9 +47,8 @@ try {
     async function compile(){
         if(smoke||replayMode||!WebAssembly.compileStreaming)return
         if(!entryDiagnostics&&desktop&&engineModule instanceof WebAssembly.Module)return engineModule
-        let response=await fetch(moduleURL(d3dx?'bf2fx.wasm':'bf2.wasm'))
+        const response=await fetch(moduleURL(d3dx?'bf2fx.wasm':'bf2.wasm'))
         if(!response.ok)throw Error('Wasm HTTP '+response.status)
-        if(remote)response=remote.trackEngine(response)
         if(entryDiagnostics){
             const bytes=await response.arrayBuffer()
             await fingerprint(bytes)
@@ -52,19 +56,24 @@ try {
             if(remote)postMessage({progress:{part:'compiled'}})
             return compiled
         }
-        const module=response.headers.get('content-type')?.split(';')[0]==='application/wasm'
+        const module=remote?await remote.compileEngine(response):response.headers.get('content-type')?.split(';')[0]==='application/wasm'
             ?await WebAssembly.compileStreaming(response):await WebAssembly.compile(await response.arrayBuffer())
         if(remote)postMessage({progress:{part:'compiled'}})
         startup.compileMs=performance.now()-started
         return module
     }
     let capture
-    const [gpu,compiled,pack,lan]=await Promise.all([
+    const [gpu,compiled,pack,lan,codec,previews]=await Promise.all([
         threadedGPU&&!sceneCapture&&!smoke&&!replayMode?
             import('./render_queue.mjs').then(m=>m.threaded(canvas,profile,moduleURL('vertex.wasm'))):
         initialize(canvas,sceneCapture?{record(name,data){capture?.record(name,data)}}:null),
         compile(),opening,
-        transport(room,{desktop:connect,rtc:rtcLan,legacy:async r=>(await import('./lan.mjs')).connectRoom(r)})
+        transport(room,{desktop:connect,rtc:rtcLan,legacy:async r=>(await import('./lan.mjs')).connectRoom(r)}),
+        packed&&d3dx?fetch(moduleURL('codec.wasm')).then(async r=>{
+            if(!r.ok)throw Error('codec.wasm '+r.status)
+            return new Uint8Array(await r.arrayBuffer())
+        }):null,
+        opening?.then(pack=>remote.previews(pack))
     ])
     if(room?.localId)room.seat=lan.seat
     if(desktop&&play&&compiled&&!engineModule&&!room)postMessage({engineModule:compiled})
@@ -269,6 +278,7 @@ try {
     }:frameLimit?async ex=>{
         if(ex.stats.presents<=frames.length)return false
         times.present(performance.now())
+        if(profile&&!frames.length)vm.measure("startup")
         if(ex.stats.presents!==frames.length+1)throw Error('missed presentation')
         const {pixels}=await import('./replay.mjs')
         const target=ex.backBufferTexture??ex.stats
@@ -284,7 +294,10 @@ try {
         if(ex.stats.presents===presented)return false
         presented=ex.stats.presents
         if(presented===2)warmObjects()
-        if(presented===1)postMessage({frame:{number:presented}})
+        if(presented===1){
+            postMessage({frame:{number:presented},restored:recovering})
+            recovering=false
+        }
         if(tab.pending)await tab.check(gpu,ex)
         const relative=vm.wantsPointerLock()
         if(relative!==relativeMode){
@@ -301,7 +314,6 @@ try {
     const cachedEffects=useEffects?effectCache(play?count=>postMessage({shaderWrites:count}):null,remote?.derived):null
     const store=await profiles(room?.internet?'internet-bravo':room?.localId?'lan-'+room.seat:room?.rtc?'rtc-'+room.seat:'offline')
     const list=pack?.list??await (await fetch("./index")).json()
-    const previews=pack?await remote.previews(pack):null
     if(pack){
         seed=pack.seed
         missingPreviews=previews.missing
@@ -325,7 +337,7 @@ try {
         }
         return result
     }
-    const initial=await settings()
+    const initial=packed&&play?undefined:await settings()
     startup.prefetchBytes=seed?.length||0
     // Measure only synchronous cache misses. Background prefetch does
     // not block the game and must not be charged to the loading stalls.
@@ -340,8 +352,16 @@ try {
         return new Uint8Array(req.response)
     }
     const ahead={scheduled:0,bytes:0,hits:0,served:0,waitMs:0}
+    function readPack(ranges,n){
+        if(!demand)return pack.read(ranges,n)
+        const start=performance.now(),data=pack.read(ranges,n)
+        demand.readMs+=performance.now()-start
+        demand.reads++
+        demand.bytes+=n
+        return data
+    }
     function readPages(i,pages){
-        if(pack)return pack.read(pages.map(p=>[i,p*262144,262144]),pages.length*262144)
+        if(pack)return readPack(pages.map(p=>[i,p*262144,262144]),pages.length*262144)
         const bytes=requestAsset("asset-pages-"+i+"-"+pages.join("-"),pages.length*262144)
         if(demand)demand.pageBatches=(demand.pageBatches||0)+1
         return bytes
@@ -354,14 +374,15 @@ try {
             fetch('./map-mips-'+i,{method:'POST',body}).catch(()=>{})
         })
     }
+    const visited=tracePages?new Map():null
     const read=assetReader(list,(i,start,n)=>{
         gpu.preview?.read(i)
         const preview=previews?.loaded.get(i)
         if(preview)return preview.subarray(start,start+n)
-        if(pack)return pack.read([[i,start,n]],n)
+        if(pack)return readPack([[i,start,n]],n)
         return requestAsset("asset-"+i+"-"+start+"-"+n,n)
     },
-        undefined,seed,(i,pages)=>batch(i,pages))
+        undefined,seed,(i,pages,plan)=>batch(i,pages,plan),visited)
     function warmObjects(){
         if(d3dx&&prefetch&&self.crossOriginIsolated&&batch===readPages)
             batch=archivePrefetch(list,readPages,benchmark?ahead:null,pack?.prefetch)
@@ -382,7 +403,18 @@ try {
     if(effects)startup.effects=effects.stats
     const network=netTrace?{}:undefined
     let reportedMissingPB=false
-    const runtimeOptions={gpu,lan,coreSeed,coreSystemParameters,entryDiagnostics,
+    cache=await savedMenu
+    let snapshot,root
+    if(cache){
+        const version=JSON.stringify([remote.buildId,pack.hash,navigator.language,new Date().getTimezoneOffset()])
+        // BF2 fills in default settings during the first launch. Compare
+        // against the files at the save boundary, not the empty defaults.
+        if(cache.entry?.version===version&&cache.sameProfiles(cache.entry.state?.profiles,await store.read()))
+            root=cache.entry.state
+        cache.entry=null
+        snapshot={save:state=>cache.save({version,state})}
+    }
+    const runtimeOptions={snapshot,gpu,lan,coreSeed,coreSystemParameters,entryDiagnostics,
         onRegistrationRead(){postMessage({registrationRead:true})},
         onMissingPunkBuster(){
             if(desktop&&room?.internet&&!reportedMissingPB){
@@ -394,6 +426,7 @@ try {
         internet:room?.internet,join:room?.join?room.seat:false,network,profile,compiled,clockBursts:bursts,d3dx,frame,oman,
         control,longRun,profiles:store,audio:audioEnabled?sound=>postMessage({sound}):null}
     const vm=await load(async path=>{
+        if(codec&&path==='codec.wasm')return codec
         const response=await fetch(moduleURL(path))
         if(!response.ok)throw Error(path+' '+response.status)
         const bytes=new Uint8Array(await response.arrayBuffer())
@@ -441,7 +474,13 @@ try {
     seed=undefined
     startup.readyMs=performance.now()-started
     postMessage({inputReady:true})
-    for(const n of ['msvcp71.dll','Memory.dll','dice_py.dll','BF2.exe']){
+    if(root){
+        recovering=true
+        const result=vm.resume(root)
+        root=null
+        await result
+        if(recovering)throw Error('Startup state did not reach the menu')
+    }else for(const n of ['msvcp71.dll','Memory.dll','dice_py.dll','BF2.exe']){
         if(!await vm.execute(n))break
     }
     await effects?.flush()
@@ -451,6 +490,11 @@ try {
     const saved=await settings()
     store.close()
     runtimeOptions.lan?.close()
-    postMessage({gpu:await gpu.verify(),network,profile,startup,benchResult,timing:control||frameLimit?times.report():undefined,browser:navigator.userAgent,frames,initial,saved,audioRate,calls:vm.calls,records:vm.records,imports:vm.imports,elapsed:vm.elapsed()})
-} catch(e){postMessage({error:String(e),stack:e.stack})}
+    postMessage({pages:visited?[...visited.values()]:undefined,gpu:await gpu.verify(),network,profile,startup,benchResult,timing:control||frameLimit?times.report():undefined,browser:navigator.userAgent,frames,initial,saved,audioRate,calls:vm.calls,records:vm.records,imports:vm.imports,elapsed:vm.elapsed()})
+}catch(e){
+    if(recovering){
+        await cache.clear()
+        postMessage({retryCold:true})
+    }else postMessage({error:String(e),stack:e.stack})
+}
 }
