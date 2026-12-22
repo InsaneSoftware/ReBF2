@@ -1,7 +1,9 @@
 // Only copy versioned runtime files and the three tested web modules.
-import {cpSync,copyFileSync,mkdirSync,readdirSync,readFileSync,statSync,writeFileSync} from 'node:fs'
+import {dirname} from 'node:path'
+import {constants as fsConstants,cpSync,copyFileSync,mkdirSync,readdirSync,readFileSync,statSync,writeFileSync} from 'node:fs'
 import {brotliCompressSync,constants} from 'node:zlib'
 import {createHash} from 'node:crypto'
+import {readIndex,assetPath} from './pack.mjs'
 import {scripts} from '../../web/gpu.mjs'
 const packRoot=process.env.BF2_PACK_ROOT||'build/r2'
 const root=process.argv[2]||packRoot+'/site'
@@ -24,7 +26,15 @@ for(const name of ['bf2fx','vertex','codec']){
 const decoder=process.env.ZSTD_CLIENT||'../retro-gaming-site/remaple/client'
 for(const name of ['zstd.mjs','zstd.wasm','ZSTD-LICENSE'])copyFileSync(decoder+'/'+name,client+'/'+name)
 for(const name of ['io','index','packed'])copyFileSync('tools/r2/'+name+'.mjs',client+'/'+name+'.mjs')
-copyFileSync(packRoot+'/bf2.assets.json',client+'/pack.json')
+const {meta,index}=readIndex(packRoot)
+for(const {url,size,hash} of [meta,...index.objects]){
+    const source=assetPath(packRoot,url),dest=assetPath(root,url)
+    if(statSync(source).size!==size||createHash('sha256').update(readFileSync(source)).digest('hex')!==hash)
+        throw Error('invalid asset '+url)
+    mkdirSync(dirname(dest),{recursive:true})
+    copyFileSync(source,dest,fsConstants.COPYFILE_FICLONE)
+}
+copyFileSync(packRoot+'/pack-v2.json',client+'/pack-v2.json')
 
 const build=createHash('sha256')
 for(const file of readdirSync(client,{recursive:true}).sort()){

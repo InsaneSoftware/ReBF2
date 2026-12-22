@@ -1,78 +1,127 @@
-import {openSync,closeSync,readSync,writeSync,writeFileSync,renameSync,rmSync,statSync} from 'node:fs'
+import {mkdirSync,readFileSync,writeFileSync,renameSync,openSync,readSync,closeSync} from 'node:fs'
+import {dirname} from 'node:path'
 import {createHash} from 'node:crypto'
 import {zstdCompressSync,zstdDecompressSync,constants} from 'node:zlib'
 import {pathToFileURL} from 'node:url'
 import {assets} from '../assets.mjs'
 import {startupRanges} from '../../web/asset_cache.mjs'
-import {validate,page} from './index.mjs'
+import {validate,page,checkPaths,ownership,indexURL,objectURL,manifest} from './index.mjs'
 
 const digest=data=>createHash('sha256').update(data).digest('hex')
-export function pack(catalogue,target){
+export const assetPath=(root,url)=>root+'/'+url.slice(3)
+function publish(path,data){
+    mkdirSync(dirname(path),{recursive:true})
+    const temp=path+'.'+process.pid+'.partial'
+    writeFileSync(temp,data)
+    renameSync(temp,path)
+}
+
+export function readIndex(root,client=root){
+    const meta=manifest(JSON.parse(readFileSync(client+'/pack-v2.json')))
+    const data=readFileSync(assetPath(root,meta.url))
+    if(data.length!==meta.size||digest(data)!==meta.hash)throw Error('index checksum')
+    const index=JSON.parse(data)
+    return {meta,index:validate(index,startupRanges(index.files,true))}
+}
+
+// Read back the actual objects, including all aliases and short final pages.
+function verify(catalogue,ids,root,{files,blocks,objects}){
+    const handles=[]
+    try{
+        for(const object of objects){
+            const path=assetPath(root,object.url)
+            if(digest(readFileSync(path))!==object.hash)throw Error('object checksum')
+            handles.push(openSync(path,'r'))
+        }
+        files.forEach((file,i)=>{
+            const sum=createHash('sha256')
+            file.pages.forEach((id,p)=>{
+                const [offset,length,raw,hash,object,codec]=blocks[id]
+                const data=Buffer.alloc(length)
+                if(readSync(handles[object],data,0,length,offset)!==length)throw Error('short block')
+                const bytes=codec==='raw'?data:zstdDecompressSync(data,{maxOutputLength:raw})
+                if(digest(bytes)!==hash||!bytes.equals(catalogue.read(ids[i],p*page,raw)))throw Error(file.path)
+                sum.update(bytes)
+            })
+            if(sum.digest('hex')!==file.hash)throw Error('file checksum '+file.path)
+        })
+    }finally{for(const fd of handles)closeSync(fd)}
+}
+
+export function pack(catalogue,root,limit=32*1024*1024){
+    if(!Number.isInteger(limit)||limit<page||limit>64*1024*1024)throw Error('pack limit')
+    for(const {path} of catalogue.list)
+        if(path.split('/').some(p=>p==='.'||p==='..'))throw Error('invalid path '+path)
     const files=catalogue.list.map(({path,size},id)=>({path,size,id,pages:[]}))
         .filter(f=>/^(mods\/bf2\/|python\/|hud_config\.txt$|pylib-2\.3\.4\.zip$)/i.test(f.path)
             &&!/(^|\/)(logs\/|memeedit\.ini$|\.|.*\.(log|key|bak|ini|dmp|pyc)$)/i.test(f.path))
         .sort((a,b)=>a.path<b.path?-1:a.path>b.path?1:0)
-    const blocks=[],seen=new Map()
-    let pos=16
-    const temp=target+'.partial'
-    const fd=openSync(temp,'wx+')
-    function write(data,at){
-        if(writeSync(fd,data,0,data.length,at)!==data.length)throw Error('short write')
+    checkPaths(files)
+    const ranges=startupRanges(files,true),owner=ownership(files,ranges)
+    const ids=files.map(f=>f.id),seen=new Map()
+    function read(i,p){
+        const n=Math.min(page,files[i].size-p*page)
+        const bytes=catalogue.read(ids[i],p*page,n)
+        if(bytes.length!==n)throw Error('short source read')
+        return bytes
     }
-    function read(at,length){
-        const b=Buffer.alloc(length)
-        if(readSync(fd,b,0,length,at)!==length)throw Error('short read')
-        return b
+    // First pass resolves sharing without retaining the installation in RAM.
+    files.forEach((file,i)=>{
+        delete file.id
+        const sum=createHash('sha256')
+        for(let p=0;p*page<file.size;p++){
+            const bytes=read(i,p),hash=digest(bytes),group=owner(i,p)
+            sum.update(bytes)
+            const purpose=group==='core'||group==='previews'?group:'body'
+            const key=purpose+':'+hash
+            let ref=seen.get(key)
+            if(!ref)seen.set(key,ref={i,p,group,hash})
+            else if(ref.group!==group)ref.group='shared'
+            file.pages.push(ref)
+        }
+        file.hash=sum.digest('hex')
+    })
+    const groups=new Map(),objects=[],blocks=[]
+    for(const ref of seen.values()){
+        if(!groups.has(ref.group))groups.set(ref.group,[])
+        groups.get(ref.group).push(ref)
     }
-    function add(file,p){
-        if(file.pages[p]!==undefined)return
-        const raw=catalogue.read(file.id,p*page,Math.min(page,file.size-p*page))
-        const hash=digest(raw)
-        if(!seen.has(hash)){
+    // Keep menu descriptions contiguous for one small startup Range.
+    const initial=new Set(ranges.map(([i])=>i))
+    groups.get('previews')?.sort((a,b)=>Number(initial.has(b.i))-Number(initial.has(a.i)))
+    for(const group of [...groups.keys()].sort()){
+        let chunks=[],size=0
+        function flush(){
+            if(!size)return
+            const data=Buffer.concat(chunks,size),hash=digest(data),url=objectURL(group,hash)
+            publish(assetPath(root,url),data)
+            objects.push({group,size,hash,url})
+            chunks=[];size=0
+        }
+        for(const ref of groups.get(group)){
+            const raw=read(ref.i,ref.p)
             const compressed=zstdCompressSync(raw,{params:{[constants.ZSTD_c_compressionLevel]:9}})
             const data=compressed.length<raw.length*.99?compressed:raw
-            write(data,pos)
-            seen.set(hash,blocks.length)
-            blocks.push([pos,data.length,raw.length,hash])
-            pos+=data.length
+            if(size+data.length>limit)flush()
+            ref.id=blocks.length
+            blocks.push([size,data.length,raw.length,ref.hash,objects.length,data===raw?'raw':'zstd'])
+            chunks.push(data)
+            size+=data.length
         }
-        file.pages[p]=seen.get(hash)
+        flush()
     }
-    try{
-        for(const [i,start,n] of startupRanges(files,true))
-            for(let p=Math.floor(start/page);p*page<start+n;p++)add(files[i],p)
-        for(const file of files){
-            const sum=createHash('sha256')
-            for(let p=0;p*page<file.size;p++){
-                add(file,p)
-                const [offset,len,raw,hash]=blocks[file.pages[p]]
-                const data=read(offset,len)
-                const bytes=len===raw?data:zstdDecompressSync(data,{maxOutputLength:raw})
-                if(hash!==digest(bytes)||!bytes.equals(catalogue.read(file.id,p*page,raw)))throw Error(file.path)
-                sum.update(bytes)
-            }
-            file.hash=sum.digest('hex')
-            delete file.id
-        }
-        const index=Buffer.from(JSON.stringify(validate({version:1,files,blocks},pos)))
-        const header=Buffer.alloc(16)
-        header.write('BF2P')
-        header.writeUInt32LE(1,4)
-        header.writeBigUInt64LE(BigInt(pos),8)
-        write(header,0)
-        write(index,pos)
-        const size=pos+index.length,hash=createHash('sha256')
-        for(let n=0;n<size;n+=4194304)hash.update(read(n,Math.min(4194304,size-n)))
-        const meta={size,offset:pos,indexHash:digest(index),hash:hash.digest('hex')}
-        renameSync(temp,target)
-        writeFileSync(target+'.json',JSON.stringify(meta))
-        return {meta,index:JSON.parse(index)}
-    }finally{closeSync(fd);rmSync(temp,{force:true})}
+    for(const file of files)file.pages=file.pages.map(ref=>ref.id)
+    const index=validate({version:2,files,blocks,objects},ranges)
+    verify(catalogue,ids,root,index)
+    const data=Buffer.from(JSON.stringify(index)),hash=digest(data)
+    const meta=manifest({version:2,url:indexURL(hash),size:data.length,hash})
+    publish(assetPath(root,meta.url),data)
+    publish(root+'/pack-v2.json',JSON.stringify(meta))
+    return {meta,index}
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
     const catalogue=assets()
     if(!catalogue.list.some(f=>f.path.toLowerCase()==='mods/bf2/shaders_client.zip'))throw Error('missing BF2 assets')
-    const target=(process.env.BF2_PACK_ROOT||'build/r2')+'/bf2.assets'
-    const {meta,index}=pack(catalogue,target)
-    console.log(meta,index.files.length,index.blocks.length,statSync(target).size)
+    const {meta,index}=pack(catalogue,process.env.BF2_PACK_ROOT||'build/r2')
+    console.log(meta,index.files.length,'files',index.blocks.length,'blocks',index.objects.length,'objects')
 }

@@ -1,8 +1,17 @@
 import assert from 'node:assert/strict'
 import {readFileSync,existsSync} from 'node:fs'
 import {brotliDecompressSync} from 'node:zlib'
+import {createHash} from 'node:crypto'
+import {readIndex,assetPath} from '../../tools/r2/pack.mjs'
 import {resolve,dirname} from 'node:path'
 const root=resolve(process.env.BF2_PACK_ROOT||'build/r2','site')
+const {meta,index}=readIndex(root,root+'/client')
+assert.deepEqual(meta,readIndex(dirname(root)).meta)
+for(const object of index.objects){
+    const data=readFileSync(assetPath(root,object.url))
+    assert.equal(data.length,object.size)
+    assert.equal(createHash('sha256').update(data).digest('hex'),object.hash)
+}
 const seen=new Set()
 function walk(p){
     if(seen.has(p))return

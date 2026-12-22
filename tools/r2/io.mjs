@@ -2,25 +2,28 @@
 // Only the guest Worker waits synchronously. All writes publish status last.
 import {moduleURL} from './build.mjs'
 import decoder from './zstd.mjs'
-import {validate,page,groupBlocks} from './index.mjs'
+import {validate,manifest,page,groupBlocks} from './index.mjs'
 import {startupRanges} from './asset_cache.mjs'
 
 const trace=self.name==='bf2-trace'?event=>postMessage({event:{...event,time:performance.timeOrigin+performance.now()}}):null
-const meta=await (await fetch(moduleURL('pack.json'))).json()
-const url=new URL('../assets/bf2.assets?v='+meta.hash,moduleURL('pack.json'))
+const entry=moduleURL('pack-v2.json')
+const response=await fetch(entry)
+if(!response.ok)throw Error('manifest HTTP '+response.status)
+const meta=manifest(await response.json())
 const sha=async data=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',data)),
     b=>b.toString(16).padStart(2,'0')).join('')
-async function range(start,end,attempt=0){
+async function range(object,start,end,attempt=0){
+    const url=new URL(object.url,entry)
     const then=performance.now()
-    if(!Number.isSafeInteger(start)||!Number.isSafeInteger(end)||start<0||end>meta.size||
+    if(!Number.isSafeInteger(start)||!Number.isSafeInteger(end)||start<0||end>object.size||
         end<=start||end-start>8388608)throw Error('invalid pack range')
     const response=await fetch(url,{headers:{Range:'bytes='+start+'-'+(end-1)},signal:AbortSignal.timeout(30000)})
-    if(response.status!==206||response.headers.get('content-range')!=='bytes '+start+'-'+(end-1)+'/'+meta.size){
+    if(response.status!==206||response.headers.get('content-range')!=='bytes '+start+'-'+(end-1)+'/'+object.size){
         await response.body?.cancel()
         throw Error('Expected byte range, HTTP '+response.status)
     }
     const bytes=new Uint8Array(await response.arrayBuffer())
-    trace?.({source:'network',start,bytes:bytes.length,attempt,ms:performance.now()-then})
+    trace?.({source:'network',url:object.url,start,bytes:bytes.length,attempt,ms:performance.now()-then})
     if(bytes.length!==end-start)throw Error('short asset response')
     return bytes
 }
@@ -49,14 +52,14 @@ async function local(name,a,b,decode){
         }
     }catch{/* Absent or corrupt. */}
 }
-async function cached(name,a,b,decode,first){
+async function cached(object,name,a,b,decode,first){
     if(!first){
         const hit=await local(name,a,b,decode)
         if(hit)return hit
     }
     for(let attempt=0;;attempt++){
         try{
-            const data=await (first&&!attempt?first():range(a,b,attempt))
+            const data=await (first&&!attempt?first():range(object,a,b,attempt))
             const value=await decode(data)
             if(name==='index'||totalBytes)verified(b-a,false)
             if(dir)try{
@@ -69,9 +72,10 @@ async function cached(name,a,b,decode,first){
 }
 const [index,z]=await Promise.all([cacheDirectory().then(directory=>{
     dir=directory
-    return cached('index',meta.offset,meta.size,async data=>{
-        if(await sha(data)!==meta.indexHash)throw Error('index checksum')
-        return validate(JSON.parse(new TextDecoder().decode(data)),meta.offset)
+    return cached(meta,'index',0,meta.size,async data=>{
+        if(await sha(data)!==meta.hash)throw Error('index checksum')
+        const index=JSON.parse(new TextDecoder().decode(data))
+        return validate(index,startupRanges(index.files,true))
     })
 }),decoder({locateFile:moduleURL})])
 const {files,blocks}=index
@@ -101,7 +105,7 @@ async function load(g){
     if(active>=6)await new Promise(resolve=>waiting.push(resolve))
     active++
     try{
-        const value=await cached('g'+g.first+'-'+g.last,g.a,g.b,data=>unpack(g,data))
+        const value=await cached(g.object,'g'+g.first+'-'+g.last,g.a,g.b,data=>unpack(g,data))
         if(lru.size>=32)lru.delete(lru.keys().next().value)
         lru.set(g,value)
         return value
@@ -161,7 +165,7 @@ const needed=new Set()
 for(const [i,base,size] of ranges){
     for(let p=Math.floor(base/page);p*page<base+size;p++)needed.add(groupOf[files[i].pages[p]])
 }
-totalBytes=meta.size-meta.offset
+totalBytes=meta.size
 for(const g of needed)totalBytes+=g.b-g.a
 verified(0,false)
 // Look up the original OPFS groups first, then merge adjacent misses
@@ -174,10 +178,10 @@ await Promise.all([...needed].map(async g=>{
     else cold.push(g)
 }))
 const batches=[]
-for(const g of cold.sort((a,b)=>a.a-b.a)){
+for(const g of cold.sort((a,b)=>a.first-b.first)){
     let batch=batches.at(-1)
-    if(!batch||batch.end!==g.a||g.b-batch.start>6*1024*1024){
-        batch={start:g.a,groups:[]}
+    if(!batch||batch.object!==g.object||batch.end!==g.a||g.b-batch.start>6*1024*1024){
+        batch={object:g.object,start:g.a,groups:[]}
         batches.push(batch)
     }
     batch.end=g.b
@@ -185,10 +189,10 @@ for(const g of cold.sort((a,b)=>a.a-b.a)){
 }
 async function download(){
     while(batches.length){
-        const {start,end,groups}=batches.shift()
-        const body=range(start,end)
+        const {object,start,end,groups}=batches.shift()
+        const body=range(object,start,end)
         await Promise.all(groups.map(async g=>{
-            const value=await cached('g'+g.first+'-'+g.last,g.a,g.b,data=>unpack(g,data),
+            const value=await cached(g.object,'g'+g.first+'-'+g.last,g.a,g.b,data=>unpack(g,data),
                 async ()=>(await body).slice(g.a-start,g.b-start))
             lru.set(g,value)
         }))

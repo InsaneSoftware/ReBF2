@@ -2,14 +2,14 @@
 import {createServer} from 'node:http'
 import {statSync,createReadStream} from 'node:fs'
 import {extname} from 'node:path'
-const root='build/r2/',web='/game/bf2/'
-const pack='/game/bf2/assets/bf2.assets'
+const root=(process.env.BF2_PACK_ROOT||'build/r2')+'/site/',web='/game/bf2/'
+const pack=web+'assets/v2/'
 const types={'.css':'text/css','.png':'image/png','.html':'text/html','.mjs':'text/javascript','.js':'text/javascript','.wasm':'application/wasm','.json':'application/json'}
 export const server=createServer((req,res)=>{
     const path=new URL(req.url,'http://localhost').pathname
-    const asset=path===pack
-    if(req.method!=='GET'||(!asset&&(!path.startsWith(web)||path.includes('..'))))return res.writeHead(404).end()
-    const file=root+(asset?'bf2.assets':'site/'+path.slice(web.length))
+    const asset=path.startsWith(pack)
+    if(req.method!=='GET'||!path.startsWith(web)||path.includes('..'))return res.writeHead(404).end()
+    const file=root+path.slice(web.length)
     const stat=statSync(file,{throwIfNoEntry:false})
     if(!stat?.isFile())return res.writeHead(404).end()
     if(!process.env.TEST_SW){

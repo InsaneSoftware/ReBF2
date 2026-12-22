@@ -1,19 +1,12 @@
-// Check the server's actual Range responses against the matching v1 index.
+// Check the server's actual Range responses against the matching v2 index.
 import assert from 'node:assert/strict'
-import {openSync,readSync,readFileSync,closeSync} from 'node:fs'
-import {createHash} from 'node:crypto'
-import {validate} from '../../tools/r2/index.mjs'
+import {readFileSync} from 'node:fs'
+import {readIndex} from '../../tools/r2/pack.mjs'
 const root=process.env.BF2_PACK_ROOT||'build/r2'
-const meta=JSON.parse(readFileSync(root+'/bf2.assets.json'))
-const fd=openSync(root+'/bf2.assets','r')
-const data=Buffer.alloc(meta.size-meta.offset)
-assert.equal(readSync(fd,data,0,data.length,meta.offset),data.length)
-closeSync(fd)
-assert.equal(createHash('sha256').update(data).digest('hex'),meta.indexHash)
-const {blocks,files}=validate(JSON.parse(data),meta.offset)
+const {index:{blocks,files,objects}}=readIndex(root)
 const paths=blocks.map(()=>[])
 for(const f of files)for(const id of f.pages)paths[id].push(f.path)
-const positions=new Map(blocks.map(([offset],id)=>[offset,id]))
+const positions=new Map(blocks.map(([offset,,,,obj],id)=>[objects[obj].url+':'+offset,id]))
 const run=JSON.parse(readFileSync(process.argv[2]))
 assert(!run.error,run.error)
 assert.deepEqual(run.gpu.errors,[])
@@ -24,7 +17,7 @@ const idleMs=start.elapsedMs-at('selection').elapsedMs
 assert(idleMs>=60000)
 const totals={},previews=new Set(),levels=new Set()
 const downloaded=new Set()
-for(const {file,start,bytes,phase} of transfers){
+for(const {file,start,bytes,phase,url} of transfers){
     const key=phase+' '+(file.endsWith('.wasm')?'wasm':file)
     const total=totals[key]??={requests:0,bytes:0}
     total.requests++
@@ -32,7 +25,10 @@ for(const {file,start,bytes,phase} of transfers){
     assert.notEqual(phase,'idle')
     if(file!=='assets')continue
     let end=start
-    for(let id=positions.get(start);end<start+bytes;id++){
+    for(let id=positions.get(url+':'+start);end<start+bytes;id++){
+        const object=objects[blocks[id][4]]
+        assert.equal(object.url,url)
+        if(phase!=='loading')assert(['core','previews'].includes(object.group))
         assert.equal(blocks[id][0],end)
         end+=blocks[id][1]
         downloaded.add(id)
@@ -45,7 +41,7 @@ for(const {file,start,bytes,phase} of transfers){
                 continue
             }
             assert.equal(phase,'loading',path)
-            levels.add(level[1])
+            if(object.group.startsWith('levels/'))levels.add(level[1])
         }
     }
     assert.equal(end,start+bytes)
@@ -53,7 +49,7 @@ for(const {file,start,bytes,phase} of transfers){
 assert.deepEqual(previews,new Set(['Dalian_plant','Gulf_of_Oman']))
 assert.deepEqual([...levels],['Gulf_of_Oman'])
 if(assetEvents){
-    const pairs=rows=>rows.map(r=>r.start+':'+r.bytes).sort()
+    const pairs=rows=>rows.map(r=>r.url+':'+r.start+':'+r.bytes).sort()
     assert.deepEqual(pairs(assetEvents.filter(e=>e.source==='network')),
         pairs(transfers.filter(t=>['assets','index'].includes(t.file))))
     // Count unique physical blocks so aliases and repeated reads are free.

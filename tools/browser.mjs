@@ -76,11 +76,18 @@ if(menuTest&&(!packedRoot||!process.argv.includes('--oman-test')||dalian||benchm
     throw Error('--packed-menu requires --oman-test and BF2_PACK_ROOT')
 const transfers=[]
 let phase='startup',holdUntil,selectedClicks
-function transfer(file,start,bytes){
-    if(menuTest)transfers.push({phase,file,start,bytes,ms:performance.now()-launchTime})
+function transfer(file,start,bytes,url){
+    if(menuTest)transfers.push({phase,file,start,bytes,url,ms:performance.now()-launchTime})
 }
 const webRoot=process.env.BF2_WEB_ROOT||(packedRoot?packedRoot+'/site/client':'build/web')
-const meta=packedRoot&&JSON.parse(readFileSync(packedRoot+'/bf2.assets.json'))
+let meta
+const resources=new Map()
+if(packedRoot){
+    const {readIndex}=await import('./r2/pack.mjs')
+    const {meta:entry,index}=readIndex(webRoot+'/..',webRoot)
+    meta=entry
+    for(const resource of [meta,...index.objects])resources.set(resource.url.slice(3),resource)
+}
 const rangeDelay=Number(process.env.BF2_RANGE_DELAY_MS||0)
 if(packedRoot&&(!Number.isSafeInteger(rangeDelay)||rangeDelay<0||rangeDelay>10000))throw Error('invalid range delay')
 const trace=process.env.BF2_TRACE_FILE||'build/controls/graphics.bin'
@@ -138,19 +145,20 @@ const server=createServer(async(req,res)=>{
         res.setHeader('Cross-Origin-Opener-Policy','same-origin')
         res.setHeader('Cross-Origin-Embedder-Policy','require-corp')
     }
-    if(packedRoot&&req.method==='GET'&&req.url===base+'assets/bf2.assets?v='+meta.hash){
+    const resource=packedRoot&&req.url.startsWith(base)&&resources.get(req.url.slice(base.length))
+    if(resource&&req.method==='GET'){
         const range=/^bytes=(\d+)-(\d+)$/.exec(req.headers.range)
         if(!range)return res.writeHead(416).end()
         const start=Number(range[1]),end=Number(range[2])
-        if(start>end||end>=meta.size||end-start>=8388608)return res.writeHead(416).end()
-        transfer(start===meta.offset?'index':'assets',start,end-start+1)
+        if(start>end||end>=resource.size||end-start>=8388608)return res.writeHead(416).end()
+        transfer(resource===meta?'index':'assets',start,end-start+1,resource.url)
         if(rangeDelay)await new Promise(resolve=>setTimeout(resolve,rangeDelay))
-        res.writeHead(206,{'Content-Range':'bytes '+start+'-'+end+'/'+meta.size,'Content-Length':end-start+1})
-        return createReadStream(packedRoot+'/bf2.assets',{start,end}).on('error',()=>res.destroy()).pipe(res)
+        res.writeHead(206,{'Content-Range':'bytes '+start+'-'+end+'/'+resource.size,'Content-Length':end-start+1})
+        return createReadStream(webRoot+'/'+resource.url,{start,end}).on('error',()=>res.destroy()).pipe(res)
     }
     if(!req.url.startsWith(prefix)){res.writeHead(404).end();return}
     const path=req.url.slice(prefix.length)
-    if(packedRoot&&path==='pack.json'){
+    if(packedRoot&&path==='pack-v2.json'){
         const body=JSON.stringify(meta)
         transfer(path,0,Buffer.byteLength(body))
         return res.end(body)
