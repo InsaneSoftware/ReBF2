@@ -154,3 +154,37 @@ for(const item of [{...objects,size:objects.size-1},{...objects,path:'unknown.zi
 }
 const truncatedBatch=assetReader([objects],(i,p,n)=>new Uint8Array(n-1))
 assert.throws(()=>truncatedBatch(0,page*74,1),/short/)
+
+// The online seed must be decoded with exactly the same policy as I/O.
+const menuFiles=[
+    'mods/bf2/Levels/Oman/Info/Oman.desc','mods/bf2/Levels/Oman/Info/sp1_16_menuMap.png',
+    'mods/bf2/Levels/Oman/server.zip','mods/bf2/Levels/Oman/init.con',
+    'mods/bf2/Settings/Controls.con','mods/bf2/AI/soldier.con','mods/bf2/Other.zip'
+].map(path=>({path,size:4}))
+assert.deepEqual(startupRanges(menuFiles,true),[[0,0,4],[4,0,4]])
+assert.equal(startupRanges(menuFiles).length,5)
+const onlineRead=assetReader(menuFiles,()=>{throw Error('seed miss')},page,
+    Uint8Array.of(1,2,3,4,5,6,7,8),null,null,true)
+assert.equal(onlineRead(4,0,4)[0],5)
+let starts=0
+const onDemand=assetReader([objects,menuFiles[1],menuFiles[2]],
+    (i,p,n)=>i?new Uint8Array(n):colored(i,p,n),8*page,null,null,null,true,()=>starts++)
+onDemand(1,0,4)
+onDemand(0,74*page,1)
+assert.deepEqual(batchesSeen.at(-1),[0,74,1])
+assert.equal(starts,0)
+onDemand(2,0,4)
+onDemand(2,0,4)
+assert.equal(starts,1)
+onDemand(0,73*page,1)
+assert.deepEqual(batchesSeen.at(-1),[0,67,7])
+
+const serverArchive={path:'mods/bf2/Objects_server.zip',size:51331352}
+const onlinePages=startupRanges([serverArchive,common],true)
+const onlinePage=(i,p)=>onlinePages.some(([index,base])=>i===index&&base===p*page)
+assert(onlinePage(0,156)&&onlinePage(0,158)&&!onlinePage(0,157))
+assert(onlinePage(1,552)&&onlinePage(1,566)&&!onlinePage(1,567))
+assert(!startupRanges([common]).some(([,base])=>base===552*page))
+assert.deepEqual(startupRanges([
+    'mods/bf2/Levels/Oman/Info/Oman_AI.desc','mods/bf2/GameLogicInit.con','mods/bf2/Mod.desc'
+].map(path=>({path,size:2})),true),[[2,0,2]])

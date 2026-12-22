@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import {mkdtempSync,readFileSync,rmSync} from 'node:fs'
 import {pack} from '../../tools/r2/pack.mjs'
-import {validate,page} from '../../tools/r2/index.mjs'
+import {validate,page,groupBlocks} from '../../tools/r2/index.mjs'
 const dir=mkdtempSync('build/test-pack-')
 try{
     const bytes=Buffer.alloc(page*2+37,17)
@@ -21,3 +21,10 @@ try{
         assert.throws(()=>validate(bad,meta.offset))
     }
 }finally{rmSync(dir,{recursive:true})}
+
+// Small adjacent files and incomplete ZIP tails must not bring another
+// map into the menu, even if the physical group has spare capacity.
+const files=['mods/bf2/init.con','python/game.py','mods/bf2/Levels/A/Info/map.png',
+    'mods/bf2/Levels/A/client.zip','mods/bf2/Levels/B/client.zip'].map((path,i)=>({path,pages:[i]}))
+const groups=groupBlocks({files,blocks:files.map((_,i)=>[16+i,1,1])},[[0,0,1]])
+assert.deepEqual(groups.map(g=>g.first),[0,1,2,3,4])

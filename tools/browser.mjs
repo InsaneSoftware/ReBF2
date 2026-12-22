@@ -70,7 +70,15 @@ const reloadTest=process.argv.includes('--reload')
 const profileTest=process.argv.includes('--profile-test')
 const replay=process.argv.includes('--replay')
 const catalogue=replay||profileTest?{list:[]}:assets()
-const packedRoot=dalian&&process.env.BF2_PACK_ROOT
+const menuTest=process.argv.includes('--packed-menu')
+const packedRoot=(dalian||menuTest)&&process.env.BF2_PACK_ROOT
+if(menuTest&&(!packedRoot||!process.argv.includes('--oman-test')||dalian||benchmark))
+    throw Error('--packed-menu requires --oman-test and BF2_PACK_ROOT')
+const transfers=[]
+let phase='startup',holdUntil,selectedClicks
+function transfer(file,start,bytes){
+    if(menuTest)transfers.push({phase,file,start,bytes,ms:performance.now()-launchTime})
+}
 const webRoot=process.env.BF2_WEB_ROOT||(packedRoot?packedRoot+'/site/client':'build/web')
 const meta=packedRoot&&JSON.parse(readFileSync(packedRoot+'/bf2.assets.json'))
 const rangeDelay=Number(process.env.BF2_RANGE_DELAY_MS||0)
@@ -85,7 +93,7 @@ const frameLimit=Number(process.env.BF2_FRAMES||0)
 if(!Number.isInteger(frameLimit)||frameLimit<0||frameLimit>500)throw Error('invalid capture length')
 const frames=mapTest?null:replay?mkdtempSync('build/replay-'):frameLimit||control?mkdtempSync('build/client-'):null
 import {createServer} from 'node:http'
-import {appendFileSync,readFileSync,existsSync,renameSync,createReadStream,mkdirSync,mkdtempSync,writeFileSync} from 'node:fs'
+import {statSync,appendFileSync,readFileSync,existsSync,renameSync,createReadStream,mkdirSync,mkdtempSync,writeFileSync} from 'node:fs'
 import {spawn,execFileSync} from 'node:child_process'
 import {once} from 'node:events'
 import {rmSync} from 'node:fs'
@@ -135,13 +143,19 @@ const server=createServer(async(req,res)=>{
         if(!range)return res.writeHead(416).end()
         const start=Number(range[1]),end=Number(range[2])
         if(start>end||end>=meta.size||end-start>=8388608)return res.writeHead(416).end()
+        transfer(start===meta.offset?'index':'assets',start,end-start+1)
         if(rangeDelay)await new Promise(resolve=>setTimeout(resolve,rangeDelay))
         res.writeHead(206,{'Content-Range':'bytes '+start+'-'+end+'/'+meta.size,'Content-Length':end-start+1})
         return createReadStream(packedRoot+'/bf2.assets',{start,end}).on('error',()=>res.destroy()).pipe(res)
     }
     if(!req.url.startsWith(prefix)){res.writeHead(404).end();return}
     const path=req.url.slice(prefix.length)
-    if(packedRoot&&path==='pack.json')return res.end(JSON.stringify(meta))
+    if(packedRoot&&path==='pack.json'){
+        const body=JSON.stringify(meta)
+        transfer(path,0,Buffer.byteLength(body))
+        return res.end(body)
+    }
+    if(menuTest&&/^(bf2fx|codec|vertex|zstd)\.wasm$/.test(path))transfer(path,0,statSync(webRoot+'/'+path).size)
     if(packedRoot&&/^(?:(?:build|packed|io|index|zstd)\.mjs|zstd\.wasm)$/.test(path)){
         res.setHeader('Content-Type',path.endsWith('.wasm')?'application/wasm':'text/javascript')
         return createReadStream(webRoot+'/'+path).on('error',()=>res.writeHead(404).end()).pipe(res)
@@ -438,6 +452,10 @@ const server=createServer(async(req,res)=>{
         if(omanTest){
             result.navigation=omanTest.history
             result.samples=samples
+            if(menuTest){
+                result.transfers=transfers
+                if(phase!=='joined')result.error||='Oman did not reach Join Game'
+            }
             if(dalian){
                 const at=state=>samples.find(s=>s.frame===omanTest.history.find(e=>e.state===state)?.number)
                 const from=at('selection'),to=at('loading')
@@ -544,7 +562,28 @@ const server=createServer(async(req,res)=>{
             writeFileSync(frames+'/progress.json',JSON.stringify(progress))
             const input=frames+'/input.json'
             if(!existsSync(input)){
+                if(menuTest&&phase==='idle'){
+                    if(performance.now()<holdUntil)return res.end('[]')
+                    phase='loading'
+                    samples.at(-1).startMap=true
+                    return res.end(JSON.stringify(selectedClicks))
+                }
                 const clicks=omanTest?.next(pixels,Number(req.headers['x-frame']))??[]
+                if(menuTest&&clicks.length){
+                    const event=omanTest.history.at(-1)
+                    console.error('packed-menu',event.state,progress.elapsedMs,transfers.length)
+                    if(event.state==='menu')phase='browse'
+                    if(event.state==='selection'){
+                        phase='idle'
+                        selectedClicks=clicks
+                        holdUntil=performance.now()+60000
+                        return res.end('[]')
+                    }
+                    if(event.state==='loading'){
+                        phase='joined'
+                        return res.end('"stop"')
+                    }
+                }
                 // Use the same verified transitions as check_targets. The worker
                 // is waiting for this response, so no load work escapes the window.
                 if(sampleLoading){

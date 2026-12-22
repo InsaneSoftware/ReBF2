@@ -26,7 +26,7 @@ try {
     // startup if the optional bundle is absent, slow or incomplete.
     let seed
     const remote=packed?await import('./packed.mjs'):null
-    const opening=remote?.openPack()
+    const opening=remote?.openPack(tracePages)
     const offline=packed&&play&&!room&&account&&audioEnabled&&threadedGPU&&d3dx
     const savedMenu=offline?import('./startup_snapshot.mjs').then(async m=>({
         ...await m.snapshots(skipResume),sameProfiles:m.sameProfiles
@@ -167,7 +167,7 @@ try {
         if(tab.pending)await tab.check(gpu,ex)
         times.present(performance.now())
         presented=number
-        if(number===2)warmObjects()
+        if(!packed&&number===2)warmObjects()
         if(profile&&number===1)vm.measure("startup")
         if(benchAt){
             const age=number-benchAt
@@ -293,7 +293,7 @@ try {
     }:play?async ex=>{
         if(ex.stats.presents===presented)return false
         presented=ex.stats.presents
-        if(presented===2)warmObjects()
+        if(!packed&&presented===2)warmObjects()
         if(presented===1){
             postMessage({frame:{number:presented},restored:recovering})
             recovering=false
@@ -375,25 +375,38 @@ try {
         })
     }
     const visited=tracePages?new Map():null
-    const read=assetReader(list,(i,start,n)=>{
+    const cachedRead=assetReader(list,(i,start,n)=>{
         gpu.preview?.read(i)
         const preview=previews?.loaded.get(i)
         if(preview)return preview.subarray(start,start+n)
         if(pack)return readPack([[i,start,n]],n)
         return requestAsset("asset-"+i+"-"+start+"-"+n,n)
     },
-        undefined,seed,(i,pages,plan)=>batch(i,pages,plan),visited)
-    function warmObjects(){
+        undefined,seed,(i,pages,plan)=>batch(i,pages,plan),visited,packed,enableAhead)
+    // Count real first touches even when the startup seed or a batch
+    // satisfies them without a trip to the I/O worker.
+    const touched=pack?.events&&new Set()
+    const read=!touched?cachedRead:(i,start,n)=>{
+        for(let page=Math.floor(start/262144);page*262144<start+n;page++){
+            const key=i+':'+page
+            if(touched.has(key))continue
+            touched.add(key)
+            pack.events.push({reason:'engine',path:list[i].path,page,frame:presented,time:performance.timeOrigin+performance.now()})
+        }
+        return cachedRead(i,start,n)
+    }
+    function enableAhead(){
         if(d3dx&&prefetch&&self.crossOriginIsolated&&batch===readPages)
             batch=archivePrefetch(list,readPages,benchmark?ahead:null,pack?.prefetch)
+    }
+    function warmObjects(){
+        enableAhead()
         if(d3dx&&prefetch)read.warmScripts(async ()=>{
-            if(pack)return pack.asyncRead()
             const response=await fetch('./match-scripts')
             if(!response.ok)throw Error('script prefetch failed')
             return new Uint8Array(await response.arrayBuffer())
         }).then(bytes=>{startup.scriptBytes=bytes})
         if(d3dx)read.warmObjects(async (i,start,n)=>{
-            if(pack)return pack.asyncRead([[i,start,n]])
             const response=await fetch('asset-'+i+'-'+start+'-'+n)
             if(!response.ok)throw Error('prefetch failed')
             return new Uint8Array(await response.arrayBuffer())
@@ -490,7 +503,8 @@ try {
     const saved=await settings()
     store.close()
     runtimeOptions.lan?.close()
-    postMessage({pages:visited?[...visited.values()]:undefined,gpu:await gpu.verify(),network,profile,startup,benchResult,timing:control||frameLimit?times.report():undefined,browser:navigator.userAgent,frames,initial,saved,audioRate,calls:vm.calls,records:vm.records,imports:vm.imports,elapsed:vm.elapsed()})
+    if(pack?.events)await pack.asyncRead([]) // Drain queued diagnostic messages.
+    postMessage({assetEvents:pack?.events,pages:visited?[...visited.values()]:undefined,gpu:await gpu.verify(),network,profile,startup,benchResult,timing:control||frameLimit?times.report():undefined,browser:navigator.userAgent,frames,initial,saved,audioRate,calls:vm.calls,records:vm.records,imports:vm.imports,elapsed:vm.elapsed()})
 }catch(e){
     if(recovering){
         await cache.clear()

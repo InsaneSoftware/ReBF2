@@ -3,7 +3,7 @@ import {createHash} from 'node:crypto'
 import {zstdCompressSync,zstdDecompressSync,constants} from 'node:zlib'
 import {pathToFileURL} from 'node:url'
 import {assets} from '../assets.mjs'
-import {scriptRanges,startupRanges} from '../../web/asset_cache.mjs'
+import {startupRanges} from '../../web/asset_cache.mjs'
 import {validate,page} from './index.mjs'
 
 const digest=data=>createHash('sha256').update(data).digest('hex')
@@ -39,7 +39,7 @@ export function pack(catalogue,target){
         file.pages[p]=seen.get(hash)
     }
     try{
-        for(const [i,start,n] of [...startupRanges(files),...scriptRanges(files)])
+        for(const [i,start,n] of startupRanges(files,true))
             for(let p=Math.floor(start/page);p*page<start+n;p++)add(files[i],p)
         for(const file of files){
             const sum=createHash('sha256')
@@ -72,6 +72,7 @@ export function pack(catalogue,target){
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
     const catalogue=assets()
     if(!catalogue.list.some(f=>f.path.toLowerCase()==='mods/bf2/shaders_client.zip'))throw Error('missing BF2 assets')
-    const {meta,index}=pack(catalogue,'build/r2/bf2.assets')
-    console.log(meta,index.files.length,index.blocks.length,statSync('build/r2/bf2.assets').size)
+    const target=(process.env.BF2_PACK_ROOT||'build/r2')+'/bf2.assets'
+    const {meta,index}=pack(catalogue,target)
+    console.log(meta,index.files.length,index.blocks.length,statSync(target).size)
 }

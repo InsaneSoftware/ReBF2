@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import {readFileSync,existsSync} from 'node:fs'
 import {brotliDecompressSync} from 'node:zlib'
 import {resolve,dirname} from 'node:path'
-const root=resolve('build/r2/site')
+const root=resolve(process.env.BF2_PACK_ROOT||'build/r2','site')
 const seen=new Set()
 function walk(p){
     if(seen.has(p))return
@@ -26,7 +26,7 @@ console.log(seen.size,'modules OK')
 
 // Simulate a Brotli HTTP response. Fetch exposes decoded bytes even when
 // Content-Length is smaller, so it must never be used as the progress total.
-const {compileEngine}=await import('../../build/r2/site/client/packed.mjs')
+const {compileEngine}=await import(root+'/client/packed.mjs')
 const events=[]
 const raw=new Uint8Array([0,97,115,109,1,0,0,0])
 const module=await compileEngine(new Response(raw,{headers:{'Content-Type':'application/wasm','Content-Length':'3'}}),8,e=>events.push(e))

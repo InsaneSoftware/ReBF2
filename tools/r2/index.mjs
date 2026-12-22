@@ -23,3 +23,26 @@ export function validate(index,end){
     }
     return index
 }
+
+// v1 uses a single object. Keep a menu read from pulling in adjacent
+// level archives, even when the pack predates the current startup list.
+export function groupBlocks({files,blocks},ranges){
+    const owner=new Int32Array(blocks.length)
+    files.forEach(({path,pages},i)=>{
+        if(/^mods\/bf2\/levels\//i.test(path)||/\.zip$/i.test(path))
+            for(const id of pages)owner[id]=i+1
+    })
+    for(const [i,base,size] of ranges)
+        for(let p=Math.floor(base/page);p*page<base+size;p++)owner[files[i].pages[p]]=-1
+    const groupOf=[]
+    let g
+    for(let i=0;i<blocks.length;i++){
+        const [a,n,raw]=blocks[i]
+        if(!g||owner[i]!==owner[i-1]||g.raw+raw>8*page)g={first:i,a,raw:0}
+        g.raw+=raw
+        g.b=a+n
+        g.last=i
+        groupOf.push(g)
+    }
+    return groupOf
+}

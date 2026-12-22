@@ -45,6 +45,21 @@ async function start(){
     sessionStorage.removeItem(retry)
 
     if(!navigator.gpu)throw Error('WebGPU is required')
+    // Both the standalone export and the library can opt in. A server
+    // handoff or snapshot recovery resumes an already launched game.
+    const manual=document.documentElement.hasAttribute('data-click-to-start')||
+        new URLSearchParams(location.search).get('start')==='manual'
+    if(manual&&!['joining','returnToList','bf2-local-join','bf2-skip-resume'].some(key=>sessionStorage.getItem(key))){
+        const meters=document.querySelector('#meters')
+        const button=document.createElement('button')
+        button.textContent='Start game'
+        meters.hidden=true
+        state.textContent='Ready to start Battlefield 2'
+        detail.after(button)
+        await new Promise(resolve=>button.addEventListener('click',resolve,{once:true}))
+        button.remove()
+        meters.hidden=false
+    }
     async function favorites(path,options){
         const key='bf2-favorites'
         if(options)localStorage.setItem(key,options.body)

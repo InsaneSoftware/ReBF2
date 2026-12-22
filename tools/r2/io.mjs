@@ -2,14 +2,16 @@
 // Only the guest Worker waits synchronously. All writes publish status last.
 import {moduleURL} from './build.mjs'
 import decoder from './zstd.mjs'
-import {validate,page} from './index.mjs'
-import {startupRanges,scriptRanges} from './asset_cache.mjs'
+import {validate,page,groupBlocks} from './index.mjs'
+import {startupRanges} from './asset_cache.mjs'
 
+const trace=self.name==='bf2-trace'?event=>postMessage({event:{...event,time:performance.timeOrigin+performance.now()}}):null
 const meta=await (await fetch(moduleURL('pack.json'))).json()
 const url=new URL('../assets/bf2.assets?v='+meta.hash,moduleURL('pack.json'))
 const sha=async data=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',data)),
     b=>b.toString(16).padStart(2,'0')).join('')
-async function range(start,end){
+async function range(start,end,attempt=0){
+    const then=performance.now()
     if(!Number.isSafeInteger(start)||!Number.isSafeInteger(end)||start<0||end>meta.size||
         end<=start||end-start>8388608)throw Error('invalid pack range')
     const response=await fetch(url,{headers:{Range:'bytes='+start+'-'+(end-1)},signal:AbortSignal.timeout(30000)})
@@ -18,6 +20,7 @@ async function range(start,end){
         throw Error('Expected byte range, HTTP '+response.status)
     }
     const bytes=new Uint8Array(await response.arrayBuffer())
+    trace?.({source:'network',start,bytes:bytes.length,attempt,ms:performance.now()-then})
     if(bytes.length!==end-start)throw Error('short asset response')
     return bytes
 }
@@ -40,6 +43,7 @@ async function local(name,a,b,decode){
         const file=await (await dir.getFileHandle(name)).getFile()
         if(file.size===b-a){
             const value=await decode(new Uint8Array(await file.arrayBuffer()))
+            trace?.({source:'opfs',start:a,bytes:b-a})
             if(name==='index'||totalBytes)verified(b-a,true)
             return value
         }
@@ -52,7 +56,7 @@ async function cached(name,a,b,decode,first){
     }
     for(let attempt=0;;attempt++){
         try{
-            const data=await (first&&!attempt?first():range(a,b))
+            const data=await (first&&!attempt?first():range(a,b,attempt))
             const value=await decode(data)
             if(name==='index'||totalBytes)verified(b-a,false)
             if(dir)try{
@@ -72,19 +76,8 @@ const [index,z]=await Promise.all([cacheDirectory().then(directory=>{
 }),decoder({locateFile:moduleURL})])
 const {files,blocks}=index
 const src=z._malloc(page),dst=z._malloc(page)
-const groups=[],groupOf=[]
-for(let i=0;i<blocks.length;i++){
-    const [a,n,raw]=blocks[i]
-    let g=groups.at(-1)
-    if(!g||g.raw+raw>8*page){
-        g={first:i,a,raw:0}
-        groups.push(g)
-    }
-    g.raw+=raw
-    g.b=a+n
-    g.last=i
-    groupOf.push(g)
-}
+const ranges=startupRanges(files,true)
+const groupOf=groupBlocks(index,ranges)
 async function unpack(g,data){
     const out=[]
     for(let i=g.first;i<=g.last;i++){
@@ -108,7 +101,7 @@ async function load(g){
     if(active>=6)await new Promise(resolve=>waiting.push(resolve))
     active++
     try{
-        const value=await cached('g'+g.first,g.a,g.b,data=>unpack(g,data))
+        const value=await cached('g'+g.first+'-'+g.last,g.a,g.b,data=>unpack(g,data))
         if(lru.size>=32)lru.delete(lru.keys().next().value)
         lru.set(g,value)
         return value
@@ -124,7 +117,7 @@ async function chunk(id){
     if(!pending.has(g))pending.set(g,load(g))
     return (await pending.get(g))[id-g.first]
 }
-async function read(ranges,result){
+async function read(ranges,result,reason){
     const jobs=[]
     let pos=0
     for(let [file,base,size] of ranges){
@@ -132,15 +125,18 @@ async function read(ranges,result){
         if(!f||base<0||size<0||base+size>f.size)throw Error('file range')
         while(size){
             const start=base%page,n=Math.min(page-start,size),at=pos
-            jobs.push(chunk(f.pages[Math.floor(base/page)]).then(b=>result.set(b.subarray(start,start+n),at)))
+            const p=Math.floor(base/page),id=f.pages[p],g=groupOf[id]
+            trace?.({reason,path:f.path,page:p,id,first:g.first,last:g.last,
+                source:lru.has(g)?'memory':pending.has(g)?'pending':'miss'})
+            jobs.push(chunk(id).then(b=>result.set(b.subarray(start,start+n),at)))
             base+=n;size-=n;pos+=n
         }
     }
     await Promise.all(jobs)
 }
-async function bundle(ranges){
+async function bundle(ranges,reason){
     const out=new Uint8Array(ranges.reduce((n,r)=>n+r[2],0))
-    await read(ranges,out)
+    await read(ranges,out,reason)
     return out
 }
 self.onmessage=async({data:{slot,file,pages,ranges,id}})=>{
@@ -148,20 +144,19 @@ self.onmessage=async({data:{slot,file,pages,ranges,id}})=>{
         const flag=new Int32Array(slot,0,1)
         let status=-1
         try{
-            await read(ranges||pages.map(p=>[file,p*page,page]),new Uint8Array(slot,4))
+            await read(ranges||pages.map(p=>[file,p*page,page]),new Uint8Array(slot,4),pages?'prefetch':'demand')
             status=1
         }catch(e){console.error(e)}
         finally{Atomics.store(flag,0,status);Atomics.notify(flag,0)}
         return
     }
     try{
-        const bytes=await bundle(ranges||scriptRanges(files))
+        const bytes=await bundle(ranges,'auxiliary')
         postMessage({id,bytes},[bytes.buffer])
     }catch(e){postMessage({id,error:String(e)})}
 }
 // The bundle can reference the same physical block more than once. Count
 // each requested group once, including read-ahead and the verified index.
-const ranges=startupRanges(files)
 const needed=new Set()
 for(const [i,base,size] of ranges){
     for(let p=Math.floor(base/page);p*page<base+size;p++)needed.add(groupOf[files[i].pages[p]])
@@ -174,7 +169,7 @@ verified(0,false)
 // group so upgrading does not invalidate existing installations.
 const cold=[]
 await Promise.all([...needed].map(async g=>{
-    const hit=await local('g'+g.first,g.a,g.b,data=>unpack(g,data))
+    const hit=await local('g'+g.first+'-'+g.last,g.a,g.b,data=>unpack(g,data))
     if(hit)lru.set(g,hit)
     else cold.push(g)
 }))
@@ -193,14 +188,14 @@ async function download(){
         const {start,end,groups}=batches.shift()
         const body=range(start,end)
         await Promise.all(groups.map(async g=>{
-            const value=await cached('g'+g.first,g.a,g.b,data=>unpack(g,data),
+            const value=await cached('g'+g.first+'-'+g.last,g.a,g.b,data=>unpack(g,data),
                 async ()=>(await body).slice(g.a-start,g.b-start))
             lru.set(g,value)
         }))
     }
 }
 await Promise.all(Array.from({length:Math.min(6,batches.length)},download))
-const seed=await bundle(ranges)
+const seed=await bundle(ranges,'startup')
 while(lru.size>32)lru.delete(lru.keys().next().value)
 totalBytes=0
 postMessage({hash:meta.hash,list:files.map(({path,size})=>({path,size})),seed},[seed.buffer])

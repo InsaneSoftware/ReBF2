@@ -55,7 +55,7 @@ runs('objects',641042098,[
 
 // Read-only installation files only. Profiles remain in the mutable VFS.
 // Cache exact byte ranges across reopens and coalesce nearby small ZIP reads.
-export function assetReader(list,read,limit=128*1024*1024,seed,readPages,visited){
+export function assetReader(list,read,limit=128*1024*1024,seed,readPages,visited,online=false,onLevel){
     const fetched=new Set()
     // Shared archives have different access orders on each level. Switch
     // only when BF2 opens a level archive, never on a menu preview.
@@ -68,7 +68,7 @@ export function assetReader(list,read,limit=128*1024*1024,seed,readPages,visited
         if(normal?.size===size)standard[i]=normal
         if(special?.size===size)dalian[i]=special
     })
-    let grouped=standard
+    let grouped=standard,allowAhead=!online
     const cache=new Map()
     const nearby=list.map(file=>{
         const hint=neighbors.get(file.path.toLowerCase())
@@ -86,7 +86,7 @@ export function assetReader(list,read,limit=128*1024*1024,seed,readPages,visited
         cache.set(key,block)
     }
     if(seed instanceof Uint8Array&&seed.length<=limit){
-        const ranges=startupRanges(list)
+        const ranges=startupRanges(list,online)
         if(ranges.reduce((n,r)=>n+r[2],0)===seed.length){
             for(const [i,base,size] of ranges){
                 cache.set(i+':'+base+':'+size,seed.slice(used,used+size))
@@ -173,7 +173,11 @@ export function assetReader(list,read,limit=128*1024*1024,seed,readPages,visited
         // request only after reaching three distinct adjacent pages. Keep
         // individual pages in the LRU so random seeks can reuse them.
         let stream
-        if(chunked&&size===page&&limit>=2*page){
+        if(!allowAhead&&levels[i]){
+            allowAhead=true
+            onLevel?.()
+        }
+        if(allowAhead&&chunked&&size===page&&limit>=2*page){
             stream=streams.get(i)
             if(!stream){
                 stream={base,steps:0}
@@ -271,7 +275,18 @@ const hints=new Map([
     ['fonts_client',[[0,0],[10,11],[22,24],[26,27],[37,38],[45,46]]],
     ['booster_client',[[647,647]]]
 ])
-export function startupRanges(list){
+// Cold 1.50 English menu through the first map selection. Keep the
+// desktop bundle unchanged. Unlisted pages always fall back to demand.
+const menuConfig=new Set([
+    'mods/bf2/mod.desc','mods/bf2/init.con','mods/bf2/clientarchives.con','mods/bf2/serverarchives.con',
+    'mods/bf2/settings/controls.con','mods/bf2/settings/serversettings.con','mods/bf2/settings/sound.con'
+])
+const onlineHints=new Map(hints)
+onlineHints.set('objects_server',[[2,3],[9,10],[118,156],[158,161],[163,164],[166,182],[185,186],[191,195]])
+onlineHints.set('common_client',[[188,188],[263,264],[270,271],[339,339],[552,566],[569,571]])
+
+export function startupRanges(list,online=false){
+    const pages=online?onlineHints:hints
     const ranges=[]
     let total=0
     function add(i,start,size){
@@ -281,13 +296,23 @@ export function startupRanges(list){
     }
     list.forEach(({path,size},i)=>{
         const name=/^mods\/bf2\/([^/]+)\.zip$/i.exec(path)?.[1].toLowerCase()
+        if(online){
+            // Only loose level descriptions belong in the startup bundle.
+            // Preview images are opened by the menu on selection.
+            if(/^mods\/bf2\/levels\//i.test(path)){
+                if(/^mods\/bf2\/levels\/[^/]+\/info\/[^/]+\.desc$/i.test(path)&&!/_ai\.desc$/i.test(path)&&size<=65536)add(i,0,size)
+                return
+            }
+            if(/\.(con|desc)$/i.test(path)&&!menuConfig.has(path.toLowerCase()))return
+            if(name&&!pages.has(name)&&!['common_server','shaders_client'].includes(name))return
+        }
         // The default English menu reads these whole files before Present.
         if(/^mods\/bf2\/localization\/english\/[^/]+\.utxt$/i.test(path)&&size<=524288){
             add(i,0,size)
         }else if((name&&size<=262144)||(/\.(con|desc)$/i.test(path)&&size<=65536)){
             add(i,0,size)
         }else if(name){
-            for(const [first,last] of hints.get(name)??[]){
+            for(const [first,last] of pages.get(name)??[]){
                 for(let p=first;p<=last;p++)add(i,p*262144,Math.min(262144,size-p*262144))
             }
         }

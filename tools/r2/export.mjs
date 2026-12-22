@@ -3,7 +3,8 @@ import {cpSync,copyFileSync,mkdirSync,readdirSync,readFileSync,statSync,writeFil
 import {brotliCompressSync,constants} from 'node:zlib'
 import {createHash} from 'node:crypto'
 import {scripts} from '../../web/gpu.mjs'
-const root=process.argv[2]||'build/r2/site'
+const packRoot=process.env.BF2_PACK_ROOT||'build/r2'
+const root=process.argv[2]||packRoot+'/site'
 const client=root+'/client'
 mkdirSync(client+'/gpu',{recursive:true})
 for(const name of ['index.html','loader.mjs','isolate.js','launch.css'])copyFileSync('tools/r2/'+name,root+'/'+name)
@@ -23,7 +24,7 @@ for(const name of ['bf2fx','vertex','codec']){
 const decoder=process.env.ZSTD_CLIENT||'../retro-gaming-site/remaple/client'
 for(const name of ['zstd.mjs','zstd.wasm','ZSTD-LICENSE'])copyFileSync(decoder+'/'+name,client+'/'+name)
 for(const name of ['io','index','packed'])copyFileSync('tools/r2/'+name+'.mjs',client+'/'+name+'.mjs')
-copyFileSync('build/r2/bf2.assets.json',client+'/pack.json')
+copyFileSync(packRoot+'/bf2.assets.json',client+'/pack.json')
 
 const build=createHash('sha256')
 for(const file of readdirSync(client,{recursive:true}).sort()){

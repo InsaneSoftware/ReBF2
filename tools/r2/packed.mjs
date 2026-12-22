@@ -34,8 +34,9 @@ export async function compileEngine(response,total=engineSize,emit=progress=>pos
     return module
 }
 
-export function openPack(){
-    const worker=new Worker(new URL('./io.mjs',import.meta.url),{type:'module'})
+export function openPack(trace=false){
+    const events=trace?[]:undefined
+    const worker=new Worker(new URL('./io.mjs',import.meta.url),{type:'module',name:trace?'bf2-trace':'bf2-io'})
     const requests=new Map()
     let serial=0
     function asyncRead(ranges){
@@ -65,8 +66,9 @@ export function openPack(){
             requests.clear()
         }
         worker.onmessage=({data})=>{
+            if(data.event){events.push(data.event);return}
             if(data.progress){postMessage(data);return}
-            if(data.list)return resolve({...data,read,asyncRead,
+            if(data.list)return resolve({...data,read,asyncRead,events,
                 prefetch:()=>({postMessage:msg=>worker.postMessage(msg),terminate(){}})})
             const job=requests.get(data.id)
             requests.delete(data.id)
