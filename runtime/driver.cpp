@@ -47,6 +47,14 @@ struct Slice {
     explicit Slice(unsigned n){sliceBudget=bf2_left=n;}
     ~Slice(){steps+=sliceBudget-bf2_left;sliceBudget=bf2_left=0;}
 };
+#ifdef BF2_DEFER_FLAGS
+// Keep the packed representation across inline imports and fast batches.
+// Every public return (including faults) exposes the original CPU layout.
+struct FlagScope {
+    FlagScope(){cpu.beginFlags();}
+    ~FlagScope(){cpu.endFlags();}
+};
+#endif
 static inline uint64_t executed(){return steps+(sliceBudget-bf2_left);}
 #else
 static unsigned fault, last_pc;
@@ -408,7 +416,7 @@ static unsigned edgeDelay=1,edgeSeed=0x58a3b71du;
 #endif
 
 // 0 slice completed, 1 import, 10 returned, other values are explicit errors
-unsigned run(unsigned budget,unsigned thread) {
+static unsigned run_slice(unsigned budget,unsigned thread) {
 #ifdef BF2_CHAIN
     Slice slice(budget);
     while(bf2_left && !fault) {
@@ -480,6 +488,13 @@ unsigned run(unsigned budget,unsigned thread) {
     return fault;
 }
 
+unsigned run(unsigned budget,unsigned thread) {
+#ifdef BF2_DEFER_FLAGS
+    FlagScope flags;
+#endif
+    return run_slice(budget,thread);
+}
+
 #ifdef BF2_FAST_IMPORTS
 #if defined(BF2_TOKEN_BATCH) && !defined(BF2_COST_PROFILE)
 #include "token_batch.h"
@@ -491,8 +506,11 @@ unsigned run(unsigned budget,unsigned thread) {
 // diagnostics, with exactly the same budget reset after each inline import.
 __attribute__((export_name("run_quantum")))
 unsigned run_quantum(unsigned budget,unsigned thread,double stop) {
+#ifdef BF2_DEFER_FLAGS
+    FlagScope flags;
+#endif
     for(unsigned i=0;i<256;i++){
-        unsigned status=run(budget,thread);
+        unsigned status=run_slice(budget,thread);
         if(status || !(steps<stop))return status;
 #if defined(BF2_TOKEN_BATCH) && !defined(BF2_COST_PROFILE)
         if(thread && budget>36 && i<255 && last_pc==0xc2d6fe && cpu.eip==0xc03431){

@@ -44,41 +44,39 @@ export function scheduler({cpu,blank,guest,teb,get,put,stats,onExit,pid=1,now=()
         const sp=registers.getUint32(16,true)
         if(sp<t.bottom||sp>t.top)throw Error('stack overflow thread '+t.id)
     }
+    function saveCurrent(){
+        if(current.done)return
+        if(stats)stats.saves++
+        current.saved.set(cpu)
+        current.local.set(area)
+    }
+    function prune(){
+        for(let k=tasks.length-1;k>0;k--)if(tasks[k].done)tasks.splice(k,1)
+    }
     function schedule(){
         if(stats)stats.attempts++
-        // A completed Sleep (including Sleep(0)) does not change EAX.
-        // Leave CPU and TEB live only when no peer can take this turn.
-        // Object waits and callbacks must still use ready() on saved state.
-        const wait=current.wait
-        if(!current.done&&!current.suspended&&(!wait||
-            (!wait.test&&wait.timedOut===null&&now()>=wait.deadline))){
-            let alone=true
-            for(let i=0;i<tasks.length;i++){
-                const other=tasks[i]
-                if(other===current||other.suspended&&!other.done)continue
-                if(other.done||!other.wait||other.wait.test||now()>=other.wait.deadline){
-                    alone=false
-                    break
-                }
-            }
-            if(alone){
-                if(wait)current.wait=null
-                if(stats)stats.kept++
-                checkStack(current)
-                return true
-            }
-        }
-        if(!current.done){
-            // Keep independent per-thread snapshots across quanta. A wait
-            // may modify the saved return value even on a self-switch.
-            if(stats)stats.saves++
-            current.saved.set(cpu)
-            current.local.set(area)
-        }
+        // Poll peers in round-robin order before copying the 16 KiB TEB.
+        // A peer probe operates on its own saved image. Only a real switch
+        // or a wait that can write EAX/lastError needs a current snapshot.
         const start=tasks.indexOf(current)
         for(let i=1;i<=tasks.length;i++){
             const t=tasks[(start+i)%tasks.length]
-            if(!ready(t))continue
+            if(t===current){
+                const wait=t.wait
+                if(!t.done&&!t.suspended&&(!wait||
+                    (!wait.test&&wait.timedOut===null&&now()>=wait.deadline))){
+                    if(wait)t.wait=null
+                    if(stats)stats.kept++
+                    checkStack(t)
+                    prune()
+                    return true
+                }
+                saveCurrent()
+                if(!ready(t))break
+            }else{
+                if(!ready(t))continue
+                saveCurrent()
+            }
             if(stats){
                 stats.restores++
                 if(t===current)stats.selfRestores++
@@ -86,7 +84,7 @@ export function scheduler({cpu,blank,guest,teb,get,put,stats,onExit,pid=1,now=()
             current=t
             cpu.set(t.saved);area.set(t.local)
             checkStack(t)
-            for(let k=tasks.length-1;k>0;k--)if(tasks[k].done)tasks.splice(k,1)
+            prune()
             return true
         }
         if(!tasks.some(t=>!t.done&&!t.suspended&&(t.wait?.external||Number.isFinite(t.wait?.deadline))))

@@ -102,6 +102,14 @@ with tempfile.TemporaryDirectory(dir=out) as tmp:
 }"""] = """RECOMP_HOT_INLINE uint32_t parity8(uint32_t v) {
     return 1u ^ __builtin_parity(v & 0xffu);
 }"""
+        if not args.no_chain:
+            flags = (root/'runtime/deferred_flags.h').read_text()
+            replacements['    uint32_t backedge_count;'] = '    uint32_t backedge_count;\n' + flags
+            replacements['typedef struct X86 X86;'] = """typedef struct X86 X86;
+#define BF2_DEFER_FLAGS 1
+#define eflags_sf signFlag()
+#define eflags_pf parityFlag()
+#define eflags_af auxiliaryFlag()"""
         for before, after in replacements.items():
             if header.count(before) != 1:
                 raise ValueError('unexpected x86.h declaration: '+before)
@@ -189,6 +197,12 @@ with tempfile.TemporaryDirectory(dir=out) as tmp:
             # and the switch-based D3DX units, before object caching.
             text = translated.decode() if translated is not None else path.read_text()
             checked = carry32(direct_calls(text))
+            for bit, cast in ((31, ''), (15, '(int16_t)'), (7, '(int8_t)')):
+                checked = checked.replace(
+                    f'c->eflags_sf = (r_ >> {bit}) & 1u;\n        c->eflags_pf = parity8(r_);',
+                    f'c->bf2Result() = {cast}r_;')
+            checked = checked.replace('c->eflags_af = ((a_ ^ b_ ^ r_) >> 4) & 1u;',
+                                      'c->bf2Aux() = a_ ^ b_ ^ r_;')
             if checked != text:
                 if path.parent == work:
                     path.write_text(checked)

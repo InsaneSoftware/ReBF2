@@ -239,6 +239,17 @@ BF2_D3DX=1 BF2_FRAMES=0 BF2_EFFECT_CACHE=1 BF2_PACK_ROOT=build/r2 BF2_RANGE_DELA
 
 比较时保持浏览器、硬件、资源、着色器缓存状态和编译参数一致，另用 `BF2_WEB_ROOT` 指定对照构建。生成预取数据时加 `--trace-pages`，将三次独立测试的 JSON 交给 `node tools/archive_hints.mjs --dalian`，用结果更新 `web/archive_pages.mjs` 的 `dalianGroups`。仅记录各归档首次按需访问的页号和范围。可用 `node tests/dalian_pages.mjs` 检查分组、切图和版本不匹配时的回退。
 
+### Operation Clean Sweep 64 定点测试
+
+~~~sh
+BF2_D3DX=1 BF2_FRAMES=0 BF2_EFFECT_CACHE=1 node tools/browser.mjs --account --audio --sweep-test >build/sweep.json
+~~~
+
+英文版 800×600，经 Multiplayer → Create Local 建立单人空服，选美军 Airfield 右上白点。
+部署后保持默认视角，预热 300 帧，统计接下来 600 个 Present 间隔。出生位置由游戏分配。
+比较前核对 `navigation` 最后一项的 `view`、`benchResult.draws` 和 `directory` 下的 `000000.rgba`，
+避免把机库内外不同视野混在一起。分析开销可另跑 `--profile-time`。
+
 ### 性能验收
 
 保持 BF2 1.5 默认的 `game.lockFps 100`。从浏览器启动到真实首帧须小于 20 秒，

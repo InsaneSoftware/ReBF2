@@ -34,7 +34,26 @@ function fixture(path){
         assert.equal(regs[14],1)
         return cpu
     }
-    return {parity,arithmetic}
+    function narrow(value,width,quantum){
+        // TEST AL,AL and TEST AX,AX. Carry AF across the instruction,
+        // then consume PF in a separate JP dispatch with the same CPU.
+        w.enter(width===8?0x311c7c4:0x58e33c,sp)
+        regs[0]=value
+        regs[14]=value&1
+        const step=()=>quantum&&w.run_quantum?w.run_quantum(1,1,w.count()+1):w.run(1,1)
+        assert.equal(step(),0)
+        const result=value&((1<<width)-1)
+        let pf=1
+        for(let bit=0;bit<8;bit++)pf^=(value>>>bit)&1
+        const flags=[0,Number(!result),result>>>(width-1),0,pf,value&1]
+        assert.deepEqual([...regs.slice(9,15)],flags)
+        regs[8]=0x4065be5
+        assert.equal(step(),0)
+        assert.equal(regs[8],pf?0x4065b1c:0x4065beb)
+        assert.deepEqual([...regs.slice(9,15)],flags)
+        return cpu
+    }
+    return {parity,arithmetic,narrow}
 }
 const [a,b]=process.argv.slice(2,4).map(fixture)
 let count=0
@@ -62,3 +81,10 @@ function compare(x,y){
 for(const x of edges)for(const y of edges)compare(x,y)
 for(let i=0;i<10000;i++)compare(next(),next())
 console.log(count,'ADD and CMP states matched')
+
+for(let value=0;value<65536;value++){
+    const input=(0xa50f0000|value)>>>0
+    for(const width of value<256?[8,16]:[16])
+        assert.deepEqual(a.narrow(input,width,false),b.narrow(input,width,true))
+}
+console.log('8/16-bit TEST and cross-slice JP matched')

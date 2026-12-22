@@ -1,3 +1,4 @@
+import {sweepClicks,sweepControl} from './sweep_control.mjs'
 import {publicServer} from './public_server.mjs'
 import {localRooms} from './local_rooms.mjs'
 import {installBridge} from './udp_bridge.mjs'
@@ -34,7 +35,10 @@ const sceneCapture=process.argv.includes('--scene-capture')
 const dalian=process.argv.includes('--dalian-test')
 if(dalian&&process.argv.some(a=>['--benchmark','--spawn-test','--interactive','--oman-test','--scene-capture','--sample-worker'].includes(a)))
     throw Error('Run --dalian-test as a standalone map load')
-const benchmark=dalian||process.argv.includes('--benchmark')
+const stationary=process.argv.includes('--sweep-test')
+if(stationary&&(interactive||dalian||process.argv.includes('--sample-loading')||!process.argv.includes('--account')))
+    throw Error('Use BF2_D3DX=1 node tools/browser.mjs --account --sweep-test')
+const benchmark=stationary||dalian||process.argv.includes('--benchmark')
 const profileClock=process.argv.includes('--profile-clock')
 if(profileClock&&(!benchmark||interactive||process.argv.some(a=>a.startsWith('--profile-')&&a!=='--profile-clock')))
     throw Error('clock profiling requires a standalone headless benchmark')
@@ -46,7 +50,7 @@ if(cpuSampling&&(!benchmark||interactive||process.argv.some(a=>a.startsWith('--p
     throw Error('CPU sampling requires a standalone headless benchmark')
 let sampler,cpuSamples,loadPoints
 const spawnTest=benchmark||process.argv.includes('--spawn-test')
-const omanTest=dalian?omanControl(false,false,true):sceneCapture||spawnTest||process.argv.includes('--oman-test')?omanControl(spawnTest,spawnTest):null
+const omanTest=stationary?sweepControl():dalian?omanControl(false,false,true):sceneCapture||spawnTest||process.argv.includes('--oman-test')?omanControl(spawnTest,spawnTest):null
 const mapTest=process.argv.includes('--map-test')?omanControl():null
 if(mapTest&&(interactive||omanTest||process.env.BF2_D3DX!=='1'||!process.argv.includes('--account')))
     throw Error('Use BF2_D3DX=1 node tools/browser.mjs --account --map-test')
@@ -76,6 +80,7 @@ const afterClicks=JSON.parse(process.env.BF2_RELOAD_CLICKS||'[]')
 const clicks=omanTest||mapTest?[[320,185],[530,414]]:JSON.parse(process.env.BF2_CLICKS||'[]')
 for(const targets of [clicks,afterClicks])if(!Array.isArray(targets)||targets.some(a=>!Array.isArray(a)||a.length!==2||
     a.some(v=>!Number.isInteger(v)||v<0||v>4096)))throw Error('invalid click sequence')
+if(stationary)clicks.splice(0,clicks.length,...sweepClicks)
 const frameLimit=Number(process.env.BF2_FRAMES||0)
 if(!Number.isInteger(frameLimit)||frameLimit<0||frameLimit>500)throw Error('invalid capture length')
 const frames=mapTest?null:replay?mkdtempSync('build/replay-'):frameLimit||control?mkdtempSync('build/client-'):null
@@ -289,7 +294,7 @@ const server=createServer(async(req,res)=>{
             await (await import('./desktop.mjs')).askInstallationValue():null
         if(joining)progress('Checking server directory')
         const canvas=view.transferControlToOffscreen()
-        w.postMessage({canvas,packed:${!!packedRoot},tracePages:${process.argv.includes('--trace-pages')},engineModule,installationValue,coreSeed:${coreSeed},coreSystemParameters:${process.argv.includes('--core-system-parameters')},entryDiagnostics:${process.argv.includes('--entry-diagnostics')},mapTest:${!!mapTest},missingPreviews:${JSON.stringify(previews?.missing||[])},desktop:${interactive},room:localRoom||visitor||joining,netTrace:${process.argv.includes('--net-trace')},useEffects:${!!effects},prefetch:${process.env.BF2_PREFETCH!=='0'},threadedGPU:${threadedGPU},play:${interactive},benchmark:${benchmark},profileClock:${profileClock},sampleWorker:${sampleWorker},splitLoading:${process.argv.includes('--split-loading')},profileCPU:${process.argv.includes('--profile-cpu')},profileTime:${costProfile||process.argv.includes('--profile-time')},costProfile:${costProfile},sceneCapture:${sceneCapture},continueAfterCapture:${spawnTest},audioEnabled:${offlineAudio||process.argv.includes('--audio')},longRun:${interactive||control},control:${control},oman:${process.argv.includes('--oman')},beforeReload:${reloadTest}&&!previous,account:${!!omanTest||process.argv.includes('--account')},frameLimit:${frameLimit},d3dx:${process.env.BF2_D3DX==='1'},replayMode:${replay},smoke:${process.argv.includes('--gpu-test')}},installationValue?[canvas,installationValue.buffer]:[canvas])
+        w.postMessage({canvas,stationary:${stationary},packed:${!!packedRoot},tracePages:${process.argv.includes('--trace-pages')},engineModule,installationValue,coreSeed:${coreSeed},coreSystemParameters:${process.argv.includes('--core-system-parameters')},entryDiagnostics:${process.argv.includes('--entry-diagnostics')},mapTest:${!!mapTest},missingPreviews:${JSON.stringify(previews?.missing||[])},desktop:${interactive},room:localRoom||visitor||joining,netTrace:${process.argv.includes('--net-trace')},useEffects:${!!effects},prefetch:${process.env.BF2_PREFETCH!=='0'},threadedGPU:${threadedGPU},play:${interactive},benchmark:${benchmark},profileClock:${profileClock},sampleWorker:${sampleWorker},splitLoading:${process.argv.includes('--split-loading')},profileCPU:${process.argv.includes('--profile-cpu')},profileTime:${costProfile||process.argv.includes('--profile-time')},costProfile:${costProfile},sceneCapture:${sceneCapture},continueAfterCapture:${spawnTest},audioEnabled:${offlineAudio||process.argv.includes('--audio')},longRun:${interactive||control},control:${control},oman:${process.argv.includes('--oman')},beforeReload:${reloadTest}&&!previous,account:${!!omanTest||process.argv.includes('--account')},frameLimit:${frameLimit},d3dx:${process.env.BF2_D3DX==='1'},replayMode:${replay},smoke:${process.argv.includes('--gpu-test')}},installationValue?[canvas,installationValue.buffer]:[canvas])
         const targets=previous?${JSON.stringify(afterClicks)}:${JSON.stringify(clicks)}
         const script=(${menuInput.toString()})(view,targets)
         function frame(data){
@@ -428,6 +433,8 @@ const server=createServer(async(req,res)=>{
         }
         if(wasmFlags)result.wasmFlags=wasmFlags
         if(firstFrameMs!==undefined)result.launchToFirstFrameMs=firstFrameMs
+        if(stationary&&!result.benchResult)
+            result.error||=result.records?.at(-1)?.reason||'Clean Sweep benchmark did not finish'
         if(omanTest){
             result.navigation=omanTest.history
             result.samples=samples

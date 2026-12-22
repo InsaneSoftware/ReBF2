@@ -262,3 +262,34 @@ for(const manual of [false,true]){
     assert.equal(vm.waitMany([event,sem],true,0),0)
     assert(!event.signaled&&!sem.count)
 }
+
+// Polling a blocked peer must not copy the live TEB on every quantum.
+// Once it wakes, save the latest image and consume the event exactly once.
+{
+    const stats={attempts:0,saves:0,restores:0,kept:0,selfRestores:0}
+    const vm=scheduler({cpu,blank:new Uint8Array(512),teb,guest,get,put,stats})
+    const event={kind:'CreateEventA',signaled:false,manual:false}
+    r[4]=0xeffff00
+    const peer=vm.create(0x402000,0,0,false)
+    assert(vm.schedule())
+    put(teb+52,17)
+    vm.wait(event,0xffffffff)
+    assert(vm.schedule())
+    for(let i=0;i<100;i++){
+        put(teb+52,i)
+        r[0]=i
+        assert(vm.schedule())
+        assert.equal(vm.id,1)
+    }
+    assert.equal(stats.saves,2)
+    assert.equal(stats.restores,2)
+    event.signaled=true
+    assert(vm.schedule())
+    assert.equal(vm.id,peer.id)
+    assert.equal(get(teb+52),17)
+    assert.equal(r[0],0)
+    assert(!event.signaled)
+    assert(vm.schedule())
+    assert.equal(get(teb+52),99)
+    assert.equal(r[0],99)
+}

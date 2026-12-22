@@ -9,7 +9,7 @@ import {internetTab} from './internet_tab.mjs'
 import {load} from './boot.mjs'
 import {initialize} from './gpu.mjs'
 if(typeof document!=='undefined')throw Error('Guest runtime requires a dedicated Worker')
-self.onmessage=async ({data:{canvas,tracePages,room,skipResume,desktop,coreSeed,coreSystemParameters,entryDiagnostics,engineModule,installationValue,packed,missingPreviews,mapTest,netTrace,threadedGPU,useEffects,prefetch=true,play,benchmark,profileClock,sampleWorker,splitLoading,profileCPU,profileTime,costProfile,sceneCapture,continueAfterCapture,smoke,replayMode,d3dx,frameLimit,account,beforeReload,oman,control,longRun,audioEnabled}})=>{
+self.onmessage=async ({data:{canvas,stationary,tracePages,room,skipResume,desktop,coreSeed,coreSystemParameters,entryDiagnostics,engineModule,installationValue,packed,missingPreviews,mapTest,netTrace,threadedGPU,useEffects,prefetch=true,play,benchmark,profileClock,sampleWorker,splitLoading,profileCPU,profileTime,costProfile,sceneCapture,continueAfterCapture,smoke,replayMode,d3dx,frameLimit,account,beforeReload,oman,control,longRun,audioEnabled}})=>{
 let recovering=false,cache
 try {
     let attachLan
@@ -174,7 +174,7 @@ try {
             // Progress only. Never await HTTP or read back pixels in the timed loop.
             if(age%100===0&&age<900)
                 fetch('./bench-progress',{method:'POST',headers:{'x-frame':String(number),'x-age':String(age)}}).catch(()=>{})
-            if(age===150)postMessage({frame:{number,cursor,clicks:[{dx:235,dy:0},{code:'KeyW',frames:35},{dx:165,dy:-10}]}})
+            if(!stationary&&age===150)postMessage({frame:{number,cursor,clicks:[{dx:235,dy:0},{code:'KeyW',frames:35},{dx:165,dy:-10}]}})
             else if(age<300)postMessage({frame:{number,cursor,clicks:[]}})
             if(age===300){
                 if(profile){vm.measure("deploy");gpu.recordStats?.()}
