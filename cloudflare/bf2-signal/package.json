@@ -1,0 +1,10 @@
+{
+  "name": "rebf2-signal",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node ../../tests/lan6_directory.mjs",
+    "dev": "wrangler dev --local",
+    "deploy": "wrangler deploy"
+  }
+}

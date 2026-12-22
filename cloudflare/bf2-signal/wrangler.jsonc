@@ -1,0 +1,14 @@
+{
+  "name": "rebf2-signal",
+  "main": "src/index.mjs",
+  "compatibility_date": "2026-01-15",
+  "compatibility_flags": ["nodejs_compat"],
+  "workers_dev": false,
+  "preview_urls": false,
+  "routes": [{"pattern":"bf2-signal.19930724.xyz","custom_domain":true}],
+  "vars": {"SITE_ORIGIN":"https://retrogaming.dpdns.org"},
+  "durable_objects": {
+    "bindings": [{"name":"DIRECTORY","class_name":"NetworkDirectory"}]
+  },
+  "migrations": [{"tag":"v1","new_sqlite_classes":["NetworkDirectory"]}]
+}
