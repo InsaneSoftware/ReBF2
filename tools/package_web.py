@@ -1,11 +1,12 @@
 """Assemble the player download from an allowlist. Never walk user assets."""
 from hashlib import sha256
 from pathlib import Path
+import argparse
 from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
 root = Path(__file__).resolve().parents[1]
 tools = ('public_server local_rooms udp_bridge assets browser directory_favorites draw_capture effect_cache map_previews '
-         'menu_input oman_control play_failure trace worker_sampler').split()
+         'menu_input oman_control sweep_control core_scene play_failure trace worker_sampler').split()
 files = [Path('play.sh'), Path('play.bat'), Path('README.md'), Path('docs/lan.md')]
 files.extend(Path('tools', name+'.mjs') for name in tools)
 files.extend(path.relative_to(root) for path in sorted((root/"tools/vendor/ws").rglob("*")) if path.is_file())
@@ -14,7 +15,9 @@ for pattern in ('web/*.mjs', 'web/gpu/*.js', 'licenses/*.txt'):
 files.extend(Path('build/web', name) for name in
              ('bf2fx.wasm', 'codec.wasm', 'vertex.wasm'))
 
-out = root/'build/ReBF2-wasm.zip'
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument('--output', type=Path, default=root/'build/ReBF2-wasm.zip')
+out = parser.parse_args().output
 sums = []
 with ZipFile(out, 'w') as archive:
     assets = ZipInfo('bf2/')

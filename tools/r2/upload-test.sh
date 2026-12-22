@@ -1,26 +1,40 @@
 #!/bin/sh
-# Publish only R2 assets. ReBF2.html and scripts ship with the main site. Never sync or purge the bucket.
+# Only copy listed files, never sync, purge or publish the site automatically.
 set -eu
-root=build/r2/site
-target=resource3:resource3/game/bf2
-hash=$(node -p "require('./$root/client/pack.json').hash")
-test "$(shasum -a 256 build/r2/bf2.assets | cut -d ' ' -f 1)" = "$hash"
+target=resource2:retrogaming2/game/battlefield2
 node tests/r2/export.mjs
-rclone copyto build/r2/bf2.assets "$target/assets/bf2.assets" --checksum --immutable \
-    --s3-chunk-size 32Mi --s3-upload-concurrency 6
-upload() {
-    rclone "$@" --checksum --metadata --metadata-set cache-control=no-cache
+case "${1:-list}" in
+    list) exec node tools/r2/release.mjs list ;;
+    verify) exec node tools/r2/release.mjs verify ;;
+    stage|publish) ;;
+    *) echo 'Expected list, stage, verify or publish' >&2; exit 2 ;;
+esac
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+node tools/r2/release.mjs stage "$tmp"
+copy_group() {
+    group=$1
+    cache=$2
+    shift 2
+    rclone copy "$tmp/files" "$target" --files-from-raw "$tmp/$group" --checksum \
+        --s3-upload-cutoff 128Mi --header-upload "Cache-Control: $cache" --stats 30s --stats-one-line --stats-log-level NOTICE "$@"
 }
-for name in bf2fx codec; do
-    upload copyto "$root/client/$name.wasm.br" "$target/client/$name.wasm" \
-        --header-upload 'Content-Encoding: br' --metadata-set content-type=application/wasm \
-        --metadata-set content-encoding=br
-    rclone lsjson --stat --metadata "$target/client/$name.wasm" | grep -q '"content-encoding": "br"'
-done
-# Keep this allowlist narrow even when the local export contains a full site.
-for file in client/vertex.wasm client/zstd.wasm client/ZSTD-LICENSE licenses/recomp-kit-NOTICE.txt licenses/recomp-kit.txt \
-            licenses/v86-source.txt licenses/v86.txt licenses/zlib.txt; do
-    upload copyto "$root/$file" "$target/$file"
-done
-upload copyto "$root/client/pack.json" "$target/client/pack.json"
-echo "R2 assets uploaded. Deploy ReBF2.html separately on the main site."
+immutable='public,max-age=31536000,immutable,no-transform'
+if [ "$1" = stage ]; then
+    copy_group assets "$immutable" --immutable --header-upload 'Content-Type: application/octet-stream'
+    copy_group wasm "$immutable" --immutable --header-upload 'Content-Type: application/wasm'
+    copy_group brotli "$immutable" --immutable --header-upload 'Content-Type: application/wasm' \
+        --header-upload 'Content-Encoding: br'
+    copy_group licenses no-cache
+fi
+cat "$tmp/assets" "$tmp/wasm" "$tmp/brotli" "$tmp/licenses" > "$tmp/resources"
+verify_group() {
+    rclone check "$tmp/files" "$target" --files-from-raw "$tmp/$1" --one-way
+}
+verify_group resources
+if [ "$1" = publish ]; then
+    node tools/r2/release.mjs verify
+    copy_group entry 'no-cache,must-revalidate' --header-upload 'Content-Type: application/json'
+    verify_group entry
+    node tools/r2/release.mjs entry
+fi
