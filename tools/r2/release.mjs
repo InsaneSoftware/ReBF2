@@ -11,7 +11,9 @@ export const manifestPath='client/pack-v2.json'
 const sha=data=>createHash('sha256').update(data).digest('hex')
 export function release(root){
     const {meta,index}=readIndex(root,root+'/client')
-    const version=sha(readFileSync(root+'/client/build.mjs')).slice(0,16)
+    const build=readFileSync(root+'/client/build.mjs','utf8')
+    const clientVersion=sha(build).slice(0,16)
+    const version=build.match(/^export const wasmVersion='([a-f0-9]{16})'$/m)?.[1]??clientVersion
     const rows=[]
     function add(group,path,source=path){
         if(!/^[a-zA-Z0-9_./-]+$/.test(path)||path.split('/').some(s=>!s||s==='.'||s==='..')||
@@ -29,7 +31,7 @@ export function release(root){
         add('licenses','licenses/'+name+'.txt')
     add('licenses','client/ZSTD-LICENSE')
     add('entry',manifestPath)
-    return {rows,version,meta,index}
+    return {rows,version,clientVersion,meta,index}
 }
 
 async function probe(path,status,range){

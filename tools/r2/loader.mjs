@@ -1,4 +1,4 @@
-import {localMenu} from './client/rtc_menu.mjs'
+import {localMenu} from './client/online_menu.mjs'
 import {tabCandidate as candidate} from './client/internet_tab.mjs'
 import {output} from './client/audio.mjs'
 import {canvasPointer,captureMouse} from './client/menu_input.mjs'
@@ -163,6 +163,7 @@ async function start(){
             clearTimeout(shaderTimer)
             shaderTimer=setTimeout(()=>shaderStatus.textContent='',2500)
         }
+        else if('localServer' in data)local?.publish(data.localServer)
         else if(data.localTab)local?.open(data.localTab)
         else if(data.internet)openInternet()
         else if('relative' in data)setRelative?.(data.relative)

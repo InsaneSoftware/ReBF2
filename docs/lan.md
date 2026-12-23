@@ -23,31 +23,16 @@ For connection diagnostics, run `BF2_JOIN_LOG=1 ./play.sh` or set `BF2_JOIN_LOG=
 
 Use Disconnect to leave a match. Press F8 to cancel or return to the list with the same selection. If you leave abruptly the remote server can keep your name in the roster briefly. Wait for it to disappear before rejoining.
 
-## Website edition (WebRTC without a directory)
+## Website edition
 
-1. Host signs in as LocalPlayer, chooses Multiplayer → Create Local → Continue to map setup and starts a server. For the largest layout choose Conquest and a 64-player map such as Dalian Plant. Wait until the host finishes loading and enters the map.
-2. Visitor chooses Multiplayer → Join Local → Pair manually. The page restarts. Copy the offer and send it privately to the host.
-3. Host returns to the menu with Esc if needed, presses F7 and pastes the offer into Visitor offer. Click Make answer and send the complete answer back privately. The visitor pastes it into Host answer and clicks Connect within two minutes. Repeat for each visitor. Pairing text can contain network addresses.
-4. Visitor signs in with the paired profile (Bravo, then Player3 through Player64), chooses Multiplayer → Join Local → Update Server List, selects the host and clicks Join Server. After loading, click Join Game. Pick a team and a white spawn point, then click Done.
-5. Press Tab to check the roster. F7 in the menu manages the connection. Disconnect leaves the match. Use Leave room or Close room to end pairing. Closing the host tab disconnects everyone.
+Open [ReBF2](https://retrogaming.dpdns.org/ReBF2.html) on both computers. Use a trusted network. Anyone sharing the same public IPv4 address or IPv6 /64 may see your room. Direct connections may reveal network addresses. VPNs, guest Wi-Fi, VLANs and different network exits can prevent discovery or pairing.
 
-The host occupies one of 64 seats. The game settings and map may impose a lower limit. Connected peers include players still in the menu. The game scoreboard shows actual players. Join Internet lists servers via bflist and passes the selected IP and game port to BF2. Public UDP transport is currently unavailable.
+1. Choose Multiplayer → Create Local, add a map and start the server. The listing appears automatically after both game ports bind and the status query succeeds.
+2. On the second computer open Multiplayer → Join Local. Leave the list open while the host loads. Select a ready room and click Join Server. The page reloads once to start the guest with a separate seat profile.
+3. The visitor queries the server on UDP 29900 over WebRTC and starts BF2 with the virtual game address 10.86.0.1:16567. Connected seats include the host and can differ from the in-game scoreboard. Use Tab to check the roster. Press F8 to leave as a visitor.
 
-## Optional website directory
+Cloudflare handles discovery and signaling. Existing game channels continue during a directory outage. The host republishes occupied seats on recovery. Game traffic goes directly to the host without STUN or TURN. The download edition has a separate directory.
 
-Keep the signal package outside the web root. Run `node signal.mjs` with Node 22+ under a service manager. Defaults are loopback port 8789 and origin `https://retrogaming.dpdns.org`. Set BF2_ORIGIN to the exact site origin for another site. Import caddy.inc in the HTTPS site block alongside the fallback handle. Keep the port in sync with PORT. The proxy must overwrite X-BF2-Address with the connecting address. An upstream proxy can group unrelated visitors under a shared address.
+## LAN7 verification
 
-Serve ReBF2-site.zip contents from the website root. This build uses the configured R2 resources. Host selects Publish room and privately shares the room number and PIN. Visitors select the room or enter its number and PIN, then follow step 4. Listing matches the apparent source IP, which can differ even on the same LAN. Manual pairing still works without this service.
-
-The service stores offers and answers in memory for up to 45 seconds. The host renews a two-minute lease. Game traffic travels directly between host and visitors. Restarting the service clears listings. Stop it and remove the proxy handle to disable directory access.
-
-## Diagnosing uneven movement
-
-While both players are moving, compare the two perspectives. On each machine, press Esc to release the mouse, then F7 → Network stats. Click again for a fresh snapshot. A dash means unavailable. No IP addresses or packet contents are included.
-
-- RTT measures the browser's selected WebRTC path when reported.
-- Receive gap p95 measures spacing between incoming fragments, including the sender's update cadence and browser scheduling.
-- Worker wait p95 measures time from the browser's data callback until the game Worker drains the shared inbox. Winsock and game simulation may introduce further delay.
-- Inbox drops counts fragments rejected by a full shared inbox since pairing. It does not measure network loss.
-
-Percentiles cover up to 256 recent samples per peer. On pages without cross-origin isolation the MessagePort fallback has no shared inbox measurements.
+Run the local Wrangler setup in [the signaling guide](../cloudflare/bf2-signal/README.md), then run `node tests/lan7_browser.mjs`. Two independent Chrome profiles exercise automatic discovery, the challenge and status exchange, seat assignment, host signaling loss, republication, game datagram echo and seat release. The test uses a simulated BF2 responder. Actual map entry, spawning and movement on two computers still require the [LAN test plan](plan/Battlefield-2-1.50-local-multiplayer.md).

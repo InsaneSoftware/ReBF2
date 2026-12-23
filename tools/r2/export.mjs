@@ -36,11 +36,18 @@ for(const {url,size,hash} of [meta,...index.objects]){
 }
 copyFileSync(packRoot+'/pack-v2.json',client+'/pack-v2.json')
 
-const build=createHash('sha256')
+// Preserve M5's immutable R2 prefix for the original four binaries.
+const wasm=createHash('sha256')
+for(const name of ['bf2fx','codec','vertex','zstd'])wasm.update(readFileSync(client+'/'+name+'.wasm'))
+const digest=wasm.digest('hex')
+const wasmVersion=digest==='2f96a30d04ba3ec96999a778b70155a597eef794cf483b46ae94d0f2a802dbd1'?
+    '571d4ddb5090505a':digest.slice(0,16)
+const build=createHash('sha256').update(readFileSync(root+'/loader.mjs'))
 for(const file of readdirSync(client,{recursive:true}).sort()){
     if(file==='build.mjs'||!file.match(/\.(mjs|js|wasm|json)$/))continue
     build.update(file).update(createHash('sha256').update(readFileSync(client+'/'+file)).digest())
 }
 const engineSize=statSync(client+'/bf2fx.wasm').size
 writeFileSync(client+'/build.mjs',"export const buildId='"+build.digest('hex')+"'\nexport const engineSize="+engineSize+"\n"+
+    "export const wasmVersion='"+wasmVersion+"'\n"+
     "export const moduleURL=path=>new URL(path,import.meta.url).href\n")

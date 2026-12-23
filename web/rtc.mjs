@@ -1,4 +1,4 @@
-import {address,link} from './lan.mjs'
+import {address,link,statusProbe,probe} from './lan.mjs'
 
 // A slow Worker (e.g. during map loading) must not accumulate stale datagrams.
 // Both sides grant one credit back per fragment consumed.
@@ -211,4 +211,34 @@ export function hostLan(){
         }
     }
     return lan
+}
+
+// The internal status endpoint only exists on a listen server. Keep it out
+// of the peer table so broadcasts never reach the probe.
+export function monitorServer(lan,notify){
+    const {send,hasPeer,close}=lan,bound=new Set()
+    let last,seen=0
+    function update(row){
+        if(JSON.stringify(row)===JSON.stringify(last))return
+        last=row
+        notify(row)
+    }
+    const query=statusProbe(lan,row=>{
+        if(!row.map||!row.name||row.limit<2)return
+        seen=Date.now()
+        update({...row,status:row.players>=row.limit?'loading':'ready'})
+    })
+    function poll(){
+        if(bound.size!==2)return
+        if(last&&Date.now()-seen>12000)update({...last,status:'loading'})
+        query.poll()
+    }
+    const timer=setInterval(poll,3000)
+    lan.hasPeer=ip=>ip===probe||hasPeer(ip)
+    lan.send=(src,dst,data,ip)=>ip===probe?query.accept({src,dst,data}):send(src,dst,data,ip)
+    lan.bound=port=>{
+        if(port===29900||port===16567){bound.add(port);poll()}
+    }
+    lan.release=port=>{if(bound.delete(port)&&last)update(null)}
+    lan.close=()=>{clearInterval(timer);close()}
 }

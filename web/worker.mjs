@@ -4,7 +4,7 @@ import {archivePrefetch,streamingPrefetch} from './archive_prefetch.mjs'
 import {assetReader} from './asset_cache.mjs'
 import {timing,clockBursts} from './timing.mjs'
 import {profiles,localAccount,keepOptions} from './profiles.mjs'
-import {hostLan,rtcLan} from './rtc.mjs'
+import {monitorServer,hostLan,rtcLan} from './rtc.mjs'
 import {internetTab} from './internet_tab.mjs'
 import {load} from './boot.mjs'
 import {initialize} from './gpu.mjs'
@@ -464,6 +464,7 @@ try {
         }else if(data.type==='rtcHost'&&!room){
             if(!runtimeOptions.lan){
                 runtimeOptions.lan=hostLan()
+                if(data.discover)monitorServer(runtimeOptions.lan,server=>postMessage({localServer:server}))
                 attachLan(runtimeOptions.lan)
             }
             if(data.port)runtimeOptions.lan.attach(data.seat,data.port)

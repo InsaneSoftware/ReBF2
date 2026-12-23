@@ -2,9 +2,9 @@ import {networkInterfaces} from 'node:os'
 import {createSocket} from 'node:dgram'
 import {randomBytes,randomUUID} from 'node:crypto'
 import {once} from 'node:events'
-import {address,link,capacity} from '../web/lan.mjs'
+import {address,link,capacity,statusProbe,probe} from '../web/lan.mjs'
 
-const discoveryPort=47862,probe=0xfe00560a
+const discoveryPort=47862
 const number=ip=>ip.split('.').reduce((v,b)=>v*256+Number(b),0)>>>0
 const random=()=>randomBytes(16).toString('hex')
 export function networks(interfaces=networkInterfaces()){
@@ -22,34 +22,6 @@ export function networks(interfaces=networkInterfaces()){
     return rows
 }
 function privateIP(x){return /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(x)}
-
-// Query the guest's own server. No game traffic leaves the machine for discovery.
-export function statusProbe(events,ready){
-    let id
-    function query(type,extra=[]){
-        events.receive(49151,29900,Buffer.from([254,253,type,...id,...extra]),probe)
-    }
-    return {
-        poll(){id=randomBytes(4).map(x=>x&15);query(9)},
-        accept({src,dst,data}){
-            if(!id||src!==29900||dst!==49151||!data.subarray(1,5).equals(id))return
-            if(data[0]===9){
-                const challenge=data.subarray(5).toString().split('\0')[0]
-                if(!/^-?\d{1,10}$/.test(challenge))return
-                const key=Buffer.alloc(+challenge?4:0)
-                if(key.length)key.writeInt32BE(Number(challenge)|0)
-                query(0,[...key,255,255,255,1])
-            }else if(data[0]===0){
-                const fields=data.toString().split('\0')
-                const field=name=>fields.includes(name)?fields[fields.indexOf(name)+1]?.slice(0,60):''
-                if(!fields.includes('hostname')||!fields.includes('mapname'))return
-                ready({name:field('hostname'),map:field('mapname'),mode:field('gametype'),
-                    limit:Math.min(capacity,Number(field('maxplayers'))||capacity),players:Number(field('numplayers'))||0})
-                id=null
-            }
-        }
-    }
-}
 
 export function localRooms({port=discoveryPort,nets=networks(),bind='0.0.0.0'}={}){
     const listings=new Map()

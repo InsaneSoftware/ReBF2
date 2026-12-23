@@ -9,7 +9,7 @@ import {tmpdir} from 'node:os'
 import {base,release} from '../../tools/r2/release.mjs'
 import {server as assets} from './serve.mjs'
 const root=(process.env.BF2_PACK_ROOT||'build/r2')+'/site'
-const {rows,version}=release(root)
+const {rows,version,clientVersion}=release(root)
 const live=process.argv.includes('--live')
 const archive=process.env.BF2_SITE_ZIP||'../retro-gaming-site/build/ReBF2-site.zip'
 const files=new Map()
@@ -17,7 +17,8 @@ for(const name of execFileSync('unzip',['-Z1',archive],{encoding:'utf8'}).trim()
     assert(/^(ReBF2\.html|ReBF2-isolate\.js|images\/bf2\.png|ReBF2\/(launch\.css|client\/[\w./-]+))$/.test(name))
     files.set('/'+name,execFileSync('unzip',['-p',archive,name],{maxBuffer:4*1024*1024}))
 }
-assert(files.get('/ReBF2.html').includes('loader.mjs?v='+version))
+assert(files.get('/ReBF2.html').includes('loader.mjs?v='+clientVersion))
+assert(files.get('/ReBF2/client/worker.mjs').includes(version+'/'))
 assert(files.get('/ReBF2/client/io.mjs').includes(base+'client/'))
 const profile=mkdtempSync(tmpdir()+'/bf2-site-')
 const listen=async server=>{

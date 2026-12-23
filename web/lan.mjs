@@ -72,3 +72,32 @@ export async function connectRoom({seat,url,hash}){
     lan.close=()=>transport.close()
     return lan
 }
+
+// Virtual address reserved for a listen server checking its own readiness.
+export const probe=0xfe00560a
+export function statusProbe(events,ready){
+    let id
+    function query(type,extra=[]){
+        events.receive(49151,29900,Uint8Array.from([254,253,type,...id,...extra]),probe)
+    }
+    return {
+        poll(){id=crypto.getRandomValues(new Uint8Array(4)).map(x=>x&15);query(9)},
+        accept({src,dst,data}){
+            if(!id||src!==29900||dst!==49151||id.some((x,i)=>data[i+1]!==x))return
+            if(data[0]===9){
+                const challenge=new TextDecoder().decode(data.subarray(5)).split('\0')[0]
+                if(!/^-?\d{1,10}$/.test(challenge))return
+                const key=new Uint8Array(+challenge?4:0)
+                if(key.length)new DataView(key.buffer).setInt32(0,Number(challenge)|0)
+                query(0,[...key,255,255,255,1])
+            }else if(data[0]===0){
+                const fields=new TextDecoder().decode(data).split('\0')
+                const field=name=>fields.includes(name)?fields[fields.indexOf(name)+1]?.slice(0,60):''
+                if(!fields.includes('hostname')||!fields.includes('mapname'))return
+                ready({name:field('hostname'),map:field('mapname'),mode:field('gametype'),
+                    limit:Math.min(capacity,Number(field('maxplayers'))||capacity),players:Number(field('numplayers'))||0})
+                id=null
+            }
+        }
+    }
+}
