@@ -9,7 +9,8 @@ assert.equal(network('bad'),null)
 assert.notEqual(await group('192.0.2.1',secret),await group('192.0.2.2',secret))
 assert.notEqual(await group('2001:db8:1::1',secret),await group('2001:db8:2::1',secret))
 assert.notEqual(await group('192.0.2.1',secret),await group('192.0.2.1','other'))
-let d=new Directory(),now=0
+const metrics=[],record=row=>metrics.push(row)
+let d=new Directory([],record),now=0
 function socket(directory=d){
     const ws={
         inbox:[],send(raw){this.inbox.push(JSON.parse(raw))},
@@ -62,10 +63,10 @@ error(host,'ticket')
 send(host,'confirm',ticket)
 error(host,'state')
 // Discard all in-memory state, including the room and unanswered ticket.
-d=new Directory([...d.clients.keys()])
+d=new Directory([...d.clients.keys()],record)
 send(host,'answer',{...ticket,answer})
 assert.equal(last(a,'answer').answer,answer)
-d=new Directory([...d.clients.keys()])
+d=new Directory([...d.clients.keys()],record)
 send(host,'answer',{...ticket,answer})
 error(host,'ticket')
 send(host,'confirm',ticket)
@@ -83,6 +84,12 @@ assert.equal(last(host,'cancelled').reason,'cancel')
 now=45000
 d.expire(now)
 assert.equal(last(b,'cancelled').reason,'expired')
+assert.deepEqual(metrics,[
+    {event:'room',delta:1},
+    {event:'pair',result:'confirmed',ms:0},
+    {event:'pair',result:'cancel'},
+    {event:'pair',result:'expired'}
+])
 send(host,'answer',{id,ticket:second.ticket,seat:3,answer})
 error(host,'ticket')
 send(host,'renew',{id})

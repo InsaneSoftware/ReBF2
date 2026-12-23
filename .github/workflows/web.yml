@@ -46,6 +46,7 @@ jobs:
         working-directory: build
         run: |
           python ../tools/package_web.py
+          python ../tests/lan8.py ReBF2-wasm.zip
           sha256sum ReBF2-wasm.zip > ReBF2-wasm.zip.sha256
           echo "checksums=$(sha256sum ReBF2-wasm.zip | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
@@ -130,6 +131,8 @@ jobs:
           node tests/udp_bridge.mjs
           node tests/local_rooms.mjs
           node tests/public_server.mjs
+          node tests/directory.mjs
+          node tests/internet_tab.mjs
 
   verify-windows:
     needs: build

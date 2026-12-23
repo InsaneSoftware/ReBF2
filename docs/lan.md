@@ -33,6 +33,14 @@ Open [ReBF2](https://retrogaming.dpdns.org/ReBF2.html) on both computers. Use a 
 
 Cloudflare handles discovery and signaling. Existing game channels continue during a directory outage. The host republishes occupied seats on recovery. Game traffic goes directly to the host without STUN or TURN. The download edition has a separate directory.
 
+## Two-computer acceptance check
+
+Use the same edition on both computers. Disable VPN or TUN for the baseline. For the download edition disconnect the WAN while keeping the router and private LAN running. For the website keep Internet access on. Open Join Local before starting the host and wait for the room without refreshing.
+
+Choose Dalian Plant, 64-player Conquest. Both players should join a team, spawn and check the roster with Tab. Take turns walking, sprinting, shooting, dying and respawning. Record Ping on both machines and whether motion pauses on the other screen. Leave with F8, rejoin and confirm the old seat is reusable. Change maps, close the host and check the listing disappears. Repeat with host and visitor swapped, then repeat with TUN enabled if applicable.
+
+For the website, interrupt only signaling during play and verify both players can still move. Restore signaling and check from a third browser that one room returns with the right seat count. For Join Internet, reconnect the WAN and use a compatible server you may test. Record the build, OS, map, game and query ports, spawn and rejoin results. A directory entry or a UDP reply alone does not confirm a playable session.
+
 ## LAN7 verification
 
 Run the local Wrangler setup in [the signaling guide](../cloudflare/bf2-signal/README.md), then run `node tests/lan7_browser.mjs`. Two independent Chrome profiles exercise automatic discovery, the challenge and status exchange, seat assignment, host signaling loss, republication, game datagram echo and seat release. The test uses a simulated BF2 responder. Actual map entry, spawning and movement on two computers still require the [LAN test plan](plan/Battlefield-2-1.50-local-multiplayer.md).

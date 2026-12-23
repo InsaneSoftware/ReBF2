@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "node ../../tests/lan6_directory.mjs",
+    "test": "node --check src/index.mjs && node --check src/directory.mjs && node --check src/group.mjs",
     "dev": "wrangler dev --local",
     "deploy": "wrangler deploy"
   }

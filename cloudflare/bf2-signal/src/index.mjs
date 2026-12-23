@@ -21,7 +21,10 @@ export default {
 export class NetworkDirectory extends DurableObject {
     constructor(ctx,env){
         super(ctx,env)
-        this.directory=new Directory(ctx.getWebSockets())
+        this.directory=new Directory(ctx.getWebSockets(),metric=>{
+            // Only fixed event names, counts and elapsed time may leave the object.
+            if(env.LAN_METRICS==='1')console.log(metric)
+        })
         this.sql=ctx.storage.sql
         this.sql.exec('CREATE TABLE IF NOT EXISTS admission (id INTEGER PRIMARY KEY, until_ms INTEGER, count INTEGER)')
         ctx.blockConcurrencyWhile(async()=>{

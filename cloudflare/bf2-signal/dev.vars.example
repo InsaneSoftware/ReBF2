@@ -1,0 +1,4 @@
+# Local Wrangler only. Production uses wrangler secret put GROUP_SECRET.
+SITE_ORIGIN=http://127.0.0.1:8788
+GROUP_SECRET=local-test-only-0000000000000000000000000000
+LAN_METRICS=1

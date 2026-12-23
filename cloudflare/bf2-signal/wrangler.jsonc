@@ -6,7 +6,7 @@
   "workers_dev": false,
   "preview_urls": false,
   "routes": [{"pattern":"bf2-signal.19930724.xyz","custom_domain":true}],
-  "vars": {"SITE_ORIGIN":"https://retrogaming.dpdns.org"},
+  "vars": {"LAN_METRICS":"1","SITE_ORIGIN":"https://retrogaming.dpdns.org"},
   "durable_objects": {
     "bindings": [{"name":"DIRECTORY","class_name":"NetworkDirectory"}]
   },

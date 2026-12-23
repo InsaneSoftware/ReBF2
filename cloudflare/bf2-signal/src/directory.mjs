@@ -24,7 +24,8 @@ function send(ws,message){
 }
 
 export class Directory {
-    constructor(sockets=[]){
+    constructor(sockets=[],metric=()=>{}){
+        this.metric=metric
         this.clients=new Map(sockets.map(ws=>[ws,ws.deserializeAttachment()]))
     }
     accept(ws,now){
@@ -51,6 +52,7 @@ export class Directory {
     }
     cancel(ws,reason){
         const s=this.clients.get(ws),p=s.pending
+        this.metric({event:'pair',result:reason})
         delete s.pending
         ws.serializeAttachment(s)
         const msg={op:'cancelled',ticket:p.ticket,seat:p.seat,reason}
@@ -61,6 +63,7 @@ export class Directory {
     removeRoom(ws,reason){
         const s=this.clients.get(ws)
         for(const [peer] of this.pending(s.room.id))this.cancel(peer,reason)
+        this.metric({event:'room',delta:-1})
         delete s.room
         ws.serializeAttachment(s)
         send(ws,{op:'closed',reason})
@@ -134,6 +137,7 @@ export class Directory {
                new Set(occupied).size!==occupied.length||
                occupied.some(n=>!Number.isInteger(n)||n<2||n>64))fail('invalid')
             s.room={id:crypto.randomUUID(),info,expires:now+lease,live:occupied.map(n=>[n,0]),serial:0}
+            this.metric({event:'room',delta:1})
             send(ws,{op:'published',id:s.room.id,lease})
             return this.publish()
         }
@@ -190,6 +194,7 @@ export class Directory {
                 return send(peer,{op:'answer',ticket:p.ticket,seat:p.seat,answer})
             }
             if(!p.answered)fail('state')
+            this.metric({event:'pair',result:'confirmed',ms:Math.max(0,now-p.expires+invitation)})
             delete v.pending
             v.listening=false
             peer.serializeAttachment(v)

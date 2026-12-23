@@ -1,6 +1,6 @@
-# ReBF2 LAN6 房间目录
+# ReBF2 房间目录与信令
 
-正式地址为 `wss://bf2-signal.19930724.xyz/v1`，仅允许主站 `https://retrogaming.dpdns.org` 的 Origin。普通 GET 返回 426。下载版保留本机 UDP，旧的 Node HTTP 信令仅供开发回归。LAN7 才将游戏菜单连接到此服务。
+正式地址为 `wss://bf2-signal.19930724.xyz/v1`，仅允许主站 `https://retrogaming.dpdns.org` 的 Origin。普通 GET 返回 426。下载版保留本机 UDP，旧的 Node HTTP 信令仅供开发回归。网页版通过 Create Local 和 Join Local 自动使用此服务。
 
 ## 运行
 
@@ -12,12 +12,14 @@ wrangler dev --local --ip 127.0.0.1 --port 8787 \
   --var GROUP_SECRET:local-test-only-0000000000000000000000000000
 ```
 
-在仓库根目录的另一个终端运行测试。Chrome 默认使用 macOS 安装路径，可以用 CHROME 指定。
+独立 ZIP 可运行 `npm test` 检查模块语法。使用源码时，在仓库根目录的另一个终端运行集成测试。Chrome 默认使用 macOS 安装路径，可以用 CHROME 指定。
 
 ```sh
 node tests/lan6_directory.mjs
 node tests/lan6_signal.mjs --expiry
 node tests/lan6_browser.mjs
+node tests/lan7.mjs
+node tests/lan7_browser.mjs
 node tests/rtc_routes.mjs
 node tests/rtc_signal.mjs
 node tests/rtc_browser.mjs
@@ -51,3 +53,19 @@ offer 和 answer 沿用 web/rtc.mjs 的 Base64 JSON 格式。服务只转交，�
 - 修改 Worker 时保留 wrangler.jsonc 中的迁移历史和 GROUP_SECRET，使用 `wrangler deployments list` 确认活跃版本。需要回退代码时先确认版本与当前 DO 绑定及 SQLite 表兼容，再执行 `wrangler rollback <version-id>`。不要删除命名空间。
 - 在 Cloudflare 控制台分别查看 Workers 和 Durable Objects 的请求、活跃时长及 SQLite 读写。用量按账户共享，部署前检查其他服务占用。优先排查反复重连，不应通过记录 SDP、票据或客户地址来排查。
 - 单独打开 HTTPS 网址不会看到房间列表。开发时用测试命令验证。测试只使用一个网络出口，不能代替多出口和双机验收。--idle 只确认空闲后服务正常，平台不保证在指定秒数发生休眠。
+
+## LAN8 配置、监控与回退
+
+本机调试可将 `dev.vars.example` 复制为 `.dev.vars`，运行 `wrangler dev --local --ip 127.0.0.1 --port 8787`。示例值仅供本机使用。部署自己的站点时同步修改 wrangler.jsonc 的 routes、SITE_ORIGIN 和 web/online_rooms.mjs 的 endpoint，然后重新构建主站。生产 GROUP_SECRET 仅由 Wrangler Secret 管理。
+
+在 Worker 目录运行 `wrangler tail --format json`，只统计应用日志中 event 为 room、pair 的对象。room.delta 为发布和撤销的增减量，连续观察时从已知基线累加，采样、掉线或重新部署后需重新建立基线。pair.result 为 confirmed 的数量除以所有已结束邀请数得到配对成功率，confirmed 的 ms 可计算 P95。该耗时从签发邀请算到通道确认。关闭业务统计可将 LAN_METRICS 设为 "0" 再发布。不要保存请求头、原始帧或完整 tail 输出。
+
+每天检查整个账户的 [Workers](https://developers.cloudflare.com/workers/platform/pricing/) 和 [Durable Objects](https://developers.cloudflare.com/durable-objects/platform/pricing/) 用量。DO 入站 WebSocket 消息计费按 20:1 换算，仪表盘原始消息数不能直接作为计费请求。以下为示例数据，替换成当天实际累计值。可由监控任务提供同结构 JSON 文件作为第一个参数。
+
+```sh
+echo '{"workers":1000,"requests":2000,"gbSeconds":20,"rowsRead":3500,"rowsWritten":400}' | node quota.mjs
+```
+
+按免费方案任一项达到 80% 输出 ALERT 并退出 2，输入缺失或非法退出 1，正常退出 0。阈值依次为 80000、80000、10400 GB·s、4000000、80000。该工具不读取账户凭据。告警时先检查重连和升级速率，暂停批量测试，保留现有限流和退避。不要清空 SQLite 或轮换分组密钥来处理用量问题。
+
+回滚前记录当前版本和目标版本，核对自定义域、Origin、DO 类和迁移历史。回滚后使用源码中的 `node tests/lan6_signal.mjs --live` 验证发布、配对和撤销。已建立的游戏数据通道独立于信令连接。

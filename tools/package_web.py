@@ -10,7 +10,11 @@ tools = ('public_server local_rooms udp_bridge assets browser directory_favorite
 files = [Path('play.sh'), Path('play.bat'), Path('README.md'), Path('docs/lan.md')]
 files.extend(Path('tools', name+'.mjs') for name in tools)
 files.extend(path.relative_to(root) for path in sorted((root/"tools/vendor/ws").rglob("*")) if path.is_file())
-for pattern in ('web/*.mjs', 'web/gpu/*.js', 'licenses/*.txt'):
+# Keep the shared RTC transport used by worker.mjs. Directory clients and
+# the development pairing UI have no place in the offline player.
+website = {'online_menu.mjs', 'online_rooms.mjs', 'rtc_menu.mjs', 'rtc_room.mjs'}
+files.extend(sorted(path.relative_to(root) for path in root.glob('web/*.mjs') if path.name not in website))
+for pattern in ('web/gpu/*.js', 'licenses/*.txt'):
     files.extend(sorted(path.relative_to(root) for path in root.glob(pattern)))
 files.extend(Path('build/web', name) for name in
              ('bf2fx.wasm', 'codec.wasm', 'vertex.wasm'))
