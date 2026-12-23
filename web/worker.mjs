@@ -9,7 +9,7 @@ import {internetTab} from './internet_tab.mjs'
 import {load} from './boot.mjs'
 import {initialize} from './gpu.mjs'
 if(typeof document!=='undefined')throw Error('Guest runtime requires a dedicated Worker')
-self.onmessage=async ({data:{canvas,stationary,tracePages,room,skipResume,desktop,coreSeed,coreSystemParameters,entryDiagnostics,engineModule,installationValue,packed,missingPreviews,mapTest,netTrace,threadedGPU,useEffects,prefetch=true,play,benchmark,profileClock,sampleWorker,splitLoading,profileCPU,profileTime,costProfile,sceneCapture,continueAfterCapture,smoke,replayMode,d3dx,frameLimit,account,beforeReload,oman,control,longRun,audioEnabled}})=>{
+self.onmessage=async ({data:{canvas,joinMeter,stationary,tracePages,room,skipResume,desktop,coreSeed,coreSystemParameters,entryDiagnostics,engineModule,installationValue,packed,missingPreviews,mapTest,netTrace,threadedGPU,useEffects,prefetch=true,play,benchmark,profileClock,sampleWorker,splitLoading,profileCPU,profileTime,costProfile,sceneCapture,continueAfterCapture,smoke,replayMode,d3dx,frameLimit,account,beforeReload,oman,control,longRun,audioEnabled}})=>{
 let recovering=false,cache
 try {
     let attachLan
@@ -381,7 +381,9 @@ try {
         })
     }
     const visited=tracePages?new Map():null
-    const streaming=pack?streamingPrefetch(list,pack.send,d3dx&&prefetch):null
+    if(pack&&joinMeter)pack.send({type:'meter',joinMeter})
+    const reportScan=room?.rtc&&room.join?scan=>postMessage({scan}):null
+    const streaming=pack?streamingPrefetch(list,pack.send,d3dx&&prefetch,reportScan):null
     const cachedRead=assetReader(list,(i,start,n)=>{
         gpu.preview?.read(i)
         const preview=previews?.loaded.get(i)
@@ -441,7 +443,7 @@ try {
         },
         installationValue:desktop&&lan?.internet?installationValue:null,attachLan:fn=>{attachLan=fn},
         internet:room?.internet,join:room?.join?room.seat:false,network,profile,compiled,clockBursts:bursts,d3dx,frame,oman,
-        control,longRun,profiles:store,audio:audioEnabled?sound=>postMessage({sound}):null}
+        control,longRun,interactive:play&&!control&&!frameLimit&&!benchmark&&!smoke&&!mapTest,profiles:store,audio:audioEnabled?sound=>postMessage({sound}):null}
     const vm=await load(async path=>{
         if(codec&&path==='codec.wasm')return codec
         const response=await fetch(moduleURL(path))

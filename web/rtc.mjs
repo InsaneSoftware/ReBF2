@@ -87,8 +87,10 @@ export function rtcLan(seat,port,peer){
 }
 
 // Exchange one complete SDP per direction, also usable without a server.
-export function localPeer(offerer,connected,failed){
-    const pc=new RTCPeerConnection({iceServers:[]})
+// Only the website's second attempt opts in. Never accept an ICE URL from a peer.
+export function localPeer(offerer,connected,failed,stun=false){
+    const iceServers=stun?[{urls:'stun:stun.cloudflare.com:3478'}]:[]
+    const pc=new RTCPeerConnection({iceServers})
     const channel=pc.createDataChannel('bf2-lan-v1',{
         negotiated:true,id:0,ordered:false,maxRetransmits:0
     })
@@ -101,7 +103,9 @@ export function localPeer(offerer,connected,failed){
         const transport=Array.from(report.values()).find(r=>r.type==='transport')
         const seconds=report.get(transport?.selectedCandidatePairId)?.currentRoundTripTime
         const rtt=Number.isFinite(seconds)?Math.round(seconds*1000)+' ms':'—'
-        return 'RTT '+rtt+' · Receive gap p95 '+p95(gaps.slice())+
+        const data=Array.from(report.values()).find(r=>r.type==='data-channel'&&r.label==='bf2-lan-v1')
+        return 'WebRTC '+pc.connectionState+' · RTT '+rtt+
+            (data?' · RX '+data.messagesReceived+' / TX '+data.messagesSent:'')+' · Receive gap p95 '+p95(gaps.slice())+
             ' · Worker wait p95 '+(queue?.waitP95()??'—')+' · Inbox drops '+(queue?drops:'—')
     }
     function close(){
@@ -173,7 +177,7 @@ export function localPeer(offerer,connected,failed){
         })
         const {type,sdp}=pc.localDescription
         if(!/^a=candidate:/m.test(sdp))throw Error('No LAN candidate. Check browser network access.')
-        return btoa(JSON.stringify({type,sdp}))
+        return btoa(JSON.stringify({type,sdp,stun:offerer&&stun||undefined}))
     }
     return {describe,answer:remote,close,stats}
 }

@@ -91,7 +91,7 @@ export function archivePrefetch(list,read,stats,create=()=>new Worker('./archive
 
 // Packed I/O owns its page cache. Hints have no shared waiting slot:
 // the synchronous reader joins pending pages or retries a failed hint.
-export function streamingPrefetch(list,send,enabled=true){
+export function streamingPrefetch(list,send,enabled=true,reportScan=null){
     const files=list.map(({path,size})=>{
         const name=path.toLowerCase()
         const level=/^mods\/bf2\/levels\/([^/]+)\/(client|server)\.zip$/.exec(name)?.[1]
@@ -99,9 +99,11 @@ export function streamingPrefetch(list,send,enabled=true){
             preview:/\/info\/[^/]+_menumap\.png$/.test(name)}
     })
     let generation=0,level=null,phase='menu'
+    let scan=null
     const plans=new Map(),last=new Map(),sent=new Map()
     function change(next,stage){
         if(level===next&&phase===stage)return
+        scan=null
         level=next;phase=stage
         plans.clear();last.clear();sent.clear()
         send({type:'session',generation:++generation,phase,level})
@@ -119,8 +121,35 @@ export function streamingPrefetch(list,send,enabled=true){
         const f=files[i]
         if(f.preview){cancel();return}
         if(f.level&&level!==f.level)change(f.level,'loading')
-        if(!enabled||!level||phase==='paused'||!f.archive)return
-        const p=Math.floor(offset/page),previous=last.get(i)
+        if(!enabled||phase==='paused'||!f.archive)return
+        const p=Math.floor(offset/page)
+        // Verification can scan shared ZIPs even after the last level handle
+        // closes. Require three consecutive pages and replenish in 2 MiB
+        // groups, not one speculative HTTP request for each 256 KiB step.
+        if(reportScan&&phase!=='playing'&&!f.level){
+            if(scan?.file!==i||p<scan.p||p>scan.p+1)
+                scan={file:i,p,first:p,end:p,reported:-Infinity}
+            scan.p=p
+            if(p-scan.first>=2){
+                const now=performance.now()
+                if(now-scan.reported>=300){
+                    reportScan({path:f.name.split('/').at(-1),offset,size:f.size})
+                    scan.reported=now
+                }
+                if(scan.end-p<=16){
+                    const first=Math.max(p,scan.end)+1
+                    const end=Math.min(Math.ceil(f.size/page)-1,p+32)
+                    if(end>=first){
+                        const pages=Array.from({length:end-first+1},(_,j)=>first+j)
+                        send({type:'hint',generation,file:i,pages,scan:true})
+                        scan.end=end
+                    }
+                }
+                return
+            }
+        }
+        if(!level)return
+        const previous=last.get(i)
         if(p===previous)return
         last.set(i,p)
         if(!sent.has(i))sent.set(i,new Set())

@@ -31,7 +31,7 @@ Open [ReBF2](https://retrogaming.dpdns.org/ReBF2.html) on both computers. Use a 
 2. On the second computer open Multiplayer → Join Local. Leave the list open while the host loads. Select a ready room and click Join Server. The page reloads once to start the guest with a separate seat profile.
 3. The visitor queries the server on UDP 29900 over WebRTC and starts BF2 with the virtual game address 10.86.0.1:16567. Connected seats include the host and can differ from the in-game scoreboard. Use Tab to check the roster. Press F8 to leave as a visitor.
 
-Cloudflare handles discovery and signaling. Existing game channels continue during a directory outage. The host republishes occupied seats on recovery. Game traffic goes directly to the host without STUN or TURN. The download edition has a separate directory.
+Cloudflare handles discovery and signaling. Existing game channels continue during a directory outage. The host republishes occupied seats on recovery. The first connection uses local candidates only. On a failed direct connection, one retry uses [Cloudflare STUN](https://developers.cloudflare.com/realtime/turn/) on UDP 3478 to gather additional addresses. Cloudflare sees the public source address. Game traffic still travels directly to the host. There is no TURN relay. A server query timeout after WebRTC opens is reported separately. The download edition has a separate directory.
 
 ## Two-computer acceptance check
 
@@ -44,3 +44,9 @@ For the website, interrupt only signaling during play and verify both players ca
 ## LAN7 verification
 
 Run the local Wrangler setup in [the signaling guide](../cloudflare/bf2-signal/README.md), then run `node tests/lan7_browser.mjs`. Two independent Chrome profiles exercise automatic discovery, the challenge and status exchange, seat assignment, host signaling loss, republication, game datagram echo and seat release. The test uses a simulated BF2 responder. Actual map entry, spawning and movement on two computers still require the [LAN test plan](plan/Battlefield-2-1.50-local-multiplayer.md).
+
+## Website client verification
+
+During a sustained sequential read of a shared ZIP, Join Local visitors see the current file position, cumulative verified R2 range bytes and request count since the startup bundle finished, plus WebRTC statistics. The offset can jump or reset across files. It is not a percentage of the entire join. RX and TX count DataChannel messages, including query traffic. Inbox drops count rejected messages in the shared receive queue. A connected channel alone does not indicate BF2 admission.
+
+The visitor reads ahead up to 32 pages after three consecutive pages in one shared archive. The same cache, digest checks, demand priority and generation cancellation apply. Run `node tests/r2/verification.mjs` and `node tests/r2/scheduler.mjs` to check batching and the separate live and test execution limits. For a two-device check, keep the host alive past the previous failure time and compare cold and warm joins on Dalian Plant. Record the last filename, position, R2 totals and channel counters if loading stalls.

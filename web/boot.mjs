@@ -4194,6 +4194,13 @@ import {audio,functions as audioFunctions} from './audio.mjs'
 import {copyBounded,findByte,compareBytes,tokenizer,ctype1,formatter,decimalToken} from './strings.mjs'
 import {codec} from './codec.mjs'
 import {scheduler,networkTurns} from './threads.mjs'
+
+// The cumulative counter includes every frame. Keep slice limits and
+// scheduling intact, but don't end a live game after a fixed number of steps.
+export function executionLimit(name,{interactive,d3dx,longRun}){
+    if(interactive&&d3dx&&longRun&&name==='BF2.exe')return Infinity
+    return d3dx?(longRun?120000000000:12000000000):400000000
+}
 import {internetJoinArgs} from './directory.mjs'
 import {offline} from './offline.mjs'
 import {bindingPoll,directInput,messages,virtualKey,asciiKey,guestKey,keyScan} from './input.mjs'
@@ -6884,7 +6891,7 @@ export async function load(read,assets,options={}){
         startupModule=m.base
         let checkpoint=1000000
         try{
-            const limit=options.d3dx?(options.longRun?120000000000:12000000000):400000000
+            const limit=executionLimit(name,options)
             const networkTurn=networkTurns()
             let networkCheck=w.count()+50000
             const batch=!globalThis.BF2_TRACE&&!options.save&&!options.resume&&w.run_quantum

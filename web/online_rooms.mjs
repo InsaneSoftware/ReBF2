@@ -64,11 +64,15 @@ export function onlineHost({attach,detach,status,url=endpoint}){
     function invite({ticket,seat,offer,ttl}){
         const key={ticket,seat}
         if(live.has(seat))return socket.send('reject',{id,...key})
+        // Both peers gather additional candidates only on a retry. Older
+        // hosts ignore this optional flag and can still answer the offer.
+        let stun=false
+        try{stun=JSON.parse(atob(offer)).stun===true}catch{return socket.send('reject',{id,...key})}
         const p={ticket,seat,key}
         p.peer=localPeer(false,port=>{
             p.port=port
             socket.send('confirm',{id,...key})
-        },()=>drop(p))
+        },()=>drop(p),stun)
         pending.set(ticket,p)
         p.timer=setTimeout(()=>drop(p),ttl)
         p.peer.describe(offer).then(answer=>{
@@ -151,11 +155,14 @@ function verify(port,seat,ready){
 }
 
 export function onlineVisitor({selected,list,status,connected,disconnected,url=endpoint}){
-    let rooms=[],attempt,tries=0,playing=false
+    let rooms=[],attempt,tries=0,playing=false,failure
     const socket=directory(url,send=>send('subscribe'),message,()=>{
         rooms=[]
         list(rooms)
-        if(attempt){cancel();if(tries>=2)selected=null}
+        if(attempt){
+            cancel()
+            if(tries>=2){selected=null;failure='Directory connection lost during pairing.'}
+        }
         status('Reconnecting to local directory…')
     })
     function cancel(){
@@ -165,13 +172,14 @@ export function onlineVisitor({selected,list,status,connected,disconnected,url=e
         if(a.ticket&&!a.confirmed)socket.send('cancel',{ticket:a.ticket})
         clearTimeout(a.timer)
         clearInterval(a.query)
-        a.peer.close()
+        a.peer?.close()
     }
     function fail(reason,retry=false){
         if(playing){disconnected();return}
         cancel()
-        if(retry&&tries===1&&available())return start()
+        if(retry&&tries===1&&available())return start(true)
         selected=null
+        failure=reason
         list(rooms)
         status(reason)
     }
@@ -196,24 +204,38 @@ export function onlineVisitor({selected,list,status,connected,disconnected,url=e
     function failQuery(a){
         if(a!==attempt)return
         cancel()
-        if(tries>=2)selected=null
+        if(tries>=2){
+            selected=null
+            failure='WebRTC connected, but Battlefield 2 did not answer the server query (UDP 29900).'
+        }
         socket.reconnect()
-        status('Battlefield 2 server did not respond.')
     }
-    function start(){
+    function start(stun=false){
         const a=attempt={}
         tries++
-        status(tries===1?'Connecting directly…':'Retrying direct connection…')
+        status(stun?'Retrying with Cloudflare STUN…':'Connecting directly…')
         function timeout(){
             if(attempt!==a)return
             if(a.query&&!playing)return failQuery(a)
-            fail('Unable to connect to this room.',true)
+            if(playing)return disconnected()
+            if(a.port)return fail('WebRTC opened, but the host did not confirm the seat.',true)
+            if(a.answered)return fail('WebRTC direct connection failed. Check LAN access, firewall and Wi-Fi isolation on both computers.',true)
+            fail('Unable to connect to this room. No response from the host.',true)
         }
+        a.timeout=timeout
         a.timer=setTimeout(timeout,45000)
-        a.peer=localPeer(true,port=>{a.port=port;check(a)},timeout)
+        try{
+            a.peer=localPeer(true,port=>{a.port=port;check(a)},timeout,stun)
+        }catch{
+            return fail('WebRTC is unavailable in this browser.')
+        }
         a.peer.describe().then(offer=>{
-            if(attempt===a)socket.send('join',{id:selected,offer})
-        }).catch(timeout)
+            if(attempt!==a)return
+            socket.send('join',{id:selected,offer})
+            status('Waiting for the host to answer…')
+        }).catch(()=>{
+            if(attempt===a)fail('No usable WebRTC candidate. Check browser network access.',true)
+        })
     }
     function message(m){
         const a=attempt
@@ -225,18 +247,30 @@ export function onlineVisitor({selected,list,status,connected,disconnected,url=e
                 if(available()){list([]);return start()}
                 return fail('Room closed, loading or full.')
             }
-            if(tries>=2)return status('Unable to connect to this room.')
+            if(failure)return status(failure)
             return status(rooms.length?'Select a local server.':'No local servers found yet.')
         }
         if(!a)return
+        if(m.op==='error'&&m.code==='ticket'&&!a.ticket)return
         if(m.op==='error')return fail('Cannot join this room · '+m.code)
         if(m.op==='pending'){a.ticket=m.ticket;a.seat=m.seat;return}
         if(m.ticket!==a.ticket)return
-        if(m.op==='cancelled')return fail('Unable to connect to this room.',m.reason==='expired')
-        if(m.op==='answer')a.peer.answer(m.answer).catch(()=>{
-            if(attempt===a)fail('Unable to connect to this room.',true)
-        })
+        if(m.op==='cancelled'){
+            // The directory has already freed this seat. A second cancel
+            // produces a ticket error that can race the next attempt.
+            a.ticket=null
+            if(m.reason==='expired'||m.reason==='rejected'&&(a.answered||tries===1))return a.timeout()
+            return fail(m.reason==='rejected'?'Host could not open WebRTC. Check host network access.':
+                'Room closed or changed during pairing.')
+        }
+        if(m.op==='answer'){
+            a.answered=true
+            status('Host answered. Establishing WebRTC…')
+            a.peer.answer(m.answer).catch(()=>{
+                if(attempt===a)fail('Browser could not apply the WebRTC answer.',true)
+            })
+        }
         if(m.op==='confirmed'){a.confirmed=true;check(a)}
     }
-    return {close(){cancel();socket.close()}}
+    return {stats:()=>playing?attempt?.peer?.stats():undefined,close(){cancel();socket.close()}}
 }

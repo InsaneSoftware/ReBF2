@@ -11,9 +11,10 @@ globalThis.WebSocket=class {
     close(){this.readyState=3}
     open(){this.readyState=1;this.onopen()}
 }
+const configs=[]
 let attempts=0
 globalThis.RTCPeerConnection=class {
-    constructor(){attempts++}
+    constructor(config){attempts++;configs.push(config)}
     iceGatheringState='complete'
     createDataChannel(){return {close(){}}}
     createOffer(){return {type:'offer',sdp:'a=candidate:1'}}
@@ -45,6 +46,10 @@ for(const ticket of ['first','last']){
     await turn()
 }
 assert.equal(attempts,2)
+assert.deepEqual(configs,[{iceServers:[]},{iceServers:[{urls:'stun:stun.cloudflare.com:3478'}]}])
+assert.deepEqual(socket.sent.map(m=>m.op),['subscribe','join','join'])
+assert.deepEqual(socket.sent.slice(1).map(m=>JSON.parse(atob(m.offer)).stun),[undefined,true])
+socket.receive({op:'rooms',rooms:[room]})
 assert.match(state,/Unable/)
 visitor.close()
 visitor=open('one')
@@ -68,3 +73,20 @@ host.release(16567)
 assert.equal(updates[1],null)
 host.close()
 console.log('LAN7 listing, full room, bounded retry, cancellation and readiness passed')
+
+// Once an answer arrived, keep the ICE failure visible across room updates.
+globalThis.RTCPeerConnection.prototype.setRemoteDescription=async()=>{}
+visitor=open('one')
+await turn()
+for(const ticket of ['direct','retry']){
+    socket.receive({op:'pending',ticket,seat:2})
+    const answer=btoa(JSON.stringify({type:'answer',sdp:'m=application 9 UDP/DTLS/SCTP webrtc-datachannel'}))
+    socket.receive({op:'answer',ticket,answer,seat:2})
+    await turn()
+    socket.receive({op:'cancelled',reason:'rejected',ticket,seat:2})
+    await turn()
+}
+socket.receive({op:'rooms',rooms:[room]})
+assert.match(state,/WebRTC direct connection failed/)
+assert.deepEqual(socket.sent.map(m=>m.op),['subscribe','join','join'])
+visitor.close()

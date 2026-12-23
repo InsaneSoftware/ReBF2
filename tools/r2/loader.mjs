@@ -94,14 +94,41 @@ async function start(){
 
     const local=joining?null:localMenu(view,w)
     const visitor=await local?.resume()
+    // The game Worker can block on a demand read. Poll the I/O counters
+    // and peer on the UI thread so a stalled fetch doesn't freeze the HUD.
+    const joinMeter=visitor?new BigInt64Array(new SharedArrayBuffer(16)):null
+    const hud=document.querySelector('#joinStatus')
+    let scan,updated,monitor,busy=false
+    function hideScan(){
+        clearInterval(monitor)
+        monitor=scan=null
+        if(hud)hud.textContent=''
+    }
+    async function refreshScan(){
+        if(!scan)return
+        const idle=Math.floor((performance.now()-updated)/1000)
+        if(idle>=60)return hideScan()
+        if(busy)return
+        busy=true
+        try{
+            const stats=await local.stats()
+            if(!scan||!stats)return hideScan()
+            const bytes=Number(Atomics.load(joinMeter,0))
+            hud.textContent='Reading '+scan.path+' · File position '+mib(scan.offset)+' / '+mib(scan.size)+' MiB'+
+                (idle>=3?' · Last update '+idle+'s ago':'')+
+                '\nR2 since startup · '+mib(bytes)+' MiB · '+Atomics.load(joinMeter,1)+' ranges\n'+stats
+        }catch{/* Diagnostics must never terminate the guest. */}
+        finally{busy=false}
+    }
     const audioOut=output()
     const canvas=view.transferControlToOffscreen()
     const skipResume=sessionStorage.getItem('bf2-skip-resume')==='1'
     sessionStorage.removeItem('bf2-skip-resume')
-    w.postMessage({canvas,skipResume,room:visitor||joining,threadedGPU:true,play:true,account:true,
+    w.postMessage({canvas,joinMeter,skipResume,room:visitor||joining,threadedGPU:true,play:true,account:true,
         useEffects:true,longRun:true,audioEnabled:true,d3dx:true,packed:true},visitor?[canvas,visitor.port]:[canvas])
     function done(data){
         setRelative?.(false)
+        hideScan()
         local?.stop()
         w.terminate()
         out.textContent=''
@@ -151,6 +178,18 @@ async function start(){
         view.addEventListener('contextmenu',e=>e.preventDefault())
     }
     w.onmessage=({data})=>{
+        if(data.scan){
+            if(hud&&joinMeter){
+                scan=data.scan
+                updated=performance.now()
+                if(!monitor){
+                    monitor=setInterval(refreshScan,1000)
+                    refreshScan()
+                }
+            }
+            return
+        }
+        if(data.relative)hideScan()
         if(data.retryCold){
             sessionStorage.setItem('bf2-skip-resume','1')
             location.reload()

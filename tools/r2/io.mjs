@@ -96,11 +96,16 @@ const pages=scheduler({blocks,trace,
         const {value}=await fetchVerified(objects[object],a,end,
             body=>Promise.all(ids.map(id=>unpack(id,part(body,id)))),signal,speculative)
         signal.throwIfAborted()
+        if(meter){
+            Atomics.add(meter,0,BigInt(end-a))
+            Atomics.add(meter,1,1n)
+        }
         if(totalBytes)verified(end-a,false)
         await Promise.all(ids.map((id,i)=>disk.savePage(blocks[id][3],value[i])))
         return value
     }
 })
+let meter
 let generation=0,level=null,phase='menu'
 function split(ranges,reason){
     const parts=[]
@@ -130,6 +135,7 @@ async function read(parts,session){
 }
 self.onmessage=async({data})=>{
     const {slot,ranges,id}=data
+    if(data.type==='meter'){meter=data.joinMeter;return}
     if(data.type==='session'){
         if(data.generation>generation){
             generation=data.generation
@@ -142,7 +148,7 @@ self.onmessage=async({data})=>{
         return
     }
     if(data.type==='hint'){
-        if(!level||phase==='paused'||data.generation!==generation)return
+        if((!level&&!data.scan)||phase==='paused'||data.generation!==generation)return
         try{
             const f=files[data.file]
             const map=/^mods\/bf2\/levels\/([^/]+)\//i.exec(f.path)

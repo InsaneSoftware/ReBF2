@@ -1,7 +1,7 @@
 import {onlineHost,onlineVisitor} from './online_rooms.mjs'
 
 const key='bf2-local-join'
-const warning='A shared public IP does not guarantee the same LAN. Direct connections may reveal your network address.'
+const warning='A shared public IP does not guarantee the same LAN. Direct connections may reveal your network address. A retry may contact Cloudflare STUN.'
 export function localMenu(view,worker){
     const panel=document.createElement('dialog')
     panel.id='bf2-local'
@@ -93,7 +93,7 @@ export function localMenu(view,worker){
             }})
         return ready.promise
     }
-    return {stop,resume(){
+    return {stop,stats:()=>guest?.stats(),resume(){
         const id=sessionStorage.getItem(key)
         sessionStorage.removeItem(key)
         if(id)return browse(id)

@@ -5,7 +5,23 @@ import {mkdtempSync,readFileSync,rmSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {once} from 'node:events'
 
-async function test(){
+async function test(retry){
+    if(retry){
+        let n=0
+        window.RTCPeerConnection=class extends RTCPeerConnection{
+            constructor(config){
+                super(config)
+                n++
+                const urls=config.iceServers.map(row=>row.urls)
+                if(n>2||JSON.stringify(urls)!==JSON.stringify(n===1?[]:['stun:stun.cloudflare.com:3478']))
+                    throw Error('Unexpected ICE configuration')
+            }
+            async createAnswer(){
+                if(n===1)throw Error('Simulate a failed first attempt')
+                return super.createAnswer()
+            }
+        }
+    }
     const {onlineHost,onlineVisitor}=await import('/online_rooms.mjs')
     const {monitorServer,hostLan,rtcLan}=await import('/rtc.mjs')
     const {address}=await import('/lan.mjs')
@@ -71,7 +87,7 @@ const result=Promise.withResolvers()
 const http=createServer(async(req,res)=>{
     if(['/host','/guest'].includes(req.url)){
         res.setHeader('Content-Type','text/html')
-        return res.end('<script type="module">('+test.toString()+')().catch(e=>fetch("/fail",{method:"POST",body:String(e)}))</script>')
+        return res.end('<script type="module">('+test.toString()+')('+process.argv.includes('--retry')+').catch(e=>fetch("/fail",{method:"POST",body:String(e)}))</script>')
     }
     if(req.method==='POST'){
         let text=''

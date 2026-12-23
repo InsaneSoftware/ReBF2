@@ -44,3 +44,27 @@ for(const kind of ['join','create']){
     local.input(up)
     assert.deepEqual(log,['mousedown','mouseup',kind])
 }
+
+// A fast first click during a transition still opens exactly once.
+const calls=[],first=internetTab(e=>calls.push(e.type),kind=>calls.push(kind))
+const join={...down,tabCandidate:[800,600,'join']}
+bytes.fill(0)
+first.input(join)
+first.input(up)
+await first.check(gpu)
+assert.deepEqual(calls,['mousedown','mouseup'])
+await first.check(gpu)
+for(const x of [67,334,467,600])draw(x)
+for(let y=41;y<52;y++)for(let x=199;x<207;x++)bytes.set([240,240,240,255],4*(y*800+x))
+await first.check(gpu)
+assert.deepEqual(calls,['mousedown','mouseup','join'])
+assert.equal(first.pending,false)
+bytes.fill(0)
+for(const interrupt of [null,{type:'blur'},down]){
+    first.input(join);first.input(up)
+    await first.check(gpu)
+    if(interrupt)first.input(interrupt)
+    for(let i=0;i<4;i++)if(first.pending)await first.check(gpu)
+    assert.equal(first.pending,false)
+}
+assert.equal(calls.filter(c=>c==='join').length,1)
