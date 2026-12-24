@@ -9,7 +9,7 @@ import {internetTab} from './internet_tab.mjs'
 import {load} from './boot.mjs'
 import {initialize} from './gpu.mjs'
 if(typeof document!=='undefined')throw Error('Guest runtime requires a dedicated Worker')
-self.onmessage=async ({data:{canvas,joinMeter,stationary,tracePages,room,skipResume,desktop,coreSeed,coreSystemParameters,entryDiagnostics,engineModule,installationValue,packed,missingPreviews,mapTest,netTrace,threadedGPU,useEffects,prefetch=true,play,benchmark,profileClock,sampleWorker,splitLoading,profileCPU,profileTime,costProfile,sceneCapture,continueAfterCapture,smoke,replayMode,d3dx,frameLimit,account,beforeReload,oman,control,longRun,audioEnabled}})=>{
+self.onmessage=async ({data:{canvas,joinMeter,stationary,tracePages,room,skipResume,desktop,online:useOnline,coreSeed,coreSystemParameters,entryDiagnostics,engineModule,installationValue,packed,missingPreviews,mapTest,netTrace,threadedGPU,useEffects,prefetch=true,play,benchmark,profileClock,sampleWorker,splitLoading,profileCPU,profileTime,costProfile,sceneCapture,continueAfterCapture,smoke,replayMode,d3dx,frameLimit,account,beforeReload,oman,control,longRun,audioEnabled}})=>{
 let recovering=false,cache
 try {
     let attachLan
@@ -63,7 +63,7 @@ try {
         return module
     }
     let capture
-    const [gpu,compiled,pack,lan,codec,previews]=await Promise.all([
+    const [gpu,compiled,pack,lan,codec,previews,online]=await Promise.all([
         threadedGPU&&!sceneCapture&&!smoke&&!replayMode?
             import('./render_queue.mjs').then(m=>m.threaded(canvas,profile,moduleURL('vertex.wasm'))):
         initialize(canvas,sceneCapture?{record(name,data){capture?.record(name,data)}}:null),
@@ -73,7 +73,8 @@ try {
             if(!r.ok)throw Error('codec.wasm '+r.status)
             return new Uint8Array(await r.arrayBuffer())
         }):null,
-        opening?.then(pack=>remote.previews(pack))
+        opening?.then(pack=>remote.previews(pack)),
+        useOnline&&desktop&&!room?import('./online.mjs').then(m=>m.connectOnline(bridgeEvent)):null
     ])
     if(room?.localId)room.seat=lan.seat
     if(desktop&&play&&compiled&&!engineModule&&!room)postMessage({engineModule:compiled})
@@ -433,7 +434,7 @@ try {
         cache.entry=null
         snapshot={save:state=>cache.save({version,state})}
     }
-    const runtimeOptions={streaming,snapshot,gpu,lan,coreSeed,coreSystemParameters,entryDiagnostics,
+    const runtimeOptions={streaming,snapshot,gpu,lan,online,coreSeed,coreSystemParameters,entryDiagnostics,
         onRegistrationRead(){postMessage({registrationRead:true})},
         onMissingPunkBuster(){
             if(desktop&&room?.internet&&!reportedMissingPB){
@@ -441,7 +442,7 @@ try {
                 postMessage({missingPunkBuster:true})
             }
         },
-        installationValue:desktop&&lan?.internet?installationValue:null,attachLan:fn=>{attachLan=fn},
+        installationValue:desktop&&(lan?.internet||online)?installationValue:null,attachLan:fn=>{attachLan=fn},
         internet:room?.internet,join:room?.join?room.seat:false,network,profile,compiled,clockBursts:bursts,d3dx,frame,oman,
         control,longRun,interactive:play&&!control&&!frameLimit&&!benchmark&&!smoke&&!mapTest,profiles:store,audio:audioEnabled?sound=>postMessage({sound}):null}
     const vm=await load(async path=>{
@@ -514,6 +515,7 @@ try {
     const saved=await settings()
     store.close()
     runtimeOptions.lan?.close()
+    online?.close()
     if(pack?.events)await pack.asyncRead([]) // Drain queued diagnostic messages.
     postMessage({assetEvents:pack?.events,pages:visited?[...visited.values()]:undefined,gpu:await gpu.verify(),network,profile,startup,benchResult,timing:control||frameLimit?times.report():undefined,browser:navigator.userAgent,frames,initial,saved,audioRate,calls:vm.calls,records:vm.records,imports:vm.imports,elapsed:vm.elapsed()})
 }catch(e){

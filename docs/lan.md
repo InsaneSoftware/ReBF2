@@ -23,6 +23,18 @@ For connection diagnostics, run `BF2_JOIN_LOG=1 ./play.sh` or set `BF2_JOIN_LOG=
 
 Use Disconnect to leave a match. Press F8 to cancel or return to the list with the same selection. If you leave abruptly the remote server can keep your name in the roster briefly. Wait for it to disappear before rejoining.
 
+## BF2Hub login in the download edition
+
+This mode is optional. Without `--online` the launcher never contacts BF2Hub.
+
+1. Run `play-bf2hub.bat` on Windows or `./play.sh --online` on macOS and Linux. Enter your CD key when asked, or choose Skip.
+2. Open Manage Accounts → Retrieve Account and enter your existing BF2Hub account.
+3. Open Multiplayer → Join Internet. Clear the Punkbuster filter, click Apply Filters, select a server and click Join Server.
+
+The login address is looked up through `bf2hub.p.bf2.org`, a third-party DNS name. The launcher uses an address only if that server presents a valid bf2hub.com certificate, and otherwise refuses to start the session. Account connections are limited to the login, server list and stats ports. The original account protocol itself is not encrypted and sends the password in clear text when retrieving an account, so use a password you use nowhere else.
+
+Accounts are not kept after the launcher closes. PunkBuster servers are not supported. This is not an official BF2Hub client.
+
 ## Website edition
 
 Open [ReBF2](https://retrogaming.dpdns.org/ReBF2.html) on both computers. Use a trusted network. Anyone sharing the same public IPv4 address or IPv6 /64 may see your room. Direct connections may reveal network addresses. VPNs, guest Wi-Fi, VLANs and different network exits can prevent discovery or pairing.
