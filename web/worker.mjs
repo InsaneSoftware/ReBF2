@@ -3,7 +3,7 @@ import {effectCache} from './effects.mjs'
 import {archivePrefetch,streamingPrefetch} from './archive_prefetch.mjs'
 import {assetReader} from './asset_cache.mjs'
 import {timing,clockBursts} from './timing.mjs'
-import {profiles,localAccount,keepOptions} from './profiles.mjs'
+import {profiles,localAccount,keepOptions,keepAccounts} from './profiles.mjs'
 import {monitorServer,hostLan,rtcLan} from './rtc.mjs'
 import {internetTab} from './internet_tab.mjs'
 import {load} from './boot.mjs'
@@ -325,6 +325,7 @@ try {
         seed=pack.seed
         missingPreviews=previews.missing
     }
+    let accountKey
     if(account){
         const i=list.findIndex(f=>f.path.toLowerCase()==='mods/bf2/settings/controls.con')
         if(i<0)throw Error('missing BF2 control bindings')
@@ -333,6 +334,12 @@ try {
         if(!res.ok||!bytes.length||bytes.length!==list[i].size)throw Error('invalid BF2 control bindings')
         await localAccount(store,bytes,room?.seat)
         if(!pack&&play&&(!room||room.localId||room.rtc||room.internet&&room.fromMenu))await keepOptions(store)
+        if(online&&play){
+            await keepAccounts(store)
+            // Without a lasting key the game still runs, but asks for the password.
+            const response=await fetch('./account-key')
+            if(response.ok)accountKey=new Uint8Array(await response.arrayBuffer())
+        }
     }
     async function settings(){
         const result={}
@@ -434,7 +441,7 @@ try {
         cache.entry=null
         snapshot={save:state=>cache.save({version,state})}
     }
-    const runtimeOptions={streaming,snapshot,gpu,lan,online,coreSeed,coreSystemParameters,entryDiagnostics,
+    const runtimeOptions={streaming,snapshot,gpu,lan,online,accountKey,coreSeed,coreSystemParameters,entryDiagnostics,
         onRegistrationRead(){postMessage({registrationRead:true})},
         onMissingPunkBuster(){
             if(desktop&&room?.internet&&!reportedMissingPB){

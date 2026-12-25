@@ -3,6 +3,7 @@ import {publicServer} from './public_server.mjs'
 import {localRooms} from './local_rooms.mjs'
 import {installBridge} from './udp_bridge.mjs'
 import {onlineSession} from './online_bridge.mjs'
+import {accountKey,savedAccounts} from './saved_accounts.mjs'
 import {playFailure} from './play_failure.mjs'
 import {mapPreviews} from './map_previews.mjs'
 import {favorites} from './directory_favorites.mjs'
@@ -124,6 +125,7 @@ if(process.env.BF2_JOIN==='1'){
     if(room?.seat!==2)throw Error('BF2_JOIN requires seat 2')
     room.join=true
 }
+let savedKey
 const optionDir=interactive&&!room?'build/local-options':null
 const base='/'+randomUUID()+'/'
 const prefix=packedRoot?base+'client/':base
@@ -190,6 +192,16 @@ const server=createServer(async(req,res)=>{
     }
     if(interactive&&path==='internet-favorites')
         return favorites(req,res,'build/local-options','http://127.0.0.1:'+server.address().port)
+    if(online&&path==='accounts')
+        return savedAccounts(req,res,'build/local-options','http://127.0.0.1:'+server.address().port)
+    if(online&&path==='account-key'){
+        res.setHeader('Cache-Control','no-store')
+        try{return res.end(await (savedKey??=accountKey('build/local-options')))}catch(err){
+            savedKey=null
+            console.error('Saved password key',err.message)
+            return res.writeHead(500).end()
+        }
+    }
     if(optionDir&&path.startsWith('option-')&&optionNames.includes(path.slice(7))){
         const file=optionDir+'/'+path.slice(7)+'.con'
         res.setHeader('Cache-Control','no-store')
